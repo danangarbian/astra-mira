@@ -3,7 +3,7 @@
  * Includes Jaccard title-similarity recommender + 1-click linking + JSON export for LP2M.
  */
 
-import { escHtml } from "./proposal-wizard.js";
+import { escHtml, svgIcon } from "./proposal-wizard.js";
 
 export const OUTPUT_LINKS_KEY_PREFIX = "mira_output_links_v1:";
 export const OUTPUT_LINK_SCHEMA_VERSION = "1.0";
@@ -180,7 +180,7 @@ export function buildOutputLinkSubmissionPayload(lecturerProfile, customLinks = 
 }
 
 export function renderOutputLinkerPage(container, ctx) {
-  const { lecturer, state, onToast, downloadJson } = ctx;
+  const { lecturer, state, onToast, downloadJson, openConfirmModal } = ctx;
   const userHash = lecturer?.profile?.user_hash || "";
   const customLinks = loadCustomOutputLinks(userHash);
   const allProjects = [
@@ -246,49 +246,53 @@ export function renderOutputLinkerPage(container, ctx) {
     <div class="card">
       <div class="card-header">
         <div>
-          <h2 class="card-title">🔗 Tautan Penelitian &amp; PkM ↔ Publikasi / HKI</h2>
+          <h2 class="card-title">${svgIcon("link")} Tautan Penelitian &amp; PkM ↔ Publikasi / HKI</h2>
           <p class="card-subtitle">Tautkan kegiatan Penelitian/PkM (${allProjects.length}) dengan publikasi/HKI Anda (${allOutputs.length}) untuk pemenuhan luaran &amp; LKPS Akreditasi.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-gold btn-sm" id="btn-run-jaccard">✨ Rekomendasi Otomatis (Jaccard)</button>
-          <button type="button" class="btn btn-primary btn-sm" id="btn-export-links" ${customLinks.length === 0 ? "disabled" : ""}>📤 Unduh JSON Tautan Luaran (${customLinks.length})</button>
+          <button type="button" class="btn btn-gold btn-sm" id="btn-run-jaccard">${svgIcon("zap")} Rekomendasi Otomatis (Jaccard)</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-export-links" ${customLinks.length === 0 ? "disabled" : ""}>${svgIcon("download")} Unduh JSON Tautan Luaran (${customLinks.length})</button>
         </div>
       </div>
 
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
-        <button type="button" class="btn btn-sm ${filterStatus === "all" ? "btn-primary" : "btn-outline"}" data-link-filter="all">Semua (${enrichedProjects.length})</button>
-        <button type="button" class="btn btn-sm ${filterStatus === "BELUM_ADA_LUARAN" ? "btn-primary" : "btn-outline"}" data-link-filter="BELUM_ADA_LUARAN">BELUM_ADA_LUARAN (${unlinkedCount})</button>
-        <button type="button" class="btn btn-sm ${filterStatus === "TERTAUT" ? "btn-primary" : "btn-outline"}" data-link-filter="TERTAUT">TERTAUT (${linkedCount})</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
+        <button type="button" class="btn btn-sm ${filterStatus === "all" ? "btn-primary" : "btn-outline"}" data-link-filter="all" aria-pressed="${filterStatus === "all" ? "true" : "false"}">Semua (${enrichedProjects.length})</button>
+        <button type="button" class="btn btn-sm ${filterStatus === "BELUM_ADA_LUARAN" ? "btn-primary" : "btn-outline"}" data-link-filter="BELUM_ADA_LUARAN" aria-pressed="${filterStatus === "BELUM_ADA_LUARAN" ? "true" : "false"}">Belum Ada Luaran (${unlinkedCount})</button>
+        <button type="button" class="btn btn-sm ${filterStatus === "TERTAUT" ? "btn-primary" : "btn-outline"}" data-link-filter="TERTAUT" aria-pressed="${filterStatus === "TERTAUT" ? "true" : "false"}">Tertaut (${linkedCount})</button>
+        <label class="sr-only" for="linker-search">Cari judul penelitian atau PkM</label>
         <input type="search" class="form-control" style="max-width:300px;margin-left:auto;" id="linker-search" value="${escHtml(state.linkerQuery || "")}" placeholder="Cari judul penelitian/PkM..." />
       </div>
 
       <div style="display:flex;flex-direction:column;gap:12px;">
         ${
           filtered.length === 0
-            ? `<div class="alert alert-info">Tidak ada kegiatan yang cocok dengan filter saat ini.</div>`
+            ? `<div class="empty-state-box">
+                 <p>${allProjects.length === 0 ? "Belum ada data Penelitian atau PkM tercatat untuk ditautkan pada akun ini." : "Tidak ada kegiatan yang cocok dengan filter atau kata kunci pencarian saat ini."}</p>
+                 ${allProjects.length > 0 ? `<button type="button" class="btn btn-outline btn-sm" id="btn-linker-reset-filter">${svgIcon("refresh")} Reset Filter &amp; Pencarian</button>` : ""}
+               </div>`
             : filtered
                 .slice(0, 60)
                 .map(({ proj, dbLinked, userLinked, status, recs }) => `
-              <div style="border:1px solid var(--border-subtle);border-radius:10px;padding:14px;background:var(--bg-surface);">
+              <div style="border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:14px;background:var(--bg-surface);">
                 <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;">
-                  <div style="flex:1;min-width:250px;">
+                  <div style="flex:1;min-width:0;">
                     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
                       <span class="badge ${proj.domain === "research" ? "badge-blue" : "badge-gold"}">${escHtml(proj._domLabel)} ${escHtml(proj.implementation_year || proj.proposal_year || "")}</span>
-                      <span class="badge ${status === "TERTAUT" ? "badge-green" : "badge-slate"}">${escHtml(status)}</span>
+                      <span class="badge ${status === "TERTAUT" ? "badge-green" : "badge-slate"}">${status === "TERTAUT" ? "Tertaut" : "Belum Ada Luaran"}</span>
                       <span class="badge badge-slate">${escHtml(proj.source_id)}</span>
                     </div>
                     <strong style="font-size:14px;color:var(--bima-navy);">${escHtml(proj.title)}</strong>
-                    <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Skema: ${escHtml(proj.scheme_name || "-")} &bull; Peran: ${escHtml(proj.my_role === "leader" ? "Ketua" : "Anggota")}</div>
+                    <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">Skema: ${escHtml(proj.scheme_name || "-")} &bull; Peran: ${escHtml(proj.my_role === "leader" ? "Ketua" : "Anggota")}</div>
                   </div>
                 </div>
 
                 ${
                   dbLinked.length > 0 || userLinked.length > 0
-                    ? `<div style="margin-top:10px;padding:8px 10px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;font-size:12.5px;">
+                    ? `<div style="margin-top:10px;padding:8px 10px;background:#f0fdf4;border:1px solid #86efac;border-radius:var(--radius-sm);font-size:12.5px;">
                         <b>Luaran Tertaut:</b>
                         <ul style="margin:4px 0 0 18px;padding:0;">
                           ${dbLinked.map((dp) => `<li>[LP2M DB] <b>${escHtml(dp.title)}</b> (${escHtml(dp.year || "-")}, ${escHtml(dp.venue || "-")})</li>`).join("")}
-                          ${userLinked.map((ul) => `<li>[Tautan Baru MIRA] <b>${escHtml(ul.title)}</b> (${escHtml(ul.year || "-")}) <button type="button" class="btn btn-outline btn-sm" style="padding:1px 6px;font-size:11px;margin-left:6px;" data-unlink-key="${escHtml(ul.link_key)}">Batal</button></li>`).join("")}
+                          ${userLinked.map((ul) => `<li>[Tautan Baru MIRA] <b>${escHtml(ul.title)}</b> (${escHtml(ul.year || "-")}) <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px;font-size:12px;margin-left:6px;" data-unlink-key="${escHtml(ul.link_key)}">Batalkan</button></li>`).join("")}
                         </ul>
                       </div>`
                     : ""
@@ -296,14 +300,14 @@ export function renderOutputLinkerPage(container, ctx) {
 
                 ${
                   showRecs && recs.length > 0
-                    ? `<div style="margin-top:10px;padding:8px 10px;background:var(--mira-gold-soft);border:1px solid #fde68a;border-radius:8px;font-size:12.5px;">
-                        <b>✨ Rekomendasi Jaccard:</b>
+                    ? `<div style="margin-top:10px;padding:8px 10px;background:var(--mira-gold-soft);border:1px solid #f59e0b;border-radius:var(--radius-sm);font-size:12.5px;">
+                        <b>Rekomendasi Kemiripan Judul (Jaccard):</b>
                         ${recs
                           .map(
                             (r, idx) => `
                           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;">
                             <span><b>${Math.round(r.similarity * 100)}%</b> &mdash; ${escHtml(r.title)} (${escHtml(r.year || "-")})</span>
-                            <button type="button" class="btn btn-primary btn-sm" data-quick-link="${escHtml(proj.domain)}:${proj.id}:${idx}">🔗 Tautkan 1-Klik</button>
+                            <button type="button" class="btn btn-primary btn-sm" data-quick-link="${escHtml(proj.domain)}:${proj.id}:${idx}">${svgIcon("link")} Tautkan 1-Klik</button>
                           </div>`
                           )
                           .join("")}
@@ -311,12 +315,13 @@ export function renderOutputLinkerPage(container, ctx) {
                     : ""
                 }
 
-                <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
-                  <select class="form-select" style="flex:1;min-width:240px;" id="manual-sel-${escHtml(proj.domain)}-${proj.id}">
+                <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center;">
+                  <label class="sr-only" for="manual-sel-${escHtml(proj.domain)}-${proj.id}">Pilih publikasi atau HKI untuk ${escHtml(proj.title)}</label>
+                  <select class="form-select" style="flex:1;min-width:min(100%, 240px);" id="manual-sel-${escHtml(proj.domain)}-${proj.id}">
                     <option value="">-- Pilih Manual Publikasi / HKI untuk ditautkan --</option>
                     ${allOutputs.map((o) => `<option value="${escHtml(o.output_key)}">${escHtml(o.label.slice(0, 110))}</option>`).join("")}
                   </select>
-                  <button type="button" class="btn btn-outline btn-sm" data-manual-link="${escHtml(proj.domain)}:${proj.id}">🔗 Tautkan Manual</button>
+                  <button type="button" class="btn btn-outline btn-sm" data-manual-link="${escHtml(proj.domain)}:${proj.id}">${svgIcon("link")} Tautkan Manual</button>
                 </div>
               </div>`
                 )
@@ -327,6 +332,12 @@ export function renderOutputLinkerPage(container, ctx) {
   `;
 
   const rerender = () => renderOutputLinkerPage(container, ctx);
+
+  container.querySelector("#btn-linker-reset-filter")?.addEventListener("click", () => {
+    state.linkerFilter = "all";
+    state.linkerQuery = "";
+    rerender();
+  });
 
   container.querySelector("#btn-run-jaccard")?.addEventListener("click", () => {
     state.linkerShowRecs = true;
@@ -344,6 +355,11 @@ export function renderOutputLinkerPage(container, ctx) {
   container.querySelector("#linker-search")?.addEventListener("input", (e) => {
     state.linkerQuery = e.target.value;
     rerender();
+    const inp = container.querySelector("#linker-search");
+    if (inp) {
+      inp.focus();
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+    }
   });
 
   container.querySelectorAll("[data-quick-link]").forEach((btn) => {
@@ -375,8 +391,24 @@ export function renderOutputLinkerPage(container, ctx) {
 
   container.querySelectorAll("[data-unlink-key]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      removeCustomOutputLink(userHash, btn.getAttribute("data-unlink-key"));
-      rerender();
+      const linkKey = btn.getAttribute("data-unlink-key");
+      const doUnlink = () => {
+        removeCustomOutputLink(userHash, linkKey);
+        onToast("Tautan luaran baru telah dibatalkan.");
+        rerender();
+      };
+      if (typeof openConfirmModal === "function") {
+        openConfirmModal({
+          title: "Konfirmasi Batalkan Tautan Luaran",
+          message: "Apakah Anda yakin ingin membatalkan tautan luaran ini dari daftar browser Anda?",
+          confirmLabel: "Ya, Batalkan Tautan",
+          confirmVariant: "danger",
+          triggerEl: btn,
+          onConfirm: doUnlink,
+        });
+      } else {
+        doUnlink();
+      }
     });
   });
 

@@ -232,10 +232,10 @@ function buildRecordSummary(issn, rec, matchMethod, extra = {}) {
 
   const badges = [];
   if (isDiscontinued) {
-    badges.push({ label: "⚠️ DISCONTINUED_BLOCK", cls: "badge-red" });
-    badges.push({ label: "⛔ SCOPUS DISCONTINUED", cls: "badge-red" });
+    badges.push({ label: "DISCONTINUED_BLOCK", cls: "badge-red" });
+    badges.push({ label: "SCOPUS DISCONTINUED", cls: "badge-red" });
   } else if (st.toLowerCase() === "active") {
-    badges.push({ label: "✓ Scopus Active", cls: "badge-green" });
+    badges.push({ label: "Scopus Aktif", cls: "badge-green" });
   } else if (st) {
     badges.push({ label: st, cls: "badge-blue" });
   }
@@ -250,7 +250,7 @@ function buildRecordSummary(issn, rec, matchMethod, extra = {}) {
     badges.push({ label: "DOAJ", cls: "badge-blue" });
   }
   if (isDiamond) {
-    badges.push({ label: "💎 Diamond OA", cls: "badge-gold" });
+    badges.push({ label: "Diamond OA", cls: "badge-gold" });
   }
   if (issn) {
     badges.push({ label: `ISSN ${issn}`, cls: "badge-slate" });
@@ -275,7 +275,7 @@ function buildRecordSummary(issn, rec, matchMethod, extra = {}) {
     badges,
     candidates: extra.candidates || [],
     message: isDiscontinued
-      ? "⚠️ DISCONTINUED_BLOCK — PERINGATAN KERAS LYRA GATE: Jurnal ini berstatus SCOPUS DISCONTINUED dan DIBLOKIR untuk target luaran usulan hibah!"
+      ? "DISCONTINUED_BLOCK — PERINGATAN KERAS LYRA GATE: Jurnal ini berstatus SCOPUS DISCONTINUED dan DIBLOKIR untuk target luaran usulan hibah!"
       : "Jurnal terverifikasi aktif pada indeks LYRA dan memenuhi syarat target luaran.",
   };
 }
@@ -494,7 +494,7 @@ export function checkJournalQuality({ issn = "", title = "" } = {}, cacheData = 
 
 export function renderLyraGateResultHtml(result) {
   if (!result || !result.checked) {
-    return `<div class="alert alert-info">Ketik <b>Nama Jurnal Target</b> (ISSN boleh kosong) lalu klik <b>🔍 Cek Mutu di LYRA</b> untuk mengisi otomatis ISSN &amp; Target Luaran Wajib.</div>`;
+    return `<div class="alert alert-info">Ketik <b>Nama Jurnal Target</b> (ISSN boleh kosong) lalu klik <b>Cek Mutu di LYRA</b> untuk mengisi otomatis ISSN &amp; Target Luaran Wajib.</div>`;
   }
   const boxCls = result.discontinued
     ? "alert-danger"

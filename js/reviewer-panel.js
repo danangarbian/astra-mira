@@ -4,7 +4,7 @@
  * Pure ESM, zero node_modules.
  */
 
-import { escHtml, formatIdr, safeHref } from "./proposal-wizard.js";
+import { escHtml, formatIdr, safeHref, svgIcon } from "./proposal-wizard.js";
 
 export const REVIEW_RESULT_SCHEMA_VERSION = "1.0";
 export const REVIEW_RESULT_KIND = "mira_review_result";
@@ -34,13 +34,14 @@ export function getRoleBlockedMessage(moduleType = "reviewer") {
 export function renderRoleBlockedCardHtml(moduleType = "reviewer") {
   const title =
     moduleType === "validator"
-      ? "🛡️ Akses Validasi / Desk Eval Dikunci"
-      : "⚖️ Akses Penilaian Reviewer Dikunci";
+      ? "Akses Validasi / Evaluasi Meja Dikunci"
+      : "Akses Penilaian Reviewer Dikunci";
+  const iconName = moduleType === "validator" ? "shield" : "scale";
   const msg = getRoleBlockedMessage(moduleType);
   return `
     <div class="card">
       <div class="access-blocked-card" role="alert" data-role-blocked="${escHtml(moduleType)}">
-        <h2>${escHtml(title)}</h2>
+        <h2>${svgIcon(iconName)} ${escHtml(title)}</h2>
         <p>${escHtml(msg)}</p>
         <div style="font-size:12.5px;color:var(--text-secondary);">
           Status penunjukan resmi diatur oleh Admin LP2M melalui sistem ASTRA (<code>database.sqlite</code> / <code>data/role_assignments.json</code>).
@@ -184,29 +185,29 @@ export function renderReviewerPage(container, ctx) {
       <div class="card-header">
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-            <h2 class="card-title">⚖️ Penilaian Reviewer (Skala 1–7 BIMA &amp; Monev 4-Luaran)</h2>
+            <h2 class="card-title">${svgIcon("scale")} Penilaian Reviewer (Skala 1–7 BIMA &amp; Monev 4-Luaran)</h2>
             <span class="badge badge-green">✓ Ditunjuk ${escHtml(assignedBy)}</span>
           </div>
-          <p class="card-subtitle">Muat paket blind review JSON dari LP2M atau uji rubrik resmi melalui mode simulasi.</p>
+          <p class="card-subtitle">Muat paket penilaian anonim (JSON) dari LP2M atau uji rubrik resmi melalui mode simulasi.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <label class="btn btn-outline btn-sm" style="cursor:pointer;">
-            📂 Muat Paket Blind Review (.json)
-            <input type="file" accept=".json,application/json" id="inp-load-blind-pkg" style="display:none;" />
+          <label class="btn btn-outline btn-sm" for="inp-load-blind-pkg" style="cursor:pointer;">
+            ${svgIcon("upload")} Muat Paket Penilaian (.json)
+            <input type="file" accept=".json,application/json" id="inp-load-blind-pkg" class="sr-only" />
           </label>
-          <button type="button" class="btn btn-gold btn-sm" id="btn-sim-review">🧪 Mode Simulasi Rubrik BIMA</button>
+          <button type="button" class="btn btn-gold btn-sm" id="btn-sim-review">${svgIcon("beaker")} Mode Simulasi Rubrik BIMA</button>
         </div>
       </div>
 
       <div class="grid-3" style="margin-bottom:14px;">
         <div class="form-group" style="margin-bottom:0;">
-          <label class="form-label">Skema Rubrik</label>
+          <label class="form-label" for="rev-grant-call">Skema Rubrik</label>
           <select class="form-select" id="rev-grant-call">
-            ${grantCalls.map((g) => `<option value="${g.id}" ${Number(g.id) === Number(rs.pkg.grant_call_id) ? "selected" : ""}>${escHtml(g.code)} (${escHtml(g.domain.toUpperCase())})</option>`).join("")}
+            ${grantCalls.map((g) => `<option value="${g.id}" ${Number(g.id) === Number(rs.pkg.grant_call_id) ? "selected" : ""}>${escHtml(g.code)} (${escHtml(g.domain === "pkm" ? "PKM" : "PENELITIAN")})</option>`).join("")}
           </select>
         </div>
         <div class="form-group" style="margin-bottom:0;">
-          <label class="form-label">Tahap Penilaian</label>
+          <label class="form-label" for="rev-stage">Tahap Penilaian</label>
           <select class="form-select" id="rev-stage">
             <option value="proposal" ${rs.stage === "proposal" ? "selected" : ""}>Penilaian Proposal (5 Kriteria BIMA)</option>
             <option value="monev" ${rs.stage === "monev" ? "selected" : ""}>Penilaian Monev (4 Kriteria Luaran)</option>
@@ -221,7 +222,7 @@ export function renderReviewerPage(container, ctx) {
 
       <div class="alert alert-info">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px;">
-          <span class="badge badge-blue">Kode Blind: ${escHtml(rs.pkg.blind_code)}</span>
+          <span class="badge badge-blue">Kode Anonim: ${escHtml(rs.pkg.blind_code)}</span>
           ${rs.pkg.is_simulation ? `<span class="badge badge-gold">Mode Simulasi</span>` : `<span class="badge badge-green">Paket Resmi LP2M</span>`}
           <span class="badge badge-slate">RAB: ${escHtml(formatIdr(rs.pkg.total_rab_idr || 0))}</span>
         </div>
@@ -229,8 +230,8 @@ export function renderReviewerPage(container, ctx) {
         <div style="font-size:12.5px;margin-top:4px;">${escHtml(rs.pkg.abstract_text || "")}</div>
       </div>
 
-      <div style="padding:12px 14px;border:1px solid #fcd34d;background:var(--warn-bg);border-radius:10px;margin-bottom:14px;">
-        <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;font-weight:700;color:#78350f;">
+      <div style="padding:12px 14px;border:1px solid #f59e0b;background:var(--warn-bg);border-radius:var(--radius-md);margin-bottom:14px;">
+        <label for="chk-coi-clear" style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;font-weight:700;color:#78350f;">
           <input type="checkbox" id="chk-coi-clear" ${rs.conflict_declared_clear ? "checked" : ""} style="margin-top:3px;" />
           <span>Deklarasi Bebas Konflik Kepentingan: Saya menyatakan tidak memiliki konflik kepentingan keluarga, kepenulisan bersama, maupun finansial terhadap naskah usulan ini dan akan menilai secara objektif.</span>
         </label>
@@ -238,7 +239,7 @@ export function renderReviewerPage(container, ctx) {
 
       <div class="table-wrap" style="margin-bottom:14px;">
         <table class="mira-table">
-          <thead><tr><th>Kode</th><th>Kriteria Penilaian BIMA</th><th width="80">Bobot</th><th width="160">Skor (1–7)</th><th width="110">Nilai (100)</th></tr></thead>
+          <thead><tr><th>Kode</th><th>Kriteria Penilaian BIMA</th><th width="80">Bobot</th><th width="180">Skor (1–7)</th><th width="110">Nilai (100)</th></tr></thead>
           <tbody>
             ${criteria
               .map((c) => {
@@ -249,7 +250,7 @@ export function renderReviewerPage(container, ctx) {
                     <td><b>${escHtml(c.label)}</b><div style="font-size:12px;color:var(--text-muted);">${escHtml(c.description || "")}</div></td>
                     <td><b>${escHtml(c.weight_percent)}%</b></td>
                     <td>
-                      <select class="form-select" data-rev-score="${escHtml(c.criterion_code)}">
+                      <select class="form-select table-input-md" id="rev-score-${escHtml(c.criterion_code)}" aria-label="Skor kriteria ${escHtml(c.label)}" data-rev-score="${escHtml(c.criterion_code)}">
                         ${[1, 2, 3, 4, 5, 6, 7]
                           .map((v) => `<option value="${v}" ${Number(rs.scores[c.criterion_code]) === v ? "selected" : ""}>${v} &mdash; ${v === 7 ? "Sangat Baik Sekali" : v === 6 ? "Baik Sekali" : v === 5 ? "Baik" : v === 4 ? "Cukup" : v === 3 ? "Kurang" : v === 2 ? "Sangat Kurang" : "Buruk"}</option>`)
                           .join("")}
@@ -264,12 +265,12 @@ export function renderReviewerPage(container, ctx) {
       </div>
 
       <div class="form-group">
-        <label class="form-label">Catatan / Komentar Reviewer</label>
+        <label class="form-label" for="rev-comment">Catatan / Komentar Reviewer</label>
         <textarea class="form-textarea" id="rev-comment" rows="3" placeholder="Berikan masukan konstruktif atas kebaruan, metodologi, RAB, dan luaran...">${escHtml(rs.comment)}</textarea>
       </div>
 
       <div style="display:flex;justify-content:flex-end;gap:10px;">
-        <button type="button" class="btn btn-primary" id="btn-export-review" ${rs.conflict_declared_clear ? "" : "disabled"}>📤 Unduh JSON Hasil Penilaian untuk LP2M</button>
+        <button type="button" class="btn btn-primary" id="btn-export-review" ${rs.conflict_declared_clear ? "" : "disabled"}>${svgIcon("download")} Unduh JSON Hasil Penilaian untuk LP2M</button>
       </div>
     </div>
   `;
@@ -434,25 +435,25 @@ export function renderValidatorPage(container, ctx) {
       <div class="card-header">
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-            <h2 class="card-title">🛡️ Validasi Administrasi &amp; Desk Eval Proposal</h2>
+            <h2 class="card-title">${svgIcon("shield")} Validasi Administratif &amp; Evaluasi Meja Proposal</h2>
             <span class="badge badge-green">✓ Ditunjuk ${escHtml(assignedBy)}</span>
           </div>
-          <p class="card-subtitle">Verifikasi kelengkapan administratif usulan (` + "`mira_proposal_submission`" + `) sebelum diteruskan ke tahap Blind Review.</p>
+          <p class="card-subtitle">Verifikasi kelengkapan administratif usulan (<code>mira_proposal_submission</code>) sebelum diteruskan ke tahap Penilaian Reviewer.</p>
         </div>
-        <label class="btn btn-outline btn-sm" style="cursor:pointer;">
-          📂 Muat JSON Usulan Dosen (.json)
-          <input type="file" accept=".json,application/json" id="inp-load-desk-prop" style="display:none;" />
+        <label class="btn btn-outline btn-sm" for="inp-load-desk-prop" style="cursor:pointer;">
+          ${svgIcon("upload")} Muat JSON Usulan Dosen (.json)
+          <input type="file" accept=".json,application/json" id="inp-load-desk-prop" class="sr-only" />
         </label>
       </div>
 
-      <div class="alert ${evalRes.eligible_for_review ? "alert-success" : "alert-danger"}">
+      <div class="alert ${evalRes.eligible_for_review ? "alert-success" : "alert-danger"}" role="status">
         <strong>${escHtml(evalRes.status_label)}</strong><br/>
         <span style="font-size:12.5px;">ID Usulan: <b>${escHtml(evalRes.submission_id)}</b> &bull; ${escHtml(evalRes.title)}</span>
       </div>
 
       <div class="table-wrap" style="margin-bottom:14px;">
         <table class="mira-table">
-          <thead><tr><th>Kode</th><th>Kriteria Desk Eval LP2M</th><th>Status</th></tr></thead>
+          <thead><tr><th>Kode</th><th>Kriteria Evaluasi Meja LP2M</th><th>Status</th></tr></thead>
           <tbody>
             ${evalRes.checks
               .map(
@@ -460,7 +461,7 @@ export function renderValidatorPage(container, ctx) {
               <tr>
                 <td><span class="badge badge-blue">${escHtml(c.code)}</span></td>
                 <td>${escHtml(c.label)}</td>
-                <td><span class="badge ${c.ok ? "badge-green" : "badge-red"}">${c.ok ? "✓ Memenuhi" : "✗ Tidak Memenuhi"}</span></td>
+                <td><span class="badge ${c.ok ? "badge-green" : "badge-red"}">${c.ok ? "Memenuhi" : "Tidak Memenuhi"}</span></td>
               </tr>`
               )
               .join("")}
@@ -470,21 +471,21 @@ export function renderValidatorPage(container, ctx) {
 
       <div class="grid-2">
         <div class="form-group">
-          <label class="form-label">Keputusan Verifikator</label>
+          <label class="form-label" for="val-decision">Keputusan Verifikator</label>
           <select class="form-select" id="val-decision">
-            <option value="approved" ${vs.decision === "approved" ? "selected" : ""}>Lolos Desk Eval — Lanjut Reviewer</option>
-            <option value="revision" ${vs.decision === "revision" ? "selected" : ""}>Kembalikan untuk Revisi Administrasi</option>
+            <option value="approved" ${vs.decision === "approved" ? "selected" : ""}>Lolos Evaluasi Meja — Lanjut Reviewer</option>
+            <option value="revision" ${vs.decision === "revision" ? "selected" : ""}>Kembalikan untuk Revisi Administratif</option>
             <option value="rejected" ${vs.decision === "rejected" ? "selected" : ""}>Ditolak Administratif</option>
           </select>
         </div>
         <div class="form-group">
-          <label class="form-label">Catatan Validator / Verifikator</label>
+          <label class="form-label" for="val-notes">Catatan Validator / Verifikator</label>
           <input type="text" class="form-control" id="val-notes" value="${escHtml(vs.notes)}" placeholder="Catatan pemeriksaan dokumen/RAB/jurnal..." />
         </div>
       </div>
 
       <div style="display:flex;justify-content:flex-end;">
-        <button type="button" class="btn btn-primary" id="btn-export-deskeval">📤 Unduh JSON Hasil Desk Eval</button>
+        <button type="button" class="btn btn-primary" id="btn-export-deskeval">${svgIcon("download")} Unduh JSON Hasil Evaluasi Meja</button>
       </div>
     </div>
   `;

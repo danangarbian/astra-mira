@@ -50,6 +50,41 @@ export function escHtml(val) {
     .replace(/'/g, "&#39;");
 }
 
+const SVG_ICON_PATHS = {
+  home: '<path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  "file-text": '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  clipboard: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><line x1="8" y1="11" x2="16" y2="11"/><line x1="8" y1="15" x2="13" y2="15"/>',
+  scale: '<line x1="12" y1="3" x2="12" y2="21"/><path d="M5 7h14"/><path d="M3 14l3-7 3 7a3 3 0 0 1-6 0z"/><path d="M15 14l3-7 3 7a3 3 0 0 1-6 0z"/><line x1="8" y1="21" x2="16" y2="21"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
+  key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="M11 12l9-9"/><path d="M16 7l3 3"/>',
+  "log-out": '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
+  menu: '<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>',
+  x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
+  save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',
+  printer: '<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
+  search: '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+  refresh: '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
+  plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+  trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
+  "external-link": '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
+  folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
+  zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+  "check-circle": '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
+  "alert-triangle": '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  send: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
+  beaker: '<path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/>',
+};
+
+export function svgIcon(name, cls = "ui-icon") {
+  const path = SVG_ICON_PATHS[name] || SVG_ICON_PATHS["file-text"];
+  return `<svg class="${escHtml(cls)}" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+}
+
 export function safeHref(url) {
   const s = String(url ?? "").trim();
   if (!s) return null;
@@ -63,8 +98,8 @@ export function safeHref(url) {
 
 export function formatIdr(val) {
   const n = Math.round(Number(val || 0));
-  if (!Number.isFinite(n)) return "Rp 0";
-  return `Rp ${n.toLocaleString("id-ID")}`;
+  if (!Number.isFinite(n)) return "Rp0";
+  return `Rp${n.toLocaleString("id-ID")}`;
 }
 
 export function filterTaxonomiesByParent(flatTaxonomies = [], level = "rumpun", parentId = null) {
@@ -117,9 +152,9 @@ export function applyLyraResultToProposalDraft(draft, lyraResult) {
   const mappedOutput = mapLyraToTargetOutputType(lyraResult);
   if (mappedOutput) {
     draft.target_output_type = mappedOutput;
-    draft.lyra_autofill_notice = `✓ ISSN (${lyraResult.issn || "-"}) & Target Luaran Wajib ("${mappedOutput}") telah diisi otomatis dari LYRA.`;
+    draft.lyra_autofill_notice = `ISSN (${lyraResult.issn || "-"}) & Target Luaran Wajib ("${mappedOutput}") telah diisi otomatis dari LYRA.`;
   } else {
-    draft.lyra_autofill_notice = `✓ ISSN (${lyraResult.issn || "-"}) telah diisi otomatis dari LYRA.`;
+    draft.lyra_autofill_notice = `ISSN (${lyraResult.issn || "-"}) telah diisi otomatis dari LYRA.`;
   }
   return draft;
 }
@@ -176,6 +211,8 @@ export function createEmptyProposalDraft(grantCall = null, lecturerProfile = nul
     lyra_autofill_notice: "",
     proposal_pdf_url: "",
     commitment_pdf_url: "",
+    _touched: {},
+    _submitAttempted: false,
     updated_at: new Date().toISOString(),
   };
 }
@@ -223,15 +260,23 @@ export function deleteProposalDraft(userHash, submissionId, storage = globalThis
 export function validateProposalDraft(draft, grantCall, lyraResultOverride = null) {
   const errors = [];
   const warnings = [];
+  const fieldErrors = {};
+  const stepErrors = { 1: [], 2: [], 3: [], 4: [] };
   const gc = grantCall || {};
   const title = String(draft?.title || "").trim();
   const abs = String(draft?.abstract_text || "").trim();
 
-  if (title.length < 10) errors.push("Judul usulan minimal 10 karakter.");
-  if (abs.length < 20) errors.push("Abstrak usulan minimal 20 karakter.");
-  if (!draft?.science_taxonomy_id) errors.push("Taksonomi keilmuan 3-tingkat (hingga Cabang Ilmu) wajib dipilih.");
+  const addErr = (step, field, msg) => {
+    errors.push(msg);
+    if (field && !fieldErrors[field]) fieldErrors[field] = msg;
+    if (step && field && !stepErrors[step].includes(field)) stepErrors[step].push(field);
+  };
+
+  if (title.length < 10) addErr(1, "title", "Judul usulan minimal 10 karakter.");
+  if (abs.length < 20) addErr(1, "abstract_text", "Abstrak usulan minimal 20 karakter.");
+  if (!draft?.science_taxonomy_id) addErr(1, "science_taxonomy_id", "Taksonomi keilmuan 3-tingkat (hingga Cabang Ilmu) wajib dipilih.");
   if (Number(gc.requires_partner) === 1 && !String(draft?.partner_name || "").trim()) {
-    errors.push("Skema PkM mensyaratkan Mitra Sasaran wajib diisi.");
+    addErr(1, "partner_name", "Skema PkM mensyaratkan Mitra Sasaran wajib diisi.");
   }
 
   const validStudents = (draft?.students || []).filter(
@@ -239,46 +284,50 @@ export function validateProposalDraft(draft, grantCall, lyraResultOverride = nul
   );
   const minStu = Number(gc.min_students || 0);
   if (validStudents.length < minStu) {
-    errors.push(`Minimal ${minStu} mahasiswa aktif (NIM & Nama lengkap wajib diisi; baru ${validStudents.length}).`);
+    addErr(2, "students", `Minimal ${minStu} mahasiswa aktif (NIM & Nama lengkap wajib diisi; baru ${validStudents.length}).`);
   }
 
   const rabItems = draft?.rab_items || [];
-  if (rabItems.length === 0) errors.push("RAB wajib memiliki minimal 1 item anggaran.");
+  if (rabItems.length === 0) addErr(3, "rab_items", "RAB wajib memiliki minimal 1 item anggaran.");
   for (let i = 0; i < rabItems.length; i += 1) {
     const it = rabItems[i];
     if (!String(it?.item_name || "").trim() || Number(it?.volume || 0) <= 0 || Number(it?.unit_price_idr || 0) < 0) {
-      errors.push(`Item RAB #${i + 1} belum lengkap atau bernilai negatif.`);
+      addErr(3, "rab_items", `Item RAB #${i + 1} belum lengkap atau bernilai negatif.`);
     }
   }
   const totalRab = computeRabTotal(rabItems);
   const maxBudget = Number(gc.max_budget_idr || 0);
   if (totalRab <= 0) {
-    errors.push("Total RAB harus lebih besar dari Rp 0.");
+    addErr(3, "rab_items", "Total RAB harus lebih besar dari Rp0.");
   }
   if (maxBudget > 0 && totalRab > maxBudget) {
-    errors.push(
+    addErr(
+      3,
+      "rab_items",
       `Total RAB (${formatIdr(totalRab)}) melebihi pagu maksimal (${formatIdr(maxBudget)}). Kurangi rincian anggaran.`
     );
   }
 
   const lyraRes = lyraResultOverride || draft?.lyra_result || null;
   if (lyraRes?.discontinued || String(lyraRes?.scopus_status || "").toLowerCase() === "discontinued") {
-    errors.push("⚠️ DISCONTINUED_BLOCK — DIBLOKIR LYRA GATE: Jurnal target berstatus Scopus DISCONTINUED. Pilih jurnal lain yang aktif.");
+    addErr(4, "lyra", "DISCONTINUED_BLOCK — DIBLOKIR LYRA GATE: Jurnal target berstatus Scopus DISCONTINUED. Pilih jurnal lain yang aktif.");
   } else if (!lyraRes?.checked && String(draft?.target_journal_title || draft?.target_journal_issn || "").trim()) {
     warnings.push("Disarankan menjalankan 'Cek Mutu di LYRA' sebelum ekspor final.");
   }
 
   if (!safeHref(draft?.proposal_pdf_url)) {
-    errors.push("Tautan PDF Proposal (Google Drive / URL https://) wajib valid.");
+    addErr(4, "proposal_pdf_url", "Tautan PDF Proposal (Google Drive / URL https://) wajib valid.");
   }
   if (!safeHref(draft?.commitment_pdf_url)) {
-    errors.push("Tautan Surat Pernyataan Ketua (URL https://) wajib valid.");
+    addErr(4, "commitment_pdf_url", "Tautan Surat Pernyataan Ketua (URL https://) wajib valid.");
   }
 
   return {
     ok: errors.length === 0,
     errors,
     warnings,
+    fieldErrors,
+    stepErrors,
     total_rab: totalRab,
     max_budget: maxBudget,
     valid_students: validStudents.length,
@@ -369,7 +418,7 @@ export function buildPrintableProposalHtml(draft, grantCall, catalog = {}) {
     .join("");
 
   return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8" />
-    <title>Ringkasan Usulan MIRA — ${escHtml(draft?.title || "Draft")}</title>
+    <title>Ringkasan Usulan MIRA — ${escHtml(draft?.title || "Draf")}</title>
     <style>
       body{font-family:Segoe UI,Arial,sans-serif;font-size:12.5px;color:#0f172a;padding:24px;max-width:860px;margin:0 auto;}
       h1{font-size:18px;color:#1e3a8a;margin:0 0 4px;}
@@ -379,9 +428,9 @@ export function buildPrintableProposalHtml(draft, grantCall, catalog = {}) {
       th{background:#f1f5f9;}
       @media print{.no-print{display:none;}}
     </style></head><body>
-    <div class="no-print" style="margin-bottom:14px;"><button onclick="window.print()">🖨️ Cetak / Simpan PDF</button></div>
+    <div class="no-print" style="margin-bottom:14px;"><button type="button" onclick="window.print()">Cetak / Simpan PDF</button></div>
     <h1>RINGKASAN USULAN HIBAH MIRA — LP2M ITB ASIA MALANG</h1>
-    <div class="sub">Skema: <b>${escHtml(grantCall?.title || draft?.grant_call_code)}</b> | ID Draft: ${escHtml(draft?.submission_id)}</div>
+    <div class="sub">Skema: <b>${escHtml(grantCall?.title || draft?.grant_call_code)}</b> | ID Draf: ${escHtml(draft?.submission_id)}</div>
     <table>
       <tr><th width="220">Judul Usulan</th><td><b>${escHtml(draft?.title)}</b></td></tr>
       <tr><th>Ketua Pengusul</th><td>${escHtml(draft?.leader?.name)} (${escHtml(draft?.leader?.prodi)} &bull; ${escHtml(draft?.leader?.fakultas)})</td></tr>
@@ -406,9 +455,9 @@ function renderSuggestionsHtml(suggestions = []) {
         <button type="button" class="lyra-suggestion-item" data-pick-lyra-issn="${escHtml(c.issn)}">
           <span>
             <strong>${escHtml(c.title)}</strong>
-            <span style="display:block;font-size:11.5px;color:var(--text-muted);">ISSN: ${escHtml(c.issn)} &bull; ${escHtml(c.scopus_status || "-")}${c.quartile ? ` &bull; ${escHtml(c.quartile)}` : ""}${c.sinta_rank ? ` &bull; SINTA ${escHtml(c.sinta_rank)}` : ""}</span>
+            <span style="display:block;font-size:12px;color:var(--text-muted);">ISSN: ${escHtml(c.issn)} &bull; ${escHtml(c.scopus_status || "-")}${c.quartile ? ` &bull; ${escHtml(c.quartile)}` : ""}${c.sinta_rank ? ` &bull; SINTA ${escHtml(c.sinta_rank)}` : ""}</span>
           </span>
-          <span class="badge ${c.discontinued ? "badge-red" : "badge-blue"}">${c.discontinued ? "DISCONTINUED" : "Pilih &rarr;"}</span>
+          <span class="badge ${c.discontinued ? "badge-red" : "badge-blue"}">${c.discontinued ? "DISCONTINUED" : "Pilih"}</span>
         </button>`
         )
         .join("")}
@@ -416,8 +465,42 @@ function renderSuggestionsHtml(suggestions = []) {
   `;
 }
 
+function markStepTouched(draft, stepNum) {
+  if (!draft._touched || typeof draft._touched !== "object") draft._touched = {};
+  if (stepNum === 1) {
+    draft._touched.title = true;
+    draft._touched.abstract_text = true;
+    draft._touched.science_taxonomy_id = true;
+    draft._touched.partner_name = true;
+  } else if (stepNum === 2) {
+    draft._touched.students = true;
+  } else if (stepNum === 3) {
+    draft._touched.rab_items = true;
+  } else if (stepNum === 4) {
+    draft._touched.lyra = true;
+    draft._touched.proposal_pdf_url = true;
+    draft._touched.commitment_pdf_url = true;
+  }
+}
+
+function markAllTouched(draft) {
+  markStepTouched(draft, 1);
+  markStepTouched(draft, 2);
+  markStepTouched(draft, 3);
+  markStepTouched(draft, 4);
+}
+
+function hasUnsavedWizardInput(draft) {
+  if (!draft) return false;
+  if (String(draft.title || "").trim() || String(draft.abstract_text || "").trim()) return true;
+  if (String(draft.partner_name || "").trim() || String(draft.keywords || "").trim()) return true;
+  if (String(draft.proposal_pdf_url || "").trim() || String(draft.commitment_pdf_url || "").trim()) return true;
+  if ((draft.students || []).some((s) => String(s?.nim || "").trim() || String(s?.name || "").trim())) return true;
+  return false;
+}
+
 export function renderProposalPage(container, ctx) {
-  const { catalog, lecturer, state, onToast, downloadJson } = ctx;
+  const { catalog, lecturer, state, onToast, downloadJson, openConfirmModal } = ctx;
   const grantCalls = catalog?.grant_calls || [];
   const flatTax = catalog?.taxonomies?.flat || [];
   const lecturersDir = catalog?.lecturers_directory || [];
@@ -428,6 +511,10 @@ export function renderProposalPage(container, ctx) {
     state.proposalDraft = createEmptyProposalDraft(gc, lecturer.profile);
   }
   const draft = state.proposalDraft;
+  if (!draft._touched || typeof draft._touched !== "object") draft._touched = {};
+  const touched = draft._touched;
+  const submitAttempted = Boolean(draft._submitAttempted);
+
   const currentGc = grantCalls.find((g) => Number(g.id) === Number(draft.grant_call_id)) || grantCalls[0];
   const activeDomain = currentGc?.domain || draft.domain || "research";
   const domainTemplates = filterTemplatesByDomain(catalog?.templates || [], activeDomain);
@@ -439,6 +526,20 @@ export function renderProposalPage(container, ctx) {
   const overBudget = totalRab > maxBudget;
   const valRes = validateProposalDraft(draft, currentGc);
 
+  const showErr = (fieldKey) => {
+    const msg = valRes.fieldErrors?.[fieldKey];
+    if (!msg) return "";
+    if (submitAttempted || touched[fieldKey]) return msg;
+    return "";
+  };
+
+  // Show checklist only after submit attempt or when touched fields actually fail
+  const visibleErrors = submitAttempted
+    ? valRes.errors
+    : Object.entries(valRes.fieldErrors || {})
+        .filter(([k]) => touched[k] || (k === "rab_items" && overBudget && draft.step === 3) || (k === "lyra" && draft.lyra_result?.discontinued))
+        .map(([, msg]) => msg);
+
   const rumpunList = filterTaxonomiesByParent(flatTax, "rumpun");
   const pohonList = draft.rumpun_id ? filterTaxonomiesByParent(flatTax, "pohon", draft.rumpun_id) : [];
   const cabangList = draft.pohon_id ? filterTaxonomiesByParent(flatTax, "cabang", draft.pohon_id) : [];
@@ -448,33 +549,41 @@ export function renderProposalPage(container, ctx) {
     ...(lecturer.pkms || []).map((p) => ({ ...p, _dom: "PkM" })),
   ].sort((a, b) => Number(b.implementation_year || b.proposal_year || 0) - Number(a.implementation_year || a.proposal_year || 0));
 
+  const titleErr = showErr("title");
+  const absErr = showErr("abstract_text");
+  const taxErr = showErr("science_taxonomy_id");
+  const partnerErr = showErr("partner_name");
+  const studentsErr = showErr("students");
+  const rabErr = (overBudget || touched.rab_items || submitAttempted) ? valRes.fieldErrors?.rab_items || "" : "";
+  const pdfErr = showErr("proposal_pdf_url");
+  const commitErr = showErr("commitment_pdf_url");
+
   container.innerHTML = `
     <div class="card">
       <div class="card-header">
         <div>
-          <h2 class="card-title">📝 Wizard Usulan Hibah Baru (Gaya BIMA Kemdiktisaintek)</h2>
-          <p class="card-subtitle">Lengkapi 4 tahapan usulan, cek pagu RAB real-time, &amp; verifikasi mutu jurnal target di LYRA Live.</p>
+          <h2 class="card-title">${svgIcon("file-text")} Wizard Usulan Hibah Baru (Standar BIMA)</h2>
+          <p class="card-subtitle">Lengkapi 4 tahapan usulan, cek pagu RAB secara langsung, dan verifikasi mutu jurnal target melalui LYRA.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-outline btn-sm" id="btn-new-draft">+ Buat Draft Baru</button>
-          <button type="button" class="btn btn-outline btn-sm" id="btn-save-draft">💾 Simpan Draft</button>
-          <button type="button" class="btn btn-outline btn-sm" id="btn-print-proposal">🖨️ Cetak PDF Ringkasan</button>
-          <button type="button" class="btn btn-primary btn-sm" id="btn-export-proposal" ${valRes.ok ? "" : "disabled"}>📤 Unduh JSON Usulan untuk LP2M</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-new-draft">${svgIcon("plus")} Buat Draf Baru</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-save-draft">${svgIcon("save")} Simpan Draf</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-print-proposal">${svgIcon("printer")} Cetak Ringkasan</button>
         </div>
       </div>
 
-      <div style="padding:10px 12px;border:1px solid var(--border-subtle);border-radius:10px;background:var(--bg-muted);margin-bottom:14px;">
-        <div style="font-size:12px;font-weight:700;color:var(--bima-navy);margin-bottom:6px;">
-          ${activeDomain === "pkm" ? "🤝 Pintasan Template Resmi PkM (5 Dokumen)" : "🔬 Pintasan Template Resmi Penelitian (5 Dokumen)"}
+      <div style="padding:10px 12px;border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--bg-muted);margin-bottom:14px;">
+        <div style="font-size:12.5px;font-weight:700;color:var(--bima-navy);margin-bottom:6px;display:flex;align-items:center;gap:6px;">
+          ${svgIcon("folder")} ${activeDomain === "pkm" ? "Pintasan Template Resmi PkM (5 Dokumen)" : "Pintasan Template Resmi Penelitian (5 Dokumen)"}
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           ${domainTemplates
-            .map((t) => `<a class="btn btn-outline btn-sm" href="${escHtml(t.download_url)}" download>⬇ ${escHtml(t.filename)}</a>`)
+            .map((t) => `<a class="btn btn-outline btn-sm" href="${escHtml(t.download_url)}" download>${svgIcon("download")} ${escHtml(t.filename)}</a>`)
             .join("")}
         </div>
       </div>
 
-      <div class="stepper" style="margin-bottom:18px;">
+      <div class="stepper" style="margin-bottom:18px;" role="tablist" aria-label="Tahapan Wizard Usulan">
         ${[
           [1, "Identitas & Taksonomi", "Skema, Judul, 3-Tingkat"],
           [2, "Tim & Mahasiswa", `Min. ${currentGc?.min_students || 2} Mahasiswa`],
@@ -483,7 +592,7 @@ export function renderProposalPage(container, ctx) {
         ]
           .map(
             ([num, lbl, sub]) => `
-          <button type="button" class="step-box ${draft.step === num ? "active" : draft.step > num ? "done" : ""}" data-wiz-step="${num}" style="cursor:pointer;text-align:left;">
+          <button type="button" class="step-box ${draft.step === num ? "active" : draft.step > num ? "done" : ""}" data-wiz-step="${num}" style="cursor:pointer;text-align:left;" aria-current="${draft.step === num ? "step" : "false"}">
             <span class="step-num">${num}</span>
             <span class="step-text"><strong>${escHtml(lbl)}</strong><span>${escHtml(sub)}</span></span>
           </button>`
@@ -492,9 +601,11 @@ export function renderProposalPage(container, ctx) {
       </div>
 
       ${
-        !valRes.ok
-          ? `<div class="alert alert-warn"><b>Checklist Kelayakan Submit (${valRes.errors.length} catatan):</b><ul style="margin:6px 0 0 18px;">${valRes.errors.map((e) => `<li>${escHtml(e)}</li>`).join("")}</ul></div>`
-          : `<div class="alert alert-success">✓ Seluruh syarat usulan terpenuhi (termasuk pagu RAB, jumlah mahasiswa, dan LYRA Gate). Siap unduh JSON untuk LP2M!</div>`
+        valRes.ok
+          ? `<div class="alert alert-success" role="status">${svgIcon("check-circle")} Seluruh syarat usulan terpenuhi (termasuk pagu RAB, jumlah mahasiswa, dan LYRA Gate). Usulan siap diekspor ke JSON LP2M.</div>`
+          : visibleErrors.length > 0
+            ? `<div class="alert alert-warn" role="alert"><b>Checklist Kelayakan Usulan (${visibleErrors.length} catatan perlu dilengkapi):</b><ul style="margin:6px 0 0 18px;">${visibleErrors.map((e) => `<li>${escHtml(e)}</li>`).join("")}</ul></div>`
+            : `<div class="alert alert-info">Isi formulir usulan pada setiap langkah. Validasi per kolom akan muncul setelah kolom diisi atau saat Anda menekan tombol <b>Lanjut Langkah</b>.</div>`
       }
 
       ${
@@ -502,17 +613,17 @@ export function renderProposalPage(container, ctx) {
           ? `
         <div class="grid-2">
           <div class="form-group">
-            <label class="form-label">Gelombang Hibah (GrantCall)</label>
+            <label class="form-label" for="wiz-grant-call">Gelombang Hibah</label>
             <select class="form-select" id="wiz-grant-call">
               ${grantCalls
                 .map(
-                  (g) => `<option value="${g.id}" ${Number(g.id) === Number(draft.grant_call_id) ? "selected" : ""}>[${escHtml(g.domain.toUpperCase())}] ${escHtml(g.title)} (Pagu ${escHtml(formatIdr(g.max_budget_idr))})</option>`
+                  (g) => `<option value="${g.id}" ${Number(g.id) === Number(draft.grant_call_id) ? "selected" : ""}>[${escHtml(g.domain === "pkm" ? "PKM" : "PENELITIAN")}] ${escHtml(g.title)} (Pagu ${escHtml(formatIdr(g.max_budget_idr))})</option>`
                 )
                 .join("")}
             </select>
           </div>
           <div class="form-group">
-            <label class="form-label">Skema &amp; Ketentuan</label>
+            <div class="form-label">Skema &amp; Ketentuan</div>
             <div class="alert alert-info" style="margin:0;padding:8px 12px;">
               Domain: <b>${escHtml(currentGc?.domain === "pkm" ? "Pengabdian (PkM)" : "Penelitian")}</b> &bull;
               Min. Mahasiswa: <b>${escHtml(currentGc?.min_students)}</b> &bull;
@@ -521,73 +632,79 @@ export function renderProposalPage(container, ctx) {
           </div>
         </div>
         <div class="form-group">
-          <label class="form-label">Judul Usulan *</label>
-          <input type="text" class="form-control" id="wiz-title" value="${escHtml(draft.title)}" placeholder="Masukkan judul penelitian/pengabdian yang jelas dan spesifik..." />
+          <label class="form-label" for="wiz-title">Judul Usulan *</label>
+          <input type="text" class="form-control ${titleErr ? "is-invalid" : ""}" id="wiz-title" value="${escHtml(draft.title)}" placeholder="Masukkan judul penelitian/pengabdian yang jelas dan spesifik..." ${titleErr ? 'aria-invalid="true" aria-describedby="err-wiz-title"' : ""} />
+          ${titleErr ? `<div class="field-error" id="err-wiz-title" role="alert">${escHtml(titleErr)}</div>` : ""}
         </div>
         <div class="form-group">
-          <label class="form-label">Abstrak Ringkas *</label>
-          <textarea class="form-textarea" id="wiz-abstract" rows="3" placeholder="Ringkasan latar belakang, metode, dan target luaran...">${escHtml(draft.abstract_text)}</textarea>
+          <label class="form-label" for="wiz-abstract">Abstrak Ringkas *</label>
+          <textarea class="form-textarea ${absErr ? "is-invalid" : ""}" id="wiz-abstract" rows="3" placeholder="Ringkasan latar belakang, metode, dan target luaran..." ${absErr ? 'aria-invalid="true" aria-describedby="err-wiz-abstract"' : ""}>${escHtml(draft.abstract_text)}</textarea>
+          ${absErr ? `<div class="field-error" id="err-wiz-abstract" role="alert">${escHtml(absErr)}</div>` : ""}
         </div>
         <div class="grid-3">
           <div class="form-group">
-            <label class="form-label">Taksonomi 1: Rumpun Ilmu *</label>
-            <select class="form-select" id="wiz-rumpun">
+            <label class="form-label" for="wiz-rumpun">Taksonomi 1: Rumpun Ilmu *</label>
+            <select class="form-select ${taxErr && !draft.rumpun_id ? "is-invalid" : ""}" id="wiz-rumpun" ${taxErr && !draft.rumpun_id ? 'aria-invalid="true"' : ""}>
               <option value="">-- Pilih Rumpun --</option>
               ${rumpunList.map((r) => `<option value="${r.id}" ${String(r.id) === String(draft.rumpun_id) ? "selected" : ""}>${escHtml(r.name)}</option>`).join("")}
             </select>
           </div>
           <div class="form-group">
-            <label class="form-label">Taksonomi 2: Pohon Ilmu *</label>
-            <select class="form-select" id="wiz-pohon" ${!draft.rumpun_id ? "disabled" : ""}>
+            <label class="form-label" for="wiz-pohon">Taksonomi 2: Pohon Ilmu *</label>
+            <select class="form-select ${taxErr && draft.rumpun_id && !draft.pohon_id ? "is-invalid" : ""}" id="wiz-pohon" ${!draft.rumpun_id ? "disabled" : ""} ${taxErr && draft.rumpun_id && !draft.pohon_id ? 'aria-invalid="true"' : ""}>
               <option value="">-- Pilih Pohon --</option>
               ${pohonList.map((p) => `<option value="${p.id}" ${String(p.id) === String(draft.pohon_id) ? "selected" : ""}>${escHtml(p.name)}</option>`).join("")}
             </select>
           </div>
           <div class="form-group">
-            <label class="form-label">Taksonomi 3: Cabang Ilmu *</label>
-            <select class="form-select" id="wiz-cabang" ${!draft.pohon_id ? "disabled" : ""}>
+            <label class="form-label" for="wiz-cabang">Taksonomi 3: Cabang Ilmu *</label>
+            <select class="form-select ${taxErr ? "is-invalid" : ""}" id="wiz-cabang" ${!draft.pohon_id ? "disabled" : ""} ${taxErr ? 'aria-invalid="true" aria-describedby="err-wiz-cabang"' : ""}>
               <option value="">-- Pilih Cabang --</option>
               ${cabangList.map((c) => `<option value="${c.id}" ${String(c.id) === String(draft.science_taxonomy_id) ? "selected" : ""}>${escHtml(c.name)}</option>`).join("")}
             </select>
+            ${taxErr ? `<div class="field-error" id="err-wiz-cabang" role="alert">${escHtml(taxErr)}</div>` : ""}
           </div>
         </div>
         <div class="grid-3">
           <div class="form-group">
-            <label class="form-label">Kata Kunci (dipisah koma)</label>
+            <label class="form-label" for="wiz-keywords">Kata Kunci (dipisah koma)</label>
             <input type="text" class="form-control" id="wiz-keywords" value="${escHtml(draft.keywords)}" placeholder="misal: UMKM, literasi digital, NLP" />
           </div>
           <div class="form-group">
-            <label class="form-label">Target TKT (1–9)</label>
+            <label class="form-label" for="wiz-tkt">Target TKT (1–9)</label>
             <input type="number" min="1" max="9" class="form-control" id="wiz-tkt" value="${escHtml(draft.tkt_level)}" />
           </div>
           <div class="form-group">
-            <label class="form-label">SDG Utama</label>
+            <label class="form-label" for="wiz-sdg">SDG Utama</label>
             <input type="text" class="form-control" id="wiz-sdg" value="${escHtml(draft.sdg_primary)}" />
           </div>
         </div>
         <div class="form-group">
-          <label class="form-label">Nama Mitra Sasaran ${Number(currentGc?.requires_partner) === 1 ? "*" : "(Opsional)"}</label>
-          <input type="text" class="form-control" id="wiz-partner" value="${escHtml(draft.partner_name)}" placeholder="Nama UMKM / Sekolah / Desa / Instansi Mitra" />
+          <label class="form-label" for="wiz-partner">Nama Mitra Sasaran ${Number(currentGc?.requires_partner) === 1 ? "*" : "(Opsional)"}</label>
+          <input type="text" class="form-control ${partnerErr ? "is-invalid" : ""}" id="wiz-partner" value="${escHtml(draft.partner_name)}" placeholder="Nama UMKM / Sekolah / Desa / Instansi Mitra" ${partnerErr ? 'aria-invalid="true" aria-describedby="err-wiz-partner"' : ""} />
+          ${partnerErr ? `<div class="field-error" id="err-wiz-partner" role="alert">${escHtml(partnerErr)}</div>` : ""}
         </div>`
           : draft.step === 2
             ? `
         <div class="alert alert-info">
           <b>Ketua Pengusul (Otomatis):</b> ${escHtml(draft.leader.name)} &bull; ${escHtml(draft.leader.prodi)} (${escHtml(draft.leader.fakultas)})
         </div>
+        ${studentsErr ? `<div class="alert alert-danger" role="alert">${escHtml(studentsErr)}</div>` : ""}
         <div class="grid-2">
           <div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
               <strong>Anggota Dosen (Opsional)</strong>
             </div>
-            <div style="display:flex;gap:8px;margin-bottom:10px;">
-              <select class="form-select" id="wiz-add-lecturer-sel">
-                <option value="">-- Pilih Dosen ITB Asia --</option>
+            <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+              <label class="sr-only" for="wiz-add-lecturer-sel">Pilih anggota dosen ITB Asia Malang</label>
+              <select class="form-select" style="flex:1;min-width:min(100%, 220px);" id="wiz-add-lecturer-sel">
+                <option value="">-- Pilih Dosen ITB Asia Malang --</option>
                 ${lecturersDir
                   .filter((l) => l.key !== lecturer.profile.key)
                   .map((l) => `<option value="${escHtml(l.key)}">${escHtml(l.name)} (${escHtml(l.prodi)})</option>`)
                   .join("")}
               </select>
-              <button type="button" class="btn btn-outline btn-sm" id="btn-add-co-lecturer">+ Tambah</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-add-co-lecturer">${svgIcon("plus")} Tambah</button>
             </div>
             <div class="table-wrap">
               <table class="mira-table"><thead><tr><th>Nama Anggota</th><th>Prodi</th><th>Aksi</th></tr></thead><tbody>
@@ -604,20 +721,20 @@ export function renderProposalPage(container, ctx) {
             </div>
           </div>
           <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
               <strong>Anggota Mahasiswa (Wajib min. ${escHtml(currentGc?.min_students || 2)})</strong>
-              <button type="button" class="btn btn-outline btn-sm" id="btn-add-student">+ Tambah Mahasiswa</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-add-student">${svgIcon("plus")} Tambah Mahasiswa</button>
             </div>
             <div class="table-wrap">
-              <table class="mira-table"><thead><tr><th>NIM</th><th>Nama Mahasiswa</th><th>Prodi</th><th></th></tr></thead><tbody>
+              <table class="mira-table"><thead><tr><th>NIM</th><th>Nama Mahasiswa</th><th>Prodi</th><th>Aksi</th></tr></thead><tbody>
                 ${draft.students
                   .map(
                     (s, i) => `
                   <tr>
-                    <td><input type="text" class="form-control" data-stu-nim="${i}" value="${escHtml(s.nim)}" placeholder="NIM" /></td>
-                    <td><input type="text" class="form-control" data-stu-name="${i}" value="${escHtml(s.name)}" placeholder="Nama Mahasiswa" /></td>
-                    <td><input type="text" class="form-control" data-stu-prodi="${i}" value="${escHtml(s.prodi)}" placeholder="Prodi" /></td>
-                    <td><button type="button" class="btn btn-outline btn-sm" data-rm-stu="${i}">&times;</button></td>
+                    <td><input type="text" id="stu-nim-${i}" aria-label="NIM Mahasiswa ${i + 1}" class="form-control table-input-sm ${studentsErr && !String(s.nim || "").trim() ? "is-invalid" : ""}" ${studentsErr && !String(s.nim || "").trim() ? 'aria-invalid="true"' : ""} data-stu-nim="${i}" value="${escHtml(s.nim)}" placeholder="NIM" /></td>
+                    <td><input type="text" id="stu-name-${i}" aria-label="Nama Mahasiswa ${i + 1}" class="form-control table-input-md ${studentsErr && !String(s.name || "").trim() ? "is-invalid" : ""}" ${studentsErr && !String(s.name || "").trim() ? 'aria-invalid="true"' : ""} data-stu-name="${i}" value="${escHtml(s.name)}" placeholder="Nama Mahasiswa" /></td>
+                    <td><input type="text" id="stu-prodi-${i}" aria-label="Program Studi Mahasiswa ${i + 1}" class="form-control table-input-sm" data-stu-prodi="${i}" value="${escHtml(s.prodi)}" placeholder="Prodi" /></td>
+                    <td><button type="button" class="btn btn-outline btn-sm" data-rm-stu="${i}" aria-label="Hapus baris mahasiswa ${i + 1}">&times;</button></td>
                   </tr>`
                   )
                   .join("")}
@@ -633,26 +750,27 @@ export function renderProposalPage(container, ctx) {
               <b>Total Usulan RAB: <span style="color:${overBudget ? "var(--danger-red)" : "var(--bima-navy)"};">${escHtml(formatIdr(totalRab))}</span></b>
               &nbsp;/&nbsp; Pagu Maksimal: <b>${escHtml(formatIdr(maxBudget))}</b> (${pct}%)
             </div>
-            <button type="button" class="btn btn-outline btn-sm" id="btn-add-rab">+ Tambah Item RAB</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-add-rab">${svgIcon("plus")} Tambah Item RAB</button>
           </div>
           <div class="budget-bar-bg"><div class="budget-bar-fill ${overBudget ? "over" : ""}" style="width:${pct}%"></div></div>
-          ${overBudget ? `<div class="alert alert-danger" style="margin:8px 0 0;">⛔ Total RAB melebihi pagu maksimal ${escHtml(formatIdr(maxBudget))}! Tombol unduh JSON diblokir sampai total RAB disesuaikan.</div>` : ""}
+          ${overBudget ? `<div class="alert alert-danger" role="alert" style="margin:8px 0 0;">Total RAB melebihi pagu maksimal ${escHtml(formatIdr(maxBudget))}. Tombol ekspor JSON diblokir sampai total RAB disesuaikan.</div>` : ""}
+          ${!overBudget && rabErr ? `<div class="field-error" role="alert">${escHtml(rabErr)}</div>` : ""}
         </div>
         <div class="table-wrap">
           <table class="mira-table">
-            <thead><tr><th>Kategori</th><th>Uraian Item</th><th width="85">Volume</th><th width="100">Satuan</th><th width="145">Harga Satuan (Rp)</th><th>Subtotal</th><th></th></tr></thead>
+            <thead><tr><th>Kategori</th><th>Uraian Item</th><th width="95">Volume</th><th width="110">Satuan</th><th width="150">Harga Satuan (Rp)</th><th>Subtotal</th><th>Aksi</th></tr></thead>
             <tbody>
               ${draft.rab_items
                 .map(
                   (it, i) => `
                 <tr>
-                  <td><select class="form-select" data-rab-cat="${i}">${RAB_CATEGORIES.map((c) => `<option value="${escHtml(c)}" ${c === it.category ? "selected" : ""}>${escHtml(c)}</option>`).join("")}</select></td>
-                  <td><input type="text" class="form-control" data-rab-name="${i}" value="${escHtml(it.item_name)}" /></td>
-                  <td><input type="number" min="1" class="form-control" data-rab-vol="${i}" value="${escHtml(it.volume)}" /></td>
-                  <td><input type="text" class="form-control" data-rab-unit="${i}" value="${escHtml(it.unit)}" /></td>
-                  <td><input type="number" min="0" step="1000" class="form-control" data-rab-price="${i}" value="${escHtml(it.unit_price_idr)}" /></td>
+                  <td><select id="rab-cat-${i}" aria-label="Kategori item RAB ${i + 1}" class="form-select table-input-md" data-rab-cat="${i}">${RAB_CATEGORIES.map((c) => `<option value="${escHtml(c)}" ${c === it.category ? "selected" : ""}>${escHtml(c)}</option>`).join("")}</select></td>
+                  <td><input type="text" id="rab-name-${i}" aria-label="Uraian item RAB ${i + 1}" class="form-control table-input-md ${rabErr && !String(it.item_name || "").trim() ? "is-invalid" : ""}" ${rabErr && !String(it.item_name || "").trim() ? 'aria-invalid="true"' : ""} data-rab-name="${i}" value="${escHtml(it.item_name)}" /></td>
+                  <td><input type="number" min="1" id="rab-vol-${i}" aria-label="Volume item RAB ${i + 1}" class="form-control table-input-sm" data-rab-vol="${i}" value="${escHtml(it.volume)}" /></td>
+                  <td><input type="text" id="rab-unit-${i}" aria-label="Satuan item RAB ${i + 1}" class="form-control table-input-sm" data-rab-unit="${i}" value="${escHtml(it.unit)}" /></td>
+                  <td><input type="number" min="0" step="1000" id="rab-price-${i}" aria-label="Harga satuan item RAB ${i + 1}" class="form-control table-input-sm" data-rab-price="${i}" value="${escHtml(it.unit_price_idr)}" /></td>
                   <td><b>${escHtml(formatIdr(Number(it.volume || 0) * Number(it.unit_price_idr || 0)))}</b></td>
-                  <td><button type="button" class="btn btn-outline btn-sm" data-rm-rab="${i}">&times;</button></td>
+                  <td><button type="button" class="btn btn-outline btn-sm" data-rm-rab="${i}" aria-label="Hapus item RAB ${i + 1}">&times;</button></td>
                 </tr>`
                 )
                 .join("")}
@@ -662,56 +780,64 @@ export function renderProposalPage(container, ctx) {
               : `
         <div class="grid-2">
           <div class="form-group">
-            <label class="form-label">Target Luaran Wajib *</label>
+            <label class="form-label" for="wiz-output-type">Target Luaran Wajib *</label>
             <select class="form-select" id="wiz-output-type">
               ${TARGET_OUTPUT_TYPES.map((t) => `<option value="${escHtml(t)}" ${t === draft.target_output_type ? "selected" : ""}>${escHtml(t)}</option>`).join("")}
             </select>
           </div>
           <div class="form-group">
-            <label class="form-label">ISSN Jurnal Target (otomatis terisi dari LYRA)</label>
+            <label class="form-label" for="wiz-journal-issn">ISSN Jurnal Target (otomatis terisi dari LYRA)</label>
             <input type="text" class="form-control" id="wiz-journal-issn" value="${escHtml(draft.target_journal_issn)}" placeholder="Boleh kosong — otomatis terisi setelah Cek Mutu di LYRA" />
           </div>
         </div>
         <div class="form-group lyra-suggest-wrap">
-          <label class="form-label">Nama Jurnal Target Publikasi</label>
+          <label class="form-label" for="wiz-journal-title">Nama Jurnal Target Publikasi</label>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <input type="text" class="form-control" style="flex:1;min-width:240px;" id="wiz-journal-title" value="${escHtml(draft.target_journal_title)}" placeholder="Ketik nama jurnal tujuan (pencarian cepat / fuzzy LYRA)..." autocomplete="off" />
-            <button type="button" class="btn btn-gold" id="btn-check-lyra-live">🔍 Cek Mutu di LYRA</button>
+            <input type="text" class="form-control" style="flex:1;min-width:min(100%, 240px);" id="wiz-journal-title" value="${escHtml(draft.target_journal_title)}" placeholder="Ketik nama jurnal tujuan (pencarian cepat / fuzzy LYRA)..." autocomplete="off" />
+            <button type="button" class="btn btn-gold" id="btn-check-lyra-live">${svgIcon("search")} Cek Mutu di LYRA</button>
           </div>
           <div id="lyra-suggestions-container">${renderSuggestionsHtml(draft.lyra_suggestions)}</div>
         </div>
         ${
           draft.lyra_autofill_notice
-            ? `<div class="alert alert-success" id="lyra-autofill-banner">${escHtml(draft.lyra_autofill_notice)}</div>`
+            ? `<div class="alert alert-success" id="lyra-autofill-banner" role="status">${escHtml(draft.lyra_autofill_notice)}</div>`
             : ""
         }
         <div id="lyra-gate-preview">${renderLyraGateResultHtml(draft.lyra_result)}</div>
         <div class="grid-2">
           <div class="form-group">
-            <label class="form-label">Tautan PDF Proposal (Google Drive https://) *</label>
-            <input type="url" class="form-control" id="wiz-pdf-url" value="${escHtml(draft.proposal_pdf_url)}" placeholder="https://drive.google.com/file/d/..." />
+            <label class="form-label" for="wiz-pdf-url">Tautan PDF Proposal (Google Drive https://) *</label>
+            <input type="url" class="form-control ${pdfErr ? "is-invalid" : ""}" id="wiz-pdf-url" value="${escHtml(draft.proposal_pdf_url)}" placeholder="https://drive.google.com/file/d/..." ${pdfErr ? 'aria-invalid="true" aria-describedby="err-wiz-pdf-url"' : ""} />
+            ${pdfErr ? `<div class="field-error" id="err-wiz-pdf-url" role="alert">${escHtml(pdfErr)}</div>` : ""}
           </div>
           <div class="form-group">
-            <label class="form-label">Tautan PDF Surat Pernyataan Ketua (https://) *</label>
-            <input type="url" class="form-control" id="wiz-commit-url" value="${escHtml(draft.commitment_pdf_url)}" placeholder="https://drive.google.com/file/d/..." />
+            <label class="form-label" for="wiz-commit-url">Tautan PDF Surat Pernyataan Ketua (https://) *</label>
+            <input type="url" class="form-control ${commitErr ? "is-invalid" : ""}" id="wiz-commit-url" value="${escHtml(draft.commitment_pdf_url)}" placeholder="https://drive.google.com/file/d/..." ${commitErr ? 'aria-invalid="true" aria-describedby="err-wiz-commit-url"' : ""} />
+            ${commitErr ? `<div class="field-error" id="err-wiz-commit-url" role="alert">${escHtml(commitErr)}</div>` : ""}
           </div>
         </div>`
       }
 
-      <div style="display:flex;justify-content:space-between;margin-top:16px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle);">
         <button type="button" class="btn btn-outline" id="btn-wiz-prev" ${draft.step <= 1 ? "disabled" : ""}>&larr; Sebelumnya</button>
-        <button type="button" class="btn btn-primary" id="btn-wiz-next" ${draft.step >= 4 ? "disabled" : ""}>Lanjut Langkah ${Math.min(4, draft.step + 1)} &rarr;</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          ${
+            draft.step < 4
+              ? `<button type="button" class="btn btn-primary" id="btn-wiz-next">Lanjut Langkah ${Math.min(4, draft.step + 1)} &rarr;</button>`
+              : `<button type="button" class="btn btn-primary" id="btn-export-proposal">${svgIcon("download")} Unduh JSON Usulan untuk LP2M</button>`
+          }
+        </div>
       </div>
     </div>
 
     ${
       savedDrafts.length > 0
-        ? `<div class="card"><div class="card-header"><h3 class="card-title">💾 Draft Usulan Tersimpan di Browser (${savedDrafts.length})</h3></div>
+        ? `<div class="card"><div class="card-header"><h3 class="card-title">${svgIcon("save")} Draf Usulan Tersimpan di Browser (${savedDrafts.length})</h3></div>
            <div class="table-wrap"><table class="mira-table"><thead><tr><th>Judul</th><th>Skema</th><th>Total RAB</th><th>Diperbarui</th><th>Aksi</th></tr></thead><tbody>
            ${savedDrafts
              .map(
                (d) => `<tr><td><b>${escHtml(d.title || "(Tanpa Judul)")}</b></td><td>${escHtml(d.grant_call_code)}</td><td>${escHtml(formatIdr(computeRabTotal(d.rab_items)))}</td><td>${escHtml((d.updated_at || "").slice(0, 16).replace("T", " "))}</td>
-               <td style="display:flex;gap:6px;"><button type="button" class="btn btn-outline btn-sm" data-load-draft="${escHtml(d.submission_id)}">Muat</button><button type="button" class="btn btn-outline btn-sm" data-del-draft="${escHtml(d.submission_id)}">Hapus</button></td></tr>`
+               <td style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-outline btn-sm" data-load-draft="${escHtml(d.submission_id)}">Muat</button><button type="button" class="btn btn-danger btn-sm" data-del-draft="${escHtml(d.submission_id)}">${svgIcon("trash")} Hapus</button></td></tr>`
              )
              .join("")}
            </tbody></table></div></div>`
@@ -721,38 +847,66 @@ export function renderProposalPage(container, ctx) {
     <div class="card">
       <div class="card-header">
         <div>
-          <h3 class="card-title">📚 Riwayat Penelitian &amp; PkM Anda di Database LP2M (${historyItems.length})</h3>
-          <p class="card-subtitle">Data terverifikasi dari LP2M ASTRA (read-only).</p>
+          <h3 class="card-title">${svgIcon("clipboard")} Riwayat Penelitian &amp; PkM Anda di Database LP2M (${historyItems.length})</h3>
+          <p class="card-subtitle">Data terverifikasi dari LP2M ASTRA (baca-saja).</p>
         </div>
       </div>
-      <div class="table-wrap">
-        <table class="mira-table">
-          <thead><tr><th>Tahun</th><th>Domain</th><th>Judul Kegiatan</th><th>Skema / Pendana</th><th>Peran</th><th>Status Luaran</th></tr></thead>
-          <tbody>
-            ${
-              historyItems.length === 0
-                ? `<tr><td colspan="6" style="color:var(--text-muted);">Belum ada riwayat Penelitian/PkM tercatat atas nama Anda di database LP2M.</td></tr>`
-                : historyItems
+      ${
+        historyItems.length === 0
+          ? `<div class="empty-state-box">
+               <p>Belum ada riwayat Penelitian atau PkM tercatat atas nama Anda di database LP2M.</p>
+               <button type="button" class="btn btn-primary btn-sm" id="btn-focus-wiz-title">Mulai Isi Usulan Baru</button>
+             </div>`
+          : `<div class="table-wrap">
+              <table class="mira-table">
+                <thead><tr><th>Tahun</th><th>Domain</th><th>Judul Kegiatan</th><th>Skema / Pendana</th><th>Peran</th><th>Status Luaran</th></tr></thead>
+                <tbody>
+                  ${historyItems
                     .slice(0, 40)
                     .map(
                       (it) => `<tr>
                         <td>${escHtml(it.implementation_year || it.proposal_year || "-")}</td>
                         <td><span class="badge ${it._dom === "Penelitian" ? "badge-blue" : "badge-gold"}">${escHtml(it._dom)}</span></td>
-                        <td><b>${escHtml(it.title)}</b><div style="font-size:11.5px;color:var(--text-muted);">${escHtml(it.source_id)}</div></td>
+                        <td><b>${escHtml(it.title)}</b><div style="font-size:12px;color:var(--text-muted);">${escHtml(it.source_id)}</div></td>
                         <td>${escHtml(it.scheme_name || "-")}</td>
                         <td>${escHtml(it.my_role === "leader" ? "Ketua" : "Anggota")}</td>
-                        <td>${(it.linked_publications || []).length > 0 ? `<span class="badge badge-green">TERTAUT (${it.linked_publications.length})</span>` : `<span class="badge badge-slate">BELUM_ADA_LUARAN</span>`}</td>
+                        <td>${(it.linked_publications || []).length > 0 ? `<span class="badge badge-green">Tertaut (${it.linked_publications.length})</span>` : `<span class="badge badge-slate">Belum Ada Luaran</span>`}</td>
                       </tr>`
                     )
-                    .join("")
-            }
-          </tbody>
-        </table>
-      </div>
+                    .join("")}
+                </tbody>
+              </table>
+            </div>`
+      }
     </div>
   `;
 
-  const rerender = () => renderProposalPage(container, ctx);
+  const rerender = (focusId = null) => {
+    renderProposalPage(container, ctx);
+    if (focusId) {
+      const target = container.querySelector(`#${focusId}`);
+      if (target && typeof target.focus === "function") {
+        target.focus();
+      }
+    }
+  };
+
+  const focusFirstErrorOnStep = (stepNum, vRes) => {
+    const firstField = vRes.stepErrors?.[stepNum]?.[0];
+    const mapId = {
+      title: "wiz-title",
+      abstract_text: "wiz-abstract",
+      science_taxonomy_id: !draft.rumpun_id ? "wiz-rumpun" : !draft.pohon_id ? "wiz-pohon" : "wiz-cabang",
+      partner_name: "wiz-partner",
+      students: "stu-nim-0",
+      rab_items: "rab-name-0",
+      lyra: "wiz-journal-title",
+      proposal_pdf_url: "wiz-pdf-url",
+      commitment_pdf_url: "wiz-commit-url",
+    };
+    const el = firstField ? container.querySelector(`#${mapId[firstField]}`) : null;
+    if (el && typeof el.focus === "function") el.focus();
+  };
 
   container.querySelectorAll("[data-wiz-step]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -769,19 +923,43 @@ export function renderProposalPage(container, ctx) {
   });
   container.querySelector("#btn-wiz-next")?.addEventListener("click", () => {
     if (draft.step < 4) {
+      markStepTouched(draft, draft.step);
+      const stepCheck = validateProposalDraft(draft, currentGc);
+      const errsOnStep = stepCheck.stepErrors?.[draft.step] || [];
+      if (errsOnStep.length > 0) {
+        rerender();
+        focusFirstErrorOnStep(draft.step, stepCheck);
+        onToast(`Lengkapi isian wajib pada Langkah ${draft.step} sebelum melanjutkan.`, true);
+        return;
+      }
       draft.step += 1;
       rerender();
     }
   });
 
-  container.querySelector("#btn-new-draft")?.addEventListener("click", () => {
-    state.proposalDraft = createEmptyProposalDraft(currentGc, lecturer.profile);
-    rerender();
+  container.querySelector("#btn-new-draft")?.addEventListener("click", (e) => {
+    const doReset = () => {
+      state.proposalDraft = createEmptyProposalDraft(currentGc, lecturer.profile);
+      onToast("Draf baru siap diisi.");
+      rerender("wiz-title");
+    };
+    if (hasUnsavedWizardInput(draft) && typeof openConfirmModal === "function") {
+      openConfirmModal({
+        title: "Konfirmasi Buat Draf Baru",
+        message: "Formulir usulan saat ini memiliki isian yang belum diekspor. Apakah Anda yakin ingin mengosongkan formulir dan membuat draf baru?",
+        confirmLabel: "Ya, Buat Draf Baru",
+        confirmVariant: "primary",
+        triggerEl: e.currentTarget,
+        onConfirm: doReset,
+      });
+    } else {
+      doReset();
+    }
   });
 
   container.querySelector("#btn-save-draft")?.addEventListener("click", () => {
     upsertProposalDraft(userHash, draft);
-    onToast("Draft usulan berhasil disimpan di browser.");
+    onToast("Draf usulan berhasil disimpan di browser.");
     rerender();
   });
 
@@ -793,11 +971,22 @@ export function renderProposalPage(container, ctx) {
       w.document.write(html);
       w.document.close();
     } else {
-      onToast("Popup diblokir browser; izinkan popup untuk mencetak ringkasan.", true);
+      onToast("Jendela sembul diblokir browser; izinkan jendela sembul untuk mencetak ringkasan.", true);
     }
   });
 
   container.querySelector("#btn-export-proposal")?.addEventListener("click", () => {
+    draft._submitAttempted = true;
+    markAllTouched(draft);
+    const check = validateProposalDraft(draft, currentGc);
+    if (!check.ok) {
+      const firstBadStep = [1, 2, 3, 4].find((s) => (check.stepErrors?.[s] || []).length > 0) || draft.step;
+      draft.step = firstBadStep;
+      rerender();
+      focusFirstErrorOnStep(firstBadStep, check);
+      onToast(check.errors[0] || "Lengkapi seluruh persyaratan usulan sebelum ekspor JSON.", true);
+      return;
+    }
     try {
       const payload = buildProposalSubmissionPayload(draft, currentGc, lecturer.profile);
       downloadJson(`mira_usulan_${draft.submission_id}.json`, payload);
@@ -807,24 +996,81 @@ export function renderProposalPage(container, ctx) {
     }
   });
 
-  // Step 1 bindings
+  container.querySelector("#btn-focus-wiz-title")?.addEventListener("click", () => {
+    draft.step = 1;
+    rerender("wiz-title");
+  });
+
+  // Step 1 bindings (touch on blur so typing & tabbing remain smooth)
   container.querySelector("#wiz-grant-call")?.addEventListener("change", (e) => {
     const gc = grantCalls.find((g) => Number(g.id) === Number(e.target.value));
     if (gc) {
       draft.grant_call_id = Number(gc.id);
       draft.grant_call_code = gc.code;
       draft.domain = gc.domain;
-      rerender();
+      rerender("wiz-grant-call");
     }
   });
   container.querySelector("#wiz-title")?.addEventListener("input", (e) => {
     draft.title = e.target.value;
   });
-  container.querySelector("#wiz-title")?.addEventListener("change", rerender);
+  container.querySelector("#wiz-title")?.addEventListener("blur", () => {
+    draft._touched.title = true;
+    const msg = validateProposalDraft(draft, currentGc).fieldErrors?.title;
+    const inp = container.querySelector("#wiz-title");
+    if (inp) {
+      inp.classList.toggle("is-invalid", Boolean(msg));
+      if (msg) {
+        inp.setAttribute("aria-invalid", "true");
+        inp.setAttribute("aria-describedby", "err-wiz-title");
+      } else {
+        inp.removeAttribute("aria-invalid");
+        inp.removeAttribute("aria-describedby");
+      }
+      let errEl = container.querySelector("#err-wiz-title");
+      if (msg && !errEl) {
+        errEl = document.createElement("div");
+        errEl.id = "err-wiz-title";
+        errEl.className = "field-error";
+        errEl.setAttribute("role", "alert");
+        inp.insertAdjacentElement("afterend", errEl);
+      }
+      if (errEl) {
+        if (msg) errEl.textContent = msg;
+        else errEl.remove();
+      }
+    }
+  });
   container.querySelector("#wiz-abstract")?.addEventListener("input", (e) => {
     draft.abstract_text = e.target.value;
   });
-  container.querySelector("#wiz-abstract")?.addEventListener("change", rerender);
+  container.querySelector("#wiz-abstract")?.addEventListener("blur", () => {
+    draft._touched.abstract_text = true;
+    const msg = validateProposalDraft(draft, currentGc).fieldErrors?.abstract_text;
+    const inp = container.querySelector("#wiz-abstract");
+    if (inp) {
+      inp.classList.toggle("is-invalid", Boolean(msg));
+      if (msg) {
+        inp.setAttribute("aria-invalid", "true");
+        inp.setAttribute("aria-describedby", "err-wiz-abstract");
+      } else {
+        inp.removeAttribute("aria-invalid");
+        inp.removeAttribute("aria-describedby");
+      }
+      let errEl = container.querySelector("#err-wiz-abstract");
+      if (msg && !errEl) {
+        errEl = document.createElement("div");
+        errEl.id = "err-wiz-abstract";
+        errEl.className = "field-error";
+        errEl.setAttribute("role", "alert");
+        inp.insertAdjacentElement("afterend", errEl);
+      }
+      if (errEl) {
+        if (msg) errEl.textContent = msg;
+        else errEl.remove();
+      }
+    }
+  });
   container.querySelector("#wiz-keywords")?.addEventListener("input", (e) => {
     draft.keywords = e.target.value;
   });
@@ -837,21 +1083,31 @@ export function renderProposalPage(container, ctx) {
   container.querySelector("#wiz-partner")?.addEventListener("input", (e) => {
     draft.partner_name = e.target.value;
   });
-  container.querySelector("#wiz-partner")?.addEventListener("change", rerender);
+  container.querySelector("#wiz-partner")?.addEventListener("blur", () => {
+    draft._touched.partner_name = true;
+    const msg = validateProposalDraft(draft, currentGc).fieldErrors?.partner_name;
+    const inp = container.querySelector("#wiz-partner");
+    if (inp) {
+      inp.classList.toggle("is-invalid", Boolean(msg));
+      if (msg) inp.setAttribute("aria-invalid", "true");
+      else inp.removeAttribute("aria-invalid");
+    }
+  });
   container.querySelector("#wiz-rumpun")?.addEventListener("change", (e) => {
     draft.rumpun_id = e.target.value;
     draft.pohon_id = "";
     draft.science_taxonomy_id = "";
-    rerender();
+    rerender("wiz-pohon");
   });
   container.querySelector("#wiz-pohon")?.addEventListener("change", (e) => {
     draft.pohon_id = e.target.value;
     draft.science_taxonomy_id = "";
-    rerender();
+    rerender("wiz-cabang");
   });
   container.querySelector("#wiz-cabang")?.addEventListener("change", (e) => {
+    draft._touched.science_taxonomy_id = true;
     draft.science_taxonomy_id = e.target.value;
-    rerender();
+    rerender("wiz-cabang");
   });
 
   // Step 2 bindings
@@ -860,7 +1116,7 @@ export function renderProposalPage(container, ctx) {
     const chosen = lecturersDir.find((l) => l.key === sel?.value);
     if (chosen && !draft.co_lecturers.some((m) => m.key === chosen.key)) {
       draft.co_lecturers.push({ key: chosen.key, name: chosen.name, prodi: chosen.prodi, sinta_id: chosen.sinta_id });
-      rerender();
+      rerender("wiz-add-lecturer-sel");
     }
   });
   container.querySelectorAll("[data-rm-colec]").forEach((btn) => {
@@ -871,16 +1127,22 @@ export function renderProposalPage(container, ctx) {
   });
   container.querySelector("#btn-add-student")?.addEventListener("click", () => {
     draft.students.push({ nim: "", name: "", prodi: lecturer.profile.prodi || "" });
-    rerender();
+    rerender(`stu-nim-${draft.students.length - 1}`);
   });
   container.querySelectorAll("[data-stu-nim]").forEach((inp) => {
     inp.addEventListener("input", (e) => {
       draft.students[Number(inp.getAttribute("data-stu-nim"))].nim = e.target.value;
     });
+    inp.addEventListener("blur", () => {
+      draft._touched.students = true;
+    });
   });
   container.querySelectorAll("[data-stu-name]").forEach((inp) => {
     inp.addEventListener("input", (e) => {
       draft.students[Number(inp.getAttribute("data-stu-name"))].name = e.target.value;
+    });
+    inp.addEventListener("blur", () => {
+      draft._touched.students = true;
     });
   });
   container.querySelectorAll("[data-stu-prodi]").forEach((inp) => {
@@ -898,7 +1160,7 @@ export function renderProposalPage(container, ctx) {
   // Step 3 bindings
   container.querySelector("#btn-add-rab")?.addEventListener("click", () => {
     draft.rab_items.push({ category: RAB_CATEGORIES[0], item_name: "", volume: 1, unit: "paket", unit_price_idr: 0, notes: "" });
-    rerender();
+    rerender(`rab-name-${draft.rab_items.length - 1}`);
   });
   container.querySelectorAll("[data-rab-cat]").forEach((el) => {
     el.addEventListener("change", (e) => {
@@ -909,11 +1171,15 @@ export function renderProposalPage(container, ctx) {
     el.addEventListener("input", (e) => {
       draft.rab_items[Number(el.getAttribute("data-rab-name"))].item_name = e.target.value;
     });
+    el.addEventListener("blur", () => {
+      draft._touched.rab_items = true;
+    });
   });
   container.querySelectorAll("[data-rab-vol]").forEach((el) => {
     el.addEventListener("change", (e) => {
+      draft._touched.rab_items = true;
       draft.rab_items[Number(el.getAttribute("data-rab-vol"))].volume = Number(e.target.value || 0);
-      rerender();
+      rerender(el.id);
     });
   });
   container.querySelectorAll("[data-rab-unit]").forEach((el) => {
@@ -923,8 +1189,9 @@ export function renderProposalPage(container, ctx) {
   });
   container.querySelectorAll("[data-rab-price]").forEach((el) => {
     el.addEventListener("change", (e) => {
+      draft._touched.rab_items = true;
       draft.rab_items[Number(el.getAttribute("data-rab-price"))].unit_price_idr = Number(e.target.value || 0);
-      rerender();
+      rerender(el.id);
     });
   });
   container.querySelectorAll("[data-rm-rab]").forEach((btn) => {
@@ -943,12 +1210,13 @@ export function renderProposalPage(container, ctx) {
         const res = checkJournalQuality({ issn: pickedIssn }, cache);
         applyLyraResultToProposalDraft(draft, res);
         draft.lyra_suggestions = [];
+        draft._touched.lyra = true;
         if (res.discontinued) {
-          onToast("⚠️ DISCONTINUED_BLOCK: Jurnal berstatus Scopus DISCONTINUED — diblokir!", true);
+          onToast("DISCONTINUED_BLOCK: Jurnal berstatus Scopus DISCONTINUED — diblokir!", true);
         } else if (res.matched) {
           onToast(draft.lyra_autofill_notice || "ISSN & Target Luaran Wajib diisi otomatis dari LYRA!");
         }
-        rerender();
+        rerender("wiz-journal-title");
       });
     });
   };
@@ -985,11 +1253,29 @@ export function renderProposalPage(container, ctx) {
   container.querySelector("#wiz-pdf-url")?.addEventListener("input", (e) => {
     draft.proposal_pdf_url = e.target.value;
   });
-  container.querySelector("#wiz-pdf-url")?.addEventListener("change", rerender);
+  container.querySelector("#wiz-pdf-url")?.addEventListener("blur", () => {
+    draft._touched.proposal_pdf_url = true;
+    const msg = validateProposalDraft(draft, currentGc).fieldErrors?.proposal_pdf_url;
+    const inp = container.querySelector("#wiz-pdf-url");
+    if (inp) {
+      inp.classList.toggle("is-invalid", Boolean(msg));
+      if (msg) inp.setAttribute("aria-invalid", "true");
+      else inp.removeAttribute("aria-invalid");
+    }
+  });
   container.querySelector("#wiz-commit-url")?.addEventListener("input", (e) => {
     draft.commitment_pdf_url = e.target.value;
   });
-  container.querySelector("#wiz-commit-url")?.addEventListener("change", rerender);
+  container.querySelector("#wiz-commit-url")?.addEventListener("blur", () => {
+    draft._touched.commitment_pdf_url = true;
+    const msg = validateProposalDraft(draft, currentGc).fieldErrors?.commitment_pdf_url;
+    const inp = container.querySelector("#wiz-commit-url");
+    if (inp) {
+      inp.classList.toggle("is-invalid", Boolean(msg));
+      if (msg) inp.setAttribute("aria-invalid", "true");
+      else inp.removeAttribute("aria-invalid");
+    }
+  });
   container.querySelector("#btn-check-lyra-live")?.addEventListener("click", async () => {
     const btn = container.querySelector("#btn-check-lyra-live");
     if (btn) {
@@ -1003,8 +1289,9 @@ export function renderProposalPage(container, ctx) {
         cache
       );
       applyLyraResultToProposalDraft(draft, res);
+      draft._touched.lyra = true;
       if (res.discontinued) {
-        onToast("⚠️ DISCONTINUED_BLOCK: Jurnal berstatus DISCONTINUED di Scopus — diblokir!", true);
+        onToast("DISCONTINUED_BLOCK: Jurnal berstatus DISCONTINUED di Scopus — diblokir!", true);
       } else if (res.matched) {
         onToast(draft.lyra_autofill_notice || "Jurnal terverifikasi aktif di LYRA!");
       } else if (res.needs_disambiguation) {
@@ -1012,30 +1299,48 @@ export function renderProposalPage(container, ctx) {
       } else {
         onToast("Jurnal belum ditemukan pada cache LYRA.", true);
       }
-      rerender();
+      rerender("btn-check-lyra-live");
     } catch (err) {
       onToast(err.message, true);
       if (btn) {
         btn.disabled = false;
-        btn.textContent = "🔍 Cek Mutu di LYRA";
+        btn.innerHTML = `${svgIcon("search")} Cek Mutu di LYRA`;
       }
     }
   });
 
-  // Saved drafts actions
+  // Saved drafts actions (Protected Delete with In-App Confirmation Modal!)
   container.querySelectorAll("[data-load-draft]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const found = savedDrafts.find((d) => d.submission_id === btn.getAttribute("data-load-draft"));
       if (found) {
         state.proposalDraft = structuredClone(found);
+        if (!state.proposalDraft._touched) state.proposalDraft._touched = {};
+        onToast(`Draf "${found.title || "(Tanpa Judul)"}" dimuat.`);
         rerender();
       }
     });
   });
   container.querySelectorAll("[data-del-draft]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      deleteProposalDraft(userHash, btn.getAttribute("data-del-draft"));
-      rerender();
+      const delId = btn.getAttribute("data-del-draft");
+      const targetDraft = savedDrafts.find((d) => d.submission_id === delId);
+      const labelTitle = targetDraft?.title || "(Tanpa Judul)";
+      const doDelete = () => {
+        deleteProposalDraft(userHash, delId);
+        onToast(`Draf "${labelTitle}" berhasil dihapus.`);
+        rerender();
+      };
+      if (typeof openConfirmModal === "function") {
+        openConfirmModal({
+          title: "Konfirmasi Hapus Draf Usulan",
+          message: `Apakah Anda yakin ingin menghapus draf "${labelTitle}" secara permanen dari penyimpanan browser? Tindakan ini tidak dapat dibatalkan.`,
+          confirmLabel: "Ya, Hapus Draf",
+          confirmVariant: "danger",
+          triggerEl: btn,
+          onConfirm: doDelete,
+        });
+      }
     });
   });
 }

@@ -18,7 +18,7 @@ import {
   sha256Hex,
   verifyAgainstDirectory,
 } from "./auth-adapter.js";
-import { escHtml } from "./proposal-wizard.js";
+import { escHtml, svgIcon } from "./proposal-wizard.js";
 
 export const PASSWORD_CHANGE_KIND = "mira_password_change_request";
 export const PASSWORD_CHANGE_SCHEMA = "1.0";
@@ -188,7 +188,7 @@ export async function tryLocalServerSync(requestPayload) {
 }
 
 export function renderPasswordManagerPage(container, ctx) {
-  const { authAdapter, lecturer, state, onToast, downloadJson } = ctx;
+  const { authAdapter, lecturer, state, onToast, downloadJson, openConfirmModal } = ctx;
   const session = authAdapter.getSession();
   const userHash = session?.user_hash || lecturer?.profile?.user_hash || "";
   const activeOverride = getLocalPasswordOverride(userHash);
@@ -199,57 +199,57 @@ export function renderPasswordManagerPage(container, ctx) {
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">🔑 Ganti Kata Sandi Mandiri</h2>
+            <h2 class="card-title">${svgIcon("key")} Ubah Kata Sandi Mandiri</h2>
             <p class="card-subtitle">Hash PBKDF2-SHA256 (100.000 iterasi) dihitung langsung di browser Anda &mdash; <b>0 kata sandi mentah disimpan</b>.</p>
           </div>
         </div>
 
         <form id="mira-pwd-form">
           <div class="form-group">
-            <label class="form-label">Konfirmasi NIDN / NUPTK Anda *</label>
+            <label class="form-label" for="pwd-identifier">Konfirmasi NIDN / NUPTK Anda *</label>
             <input type="text" class="form-control" id="pwd-identifier" autocomplete="username" placeholder="Masukkan NIDN (10 digit) atau NUPTK (16 digit)" required />
           </div>
           <div class="form-group">
-            <label class="form-label">Kata Sandi Lama *</label>
+            <label class="form-label" for="pwd-old">Kata Sandi Lama *</label>
             <div class="input-password-wrap">
               <input type="password" class="form-control" id="pwd-old" autocomplete="current-password" required />
-              <button type="button" class="toggle-pwd-btn" data-toggle-pwd="pwd-old">Lihat</button>
+              <button type="button" class="toggle-pwd-btn" data-toggle-pwd="pwd-old" aria-label="Tampilkan atau sembunyikan kata sandi lama">Lihat</button>
             </div>
           </div>
           <div class="form-group">
-            <label class="form-label">Kata Sandi Baru (min. 8 karakter) *</label>
+            <label class="form-label" for="pwd-new">Kata Sandi Baru (min. 8 karakter) *</label>
             <div class="input-password-wrap">
               <input type="password" class="form-control" id="pwd-new" autocomplete="new-password" minlength="8" required />
-              <button type="button" class="toggle-pwd-btn" data-toggle-pwd="pwd-new">Lihat</button>
+              <button type="button" class="toggle-pwd-btn" data-toggle-pwd="pwd-new" aria-label="Tampilkan atau sembunyikan kata sandi baru">Lihat</button>
             </div>
           </div>
           <div class="form-group">
-            <label class="form-label">Konfirmasi Kata Sandi Baru *</label>
+            <label class="form-label" for="pwd-confirm">Konfirmasi Kata Sandi Baru *</label>
             <div class="input-password-wrap">
               <input type="password" class="form-control" id="pwd-confirm" autocomplete="new-password" minlength="8" required />
-              <button type="button" class="toggle-pwd-btn" data-toggle-pwd="pwd-confirm">Lihat</button>
+              <button type="button" class="toggle-pwd-btn" data-toggle-pwd="pwd-confirm" aria-label="Tampilkan atau sembunyikan konfirmasi kata sandi baru">Lihat</button>
             </div>
           </div>
-          <button type="submit" class="btn btn-primary btn-block" id="btn-submit-pwd">🔒 Hitung Hash &amp; Perbarui Kata Sandi</button>
+          <button type="submit" class="btn btn-primary btn-block" id="btn-submit-pwd">${svgIcon("lock")} Hitung Hash &amp; Perbarui Kata Sandi</button>
         </form>
       </div>
 
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">🔄 Status Sinkronisasi Ekosistem (LYRA + VEGA + MIRA)</h2>
-            <p class="card-subtitle">Kelola override sandi browser lokal &amp; ekspor token hash untuk Admin LP2M.</p>
+            <h2 class="card-title">${svgIcon("refresh")} Status Sinkronisasi Ekosistem (LYRA + VEGA + MIRA)</h2>
+            <p class="card-subtitle">Kelola penggantian sandi browser lokal &amp; ekspor token hash untuk Admin LP2M.</p>
           </div>
         </div>
 
-        <div class="alert ${activeOverride ? (activeOverride.synced_to_server ? "alert-success" : "alert-warn") : "alert-info"}">
+        <div class="alert ${activeOverride ? (activeOverride.synced_to_server ? "alert-success" : "alert-warn") : "alert-info"}" role="status">
           <strong>Status Akun Saat Ini:</strong><br/>
           ${
             activeOverride
               ? activeOverride.synced_to_server
-                ? "✓ Kata sandi baru sudah tersinkron ke server lokal (MIRA + LYRA + VEGA)."
-                : "⏳ Override kata sandi baru aktif di browser ini, namun belum disinkronkan ke berkas server GitHub Pages (LYRA + VEGA + MIRA)."
-              : "✓ Menggunakan kata sandi terverifikasi dari server direktori ekosistem ASTRA."
+                ? "Kata sandi baru sudah tersinkron ke server lokal (MIRA + LYRA + VEGA)."
+                : "Penggantian kata sandi baru aktif di browser ini, namun belum disinkronkan ke berkas server GitHub Pages (LYRA + VEGA + MIRA)."
+              : "Menggunakan kata sandi terverifikasi dari server direktori ekosistem ASTRA."
           }
         </div>
 
@@ -257,20 +257,20 @@ export function renderPasswordManagerPage(container, ctx) {
           lastRequest
             ? `<div class="alert alert-info">
                 <strong>Token Hash Perubahan Kata Sandi Siap:</strong>
-                <div style="font-size:12px;margin-top:4px;">Dibuat: ${escHtml(lastRequest.created_at)} &bull; 0 plaintext password.</div>
+                <div style="font-size:12px;margin-top:4px;">Dibuat: ${escHtml(lastRequest.created_at)} &bull; 0 kata sandi mentah.</div>
                 <div style="margin-top:10px;">
-                  <button type="button" class="btn btn-gold btn-sm" id="btn-download-pwd-token">📤 Unduh Token Hash Ganti Password (.json)</button>
+                  <button type="button" class="btn btn-gold btn-sm" id="btn-download-pwd-token">${svgIcon("download")} Unduh Token Hash Ubah Kata Sandi (.json)</button>
                 </div>
               </div>`
-            : `<p style="font-size:12.5px;color:var(--text-secondary);">Jika Anda mengakses MIRA melalui GitHub Pages (statis), setelah mengganti sandi di form sebelah kiri, unduh file token hash <code>.json</code> lalu kirimkan ke Admin LP2M agar disinkronkan ke LYRA, VEGA, dan MIRA.</p>`
+            : `<p style="font-size:12.5px;color:var(--text-secondary);">Jika Anda mengakses MIRA melalui GitHub Pages (statis), setelah mengubah kata sandi pada formulir di samping, unduh berkas token hash <code>.json</code> lalu kirimkan ke Admin LP2M agar disinkronkan ke LYRA, VEGA, dan MIRA.</p>`
         }
 
         <div style="border-top:1px solid var(--border-subtle);padding-top:14px;margin-top:14px;">
           <button type="button" class="btn btn-outline btn-sm" id="btn-clear-pwd-override" ${activeOverride ? "" : "disabled"}>
-            🔄 Kembali ke Sandi Default Server (Hapus Override Lokal)
+            ${svgIcon("refresh")} Kembali ke Sandi Bawaan Server (Hapus Penggantian Lokal)
           </button>
           <div class="alert alert-info" style="margin-top:12px;margin-bottom:0;">
-            <b>Lupa kata sandi?</b> Hubungi <b>Admin LP2M ITB Asia Malang</b> untuk melakukan Reset Default lintas ekosistem melalui skrip <code>manage_ecosystem_passwords.py --reset-default</code>.
+            <b>Lupa kata sandi?</b> Hubungi <b>Admin LP2M ITB Asia Malang</b> untuk melakukan Reset Bawaan lintas ekosistem melalui skrip <code>manage_ecosystem_passwords.py --reset-default</code>.
           </div>
         </div>
       </div>
@@ -327,7 +327,7 @@ export function renderPasswordManagerPage(container, ctx) {
       onToast(err.message, true);
       if (btn) {
         btn.disabled = false;
-        btn.textContent = "🔒 Hitung Hash & Perbarui Kata Sandi";
+        btn.innerHTML = `${svgIcon("lock")} Hitung Hash &amp; Perbarui Kata Sandi`;
       }
     }
   });
@@ -335,13 +335,27 @@ export function renderPasswordManagerPage(container, ctx) {
   container.querySelector("#btn-download-pwd-token")?.addEventListener("click", () => {
     if (!state.lastPasswordRequest) return;
     downloadJson(`mira_password_change_${lecturer.profile.key}.json`, state.lastPasswordRequest);
-    onToast("Token hash ganti password (.json) berhasil diunduh.");
+    onToast("Token hash ubah kata sandi (.json) berhasil diunduh.");
   });
 
-  container.querySelector("#btn-clear-pwd-override")?.addEventListener("click", () => {
-    clearLocalPasswordOverride(userHash);
-    state.lastPasswordRequest = null;
-    onToast("Override sandi lokal dihapus; akun kembali memakai sandi server.");
-    rerender();
+  container.querySelector("#btn-clear-pwd-override")?.addEventListener("click", (e) => {
+    const doClear = () => {
+      clearLocalPasswordOverride(userHash);
+      state.lastPasswordRequest = null;
+      onToast("Penggantian sandi lokal dihapus; akun kembali memakai sandi server.");
+      rerender();
+    };
+    if (typeof openConfirmModal === "function") {
+      openConfirmModal({
+        title: "Konfirmasi Hapus Penggantian Sandi Lokal",
+        message: "Apakah Anda yakin ingin menghapus sandi lokal di browser ini dan kembali menggunakan kata sandi bawaan dari server?",
+        confirmLabel: "Ya, Hapus Penggantian Lokal",
+        confirmVariant: "danger",
+        triggerEl: e.currentTarget,
+        onConfirm: doClear,
+      });
+    } else {
+      doClear();
+    }
   });
 }
