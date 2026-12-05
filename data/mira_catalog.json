@@ -1,0 +1,2076 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-05T06:20:06Z",
+  "institution": {
+    "name": "Institut Teknologi dan Bisnis Asia Malang",
+    "code": "072023",
+    "unit": "LP2M — Lembaga Penelitian dan Pengabdian kepada Masyarakat",
+    "portal_name": "MIRA — Management of Institutional Research & Academic-grants",
+    "portal_short": "MIRA"
+  },
+  "ecosystem_links": {
+    "mira": "https://danangarbian.github.io/astra-mira/",
+    "astra": "https://danangarbian.github.io/astra-lppm/",
+    "vega": "https://danangarbian.github.io/astra-vega/",
+    "lyra": "https://danangarbian.github.io/astra-lyra/",
+    "lyra_reference_cache": "https://danangarbian.github.io/astra-lyra/api/v1/journals/reference-cache.json"
+  },
+  "grant_calls": [
+    {
+      "id": 1,
+      "code": "NOVA-RES-2026-1",
+      "title": "Hibah Internal Penelitian Dosen ITB Asia Malang TA 2026/2027",
+      "domain": "research",
+      "funding_source": "internal",
+      "academic_period_id": 1,
+      "scheme_name": "Penelitian Dosen Internal",
+      "max_budget_idr": 7000000,
+      "min_students": 2,
+      "requires_partner": 0,
+      "termin_1_percent": 70,
+      "termin_2_percent": 30,
+      "submission_open_at": "2026-09-01 00:00:00",
+      "submission_close_at": "2026-10-15 23:59:59",
+      "desk_eval_due_on": "2026-10-22 00:00:00",
+      "review_due_on": "2026-11-05 00:00:00",
+      "announcement_on": "2026-11-12 00:00:00",
+      "contract_due_on": "2026-11-20 00:00:00",
+      "monev_due_on": "2027-02-15 00:00:00",
+      "semhas_due_on": "2027-05-15 00:00:00",
+      "final_report_due_on": "2027-06-15 00:00:00",
+      "output_due_on": "2027-08-31 00:00:00",
+      "status": "open",
+      "is_blind_review": 1,
+      "max_leader_proposals": 1,
+      "max_member_proposals": 1,
+      "created_by": null,
+      "created_at": "2026-12-05 08:56:18",
+      "updated_at": "2026-12-05 08:56:18"
+    },
+    {
+      "id": 2,
+      "code": "NOVA-PKM-2026-1",
+      "title": "Hibah Internal Pengabdian kepada Masyarakat ITB Asia Malang TA 2026/2027",
+      "domain": "pkm",
+      "funding_source": "internal",
+      "academic_period_id": 1,
+      "scheme_name": "PkM Kemitraan Internal",
+      "max_budget_idr": 7000000,
+      "min_students": 2,
+      "requires_partner": 1,
+      "termin_1_percent": 70,
+      "termin_2_percent": 30,
+      "submission_open_at": "2026-09-01 00:00:00",
+      "submission_close_at": "2026-10-15 23:59:59",
+      "desk_eval_due_on": "2026-10-22 00:00:00",
+      "review_due_on": "2026-11-05 00:00:00",
+      "announcement_on": "2026-11-12 00:00:00",
+      "contract_due_on": "2026-11-20 00:00:00",
+      "monev_due_on": "2027-02-15 00:00:00",
+      "semhas_due_on": "2027-05-15 00:00:00",
+      "final_report_due_on": "2027-06-15 00:00:00",
+      "output_due_on": "2027-08-31 00:00:00",
+      "status": "open",
+      "is_blind_review": 1,
+      "max_leader_proposals": 1,
+      "max_member_proposals": 1,
+      "created_by": null,
+      "created_at": "2026-12-05 08:56:18",
+      "updated_at": "2026-12-05 08:56:18"
+    }
+  ],
+  "rubrics": [
+    {
+      "id": 6,
+      "grant_call_id": 1,
+      "stage": "monev",
+      "sequence": 1,
+      "criterion_code": "MONEV-1",
+      "label": "Progres Pelaksanaan & Ketercapaian Kegiatan (%)",
+      "description": "Persentase realisasi metode/pengambilan data hingga tengah periode.",
+      "weight_percent": 25,
+      "min_score": 1,
+      "max_score": 7
+    },
+    {
+      "id": 7,
+      "grant_call_id": 1,
+      "stage": "monev",
+      "sequence": 2,
+      "criterion_code": "MONEV-2",
+      "label": "Status Luaran Wajib Artikel Jurnal (Draf/Submitted/Accepted/Published)",
+      "description": "Bukti progres manuskrip dan kesesuaian jurnal target pada gate LYRA.",
+      "weight_percent": 30,
+      "min_score": 1,
+      "max_score": 7
+    },
+    {
+      "id": 8,
+      "grant_call_id": 1,
+      "stage": "monev",
+      "sequence": 3,
+      "criterion_code": "MONEV-3",
+      "label": "Status Luaran HKI / Paten / Buku / Produk Terapan",
+      "description": "Bukti pendaftaran/sertifikat HKI atau purwarupa teknologi/modul mitra.",
+      "weight_percent": 25,
+      "min_score": 1,
+      "max_score": 7
+    },
+    {
+      "id": 9,
+      "grant_call_id": 1,
+      "stage": "monev",
+      "sequence": 4,
+      "criterion_code": "MONEV-4",
+      "label": "Realisasi Serapan Anggaran & SPJ Termin 1",
+      "description": "Kelengkapan kuitansi, bukti belanja, dan kesesuaian dengan RAB disetujui.",
+      "weight_percent": 20,
+      "min_score": 1,
+      "max_score": 7
+    },
+    {
+      "id": 1,
+      "grant_call_id": 1,
+      "stage": "proposal",
+      "sequence": 1,
+      "criterion_code": "R-PROP-1",
+      "label": "Relevansi Masalah & Kebaruan State of the Art",
+      "description": "Ketajaman perumusan masalah, urgensi riset, dan kesesuaian peta jalan keilmuan.",
+      "weight_percent": 25,
+      "min_score": 1,
+      "max_score": 7
+    },
+    {
+      "id": 2,
+      "grant_call_id": 1,
+      "stage": "proposal",
+      "sequence": 2,
+      "criterion_code": "R-PROP-2",
+      "label": "Ketepatan Metodologi & Tahapan Penelitian",
+      "description": "Kesesuaian metode, desain eksperimen/pengumpulan data, serta kejelasan luaran per tahap.",
+      "weight_percent": 25,
+      "min_score": 1,
+      "max_score": 7
+    },
+    {
+      "id": 3,
+      "grant_call_id": 1,
+      "stage": "proposal",
+      "sequence": 3,
+      "criterion_code": "R-PROP-3",
+      "label": "Potensi Luaran Wajib (Jurnal SINTA / Scopus / HKI)",
+      "description": "Kualitas target luaran publikasi terindeks dan keterukuran capaian.",
+      "weight_percent": 25,
+      "min_score": 1,
+      "max_score": 7
+    },
+    {
+      "id": 4,
+      "grant_call_id": 1,
+      "stage": "proposal",
+      "sequence": 4,
+      "criterion_code": "R-PROP-4",
+      "label": "Keterlibatan Mahasiswa & Pemenuhan IKU",
+      "description": "Peran substantif minimal 2 mahasiswa dan relevansi topik terhadap IKU/SDG.",
+      "weight_percent": 15,
+      "min_score": 1,
+      "max_score": 7
+    },
+    {
+      "id": 5,
+      "grant_call_id": 1,
+      "stage": "proposal",
+      "sequence": 5,
+      "criterion_code": "R-PROP-5",
+      "label": "Kewajaran RAB & Justifikasi Anggaran",
+      "description": "Efisiensi komponen biaya, kesesuaian satuan harga, dan kepatuhan pagu.",
+      "weight_percent": 10,
+      "min_score": 1,
+      "max_score": 7
+    },
+    {
+      "id": 15,
+      "grant_call_id": 2,
+      "stage": "monev",
+      "sequence": 1,
+      "criterion_code": "MONEV-1",
+      "label": "Progres Pelaksanaan & Ketercapaian Kegiatan (%)",
+      "description": "Persentase realisasi metode/pengambilan data hingga tengah periode.",
+      "weight_percent": 25,
+      "min_score": 1,
+      "max_score": 7
+    },
+    {
+      "id": 16,
+      "grant_call_id": 2,
+      "stage": "monev",
+      "sequence": 2,
+      "criterion_code": "MONEV-2",
+      "label": "Status Luaran Wajib Artikel Jurnal (Draf/Submitted/Accepted/Published)",
+      "description": "Bukti progres manuskrip dan kesesuaian jurnal target pada gate LYRA.",
+      "weight_percent": 30,
+      "min_score": 1,
+      "max_score": 7
+    },
+    {
+      "id": 17,
+      "grant_call_id": 2,
+      "stage": "monev",
+      "sequence": 3,
+      "criterion_code": "MONEV-3",
+      "label": "Status Luaran HKI / Paten / Buku / Produk Terapan",
+      "description": "Bukti pendaftaran/sertifikat HKI atau purwarupa teknologi/modul mitra.",
+      "weight_percent": 25,
+      "min_score": 1,
+      "max_score": 7
+    },
+    {
+      "id": 18,
+      "grant_call_id": 2,
+      "stage": "monev",
+      "sequence": 4,
+      "criterion_code": "MONEV-4",
+      "label": "Realisasi Serapan Anggaran & SPJ Termin 1",
+      "description": "Kelengkapan kuitansi, bukti belanja, dan kesesuaian dengan RAB disetujui.",
+      "weight_percent": 20,
+      "min_score": 1,
+      "max_score": 7
+    },
+    {
+      "id": 10,
+      "grant_call_id": 2,
+      "stage": "proposal",
+      "sequence": 1,
+      "criterion_code": "P-PROP-1",
+      "label": "Analisis Situasi & Kebutuhan Mitra Sasaran",
+      "description": "Kejelasan permasalahan mitra UMKM/komunitas dan urgensi intervensi.",
+      "weight_percent": 25,
+      "min_score": 1,
+      "max_score": 7
+    },
+    {
+      "id": 11,
+      "grant_call_id": 2,
+      "stage": "proposal",
+      "sequence": 2,
+      "criterion_code": "P-PROP-2",
+      "label": "Solusi Ipteks & Metode Pendampingan",
+      "description": "Ketepatan teknologi/manajemen yang diterapkan bersama mitra.",
+      "weight_percent": 25,
+      "min_score": 1,
+      "max_score": 7
+    },
+    {
+      "id": 12,
+      "grant_call_id": 2,
+      "stage": "proposal",
+      "sequence": 3,
+      "criterion_code": "P-PROP-3",
+      "label": "Target Luaran Wajib & Publikasi PkM / HKI / Media",
+      "description": "Keterukuran peningkatan kapabilitas mitra serta luaran ilmiah/HKI.",
+      "weight_percent": 25,
+      "min_score": 1,
+      "max_score": 7
+    },
+    {
+      "id": 13,
+      "grant_call_id": 2,
+      "stage": "proposal",
+      "sequence": 4,
+      "criterion_code": "P-PROP-4",
+      "label": "Pelibatan Mahasiswa & Surat Pernyataan Mitra",
+      "description": "Keterlibatan minimal 2 mahasiswa dan komitmen nyata mitra.",
+      "weight_percent": 15,
+      "min_score": 1,
+      "max_score": 7
+    },
+    {
+      "id": 14,
+      "grant_call_id": 2,
+      "stage": "proposal",
+      "sequence": 5,
+      "criterion_code": "P-PROP-5",
+      "label": "Kewajaran RAB & Justifikasi Biaya Lapangan",
+      "description": "Kesesuaian anggaran terhadap aktivitas pendampingan di mitra.",
+      "weight_percent": 10,
+      "min_score": 1,
+      "max_score": 7
+    }
+  ],
+  "taxonomies": {
+    "flat": [
+      {
+        "id": 1,
+        "level": "rumpun",
+        "parent_id": null,
+        "code": "RMP-FTD",
+        "name": "Teknologi, Rekayasa, dan Desain (FTD)",
+        "is_active": true
+      },
+      {
+        "id": 2,
+        "level": "pohon",
+        "parent_id": 1,
+        "code": "PHN-TI",
+        "name": "Informatika dan Ilmu Komputer",
+        "is_active": true
+      },
+      {
+        "id": 3,
+        "level": "cabang",
+        "parent_id": 2,
+        "code": "CBG-AI-NLP",
+        "name": "Kecerdasan Buatan & Pemrosesan Bahasa Alami",
+        "is_active": true
+      },
+      {
+        "id": 4,
+        "level": "cabang",
+        "parent_id": 2,
+        "code": "CBG-SE-WEB",
+        "name": "Rekayasa Perangkat Lunak & Sistem Informasi",
+        "is_active": true
+      },
+      {
+        "id": 5,
+        "level": "cabang",
+        "parent_id": 2,
+        "code": "CBG-IOT-NET",
+        "name": "Sistem Komputer, IoT & Jaringan",
+        "is_active": true
+      },
+      {
+        "id": 6,
+        "level": "pohon",
+        "parent_id": 1,
+        "code": "PHN-DKV",
+        "name": "Desain Komunikasi Visual & Media Kreatif",
+        "is_active": true
+      },
+      {
+        "id": 7,
+        "level": "cabang",
+        "parent_id": 6,
+        "code": "CBG-DKV-DIG",
+        "name": "Desain Digital, Branding & Multimedia",
+        "is_active": true
+      },
+      {
+        "id": 8,
+        "level": "cabang",
+        "parent_id": 6,
+        "code": "CBG-DKV-UIX",
+        "name": "Desain Interaktif & Pengalaman Pengguna",
+        "is_active": true
+      },
+      {
+        "id": 9,
+        "level": "rumpun",
+        "parent_id": null,
+        "code": "RMP-FEB",
+        "name": "Ekonomi, Bisnis, dan Akuntansi (FEB)",
+        "is_active": true
+      },
+      {
+        "id": 10,
+        "level": "pohon",
+        "parent_id": 9,
+        "code": "PHN-MNJ",
+        "name": "Manajemen dan Kewirausahaan",
+        "is_active": true
+      },
+      {
+        "id": 11,
+        "level": "cabang",
+        "parent_id": 10,
+        "code": "CBG-MNJ-MKT",
+        "name": "Manajemen Pemasaran & Bisnis Digital",
+        "is_active": true
+      },
+      {
+        "id": 12,
+        "level": "cabang",
+        "parent_id": 10,
+        "code": "CBG-MNJ-HRM",
+        "name": "Manajemen SDM & Perilaku Organisasi",
+        "is_active": true
+      },
+      {
+        "id": 13,
+        "level": "cabang",
+        "parent_id": 10,
+        "code": "CBG-MNJ-FIN",
+        "name": "Manajemen Keuangan & UMKM",
+        "is_active": true
+      },
+      {
+        "id": 14,
+        "level": "pohon",
+        "parent_id": 9,
+        "code": "PHN-AKT",
+        "name": "Akuntansi dan Audit",
+        "is_active": true
+      },
+      {
+        "id": 15,
+        "level": "cabang",
+        "parent_id": 14,
+        "code": "CBG-AKT-KEU",
+        "name": "Akuntansi Keuangan & Perpajakan",
+        "is_active": true
+      },
+      {
+        "id": 16,
+        "level": "cabang",
+        "parent_id": 14,
+        "code": "CBG-AKT-SIA",
+        "name": "Sistem Informasi Akuntansi & Tata Kelola",
+        "is_active": true
+      },
+      {
+        "id": 17,
+        "level": "rumpun",
+        "parent_id": null,
+        "code": "RMP-PASCA",
+        "name": "Pascasarjana & Manajemen Strategik",
+        "is_active": true
+      },
+      {
+        "id": 18,
+        "level": "pohon",
+        "parent_id": 17,
+        "code": "PHN-MM",
+        "name": "Magister Manajemen",
+        "is_active": true
+      },
+      {
+        "id": 19,
+        "level": "cabang",
+        "parent_id": 18,
+        "code": "CBG-MM-STR",
+        "name": "Manajemen Strategik & Inovasi Korporasi",
+        "is_active": true
+      },
+      {
+        "id": 20,
+        "level": "cabang",
+        "parent_id": 18,
+        "code": "CBG-MM-ENT",
+        "name": "Kewirausahaan Berkelanjutan & Ekonomi Kreatif",
+        "is_active": true
+      }
+    ],
+    "tree": [
+      {
+        "id": 1,
+        "level": "rumpun",
+        "parent_id": null,
+        "code": "RMP-FTD",
+        "name": "Teknologi, Rekayasa, dan Desain (FTD)",
+        "is_active": true,
+        "children": [
+          {
+            "id": 2,
+            "level": "pohon",
+            "parent_id": 1,
+            "code": "PHN-TI",
+            "name": "Informatika dan Ilmu Komputer",
+            "is_active": true,
+            "children": [
+              {
+                "id": 3,
+                "level": "cabang",
+                "parent_id": 2,
+                "code": "CBG-AI-NLP",
+                "name": "Kecerdasan Buatan & Pemrosesan Bahasa Alami",
+                "is_active": true,
+                "children": []
+              },
+              {
+                "id": 4,
+                "level": "cabang",
+                "parent_id": 2,
+                "code": "CBG-SE-WEB",
+                "name": "Rekayasa Perangkat Lunak & Sistem Informasi",
+                "is_active": true,
+                "children": []
+              },
+              {
+                "id": 5,
+                "level": "cabang",
+                "parent_id": 2,
+                "code": "CBG-IOT-NET",
+                "name": "Sistem Komputer, IoT & Jaringan",
+                "is_active": true,
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": 6,
+            "level": "pohon",
+            "parent_id": 1,
+            "code": "PHN-DKV",
+            "name": "Desain Komunikasi Visual & Media Kreatif",
+            "is_active": true,
+            "children": [
+              {
+                "id": 7,
+                "level": "cabang",
+                "parent_id": 6,
+                "code": "CBG-DKV-DIG",
+                "name": "Desain Digital, Branding & Multimedia",
+                "is_active": true,
+                "children": []
+              },
+              {
+                "id": 8,
+                "level": "cabang",
+                "parent_id": 6,
+                "code": "CBG-DKV-UIX",
+                "name": "Desain Interaktif & Pengalaman Pengguna",
+                "is_active": true,
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": 9,
+        "level": "rumpun",
+        "parent_id": null,
+        "code": "RMP-FEB",
+        "name": "Ekonomi, Bisnis, dan Akuntansi (FEB)",
+        "is_active": true,
+        "children": [
+          {
+            "id": 10,
+            "level": "pohon",
+            "parent_id": 9,
+            "code": "PHN-MNJ",
+            "name": "Manajemen dan Kewirausahaan",
+            "is_active": true,
+            "children": [
+              {
+                "id": 11,
+                "level": "cabang",
+                "parent_id": 10,
+                "code": "CBG-MNJ-MKT",
+                "name": "Manajemen Pemasaran & Bisnis Digital",
+                "is_active": true,
+                "children": []
+              },
+              {
+                "id": 12,
+                "level": "cabang",
+                "parent_id": 10,
+                "code": "CBG-MNJ-HRM",
+                "name": "Manajemen SDM & Perilaku Organisasi",
+                "is_active": true,
+                "children": []
+              },
+              {
+                "id": 13,
+                "level": "cabang",
+                "parent_id": 10,
+                "code": "CBG-MNJ-FIN",
+                "name": "Manajemen Keuangan & UMKM",
+                "is_active": true,
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": 14,
+            "level": "pohon",
+            "parent_id": 9,
+            "code": "PHN-AKT",
+            "name": "Akuntansi dan Audit",
+            "is_active": true,
+            "children": [
+              {
+                "id": 15,
+                "level": "cabang",
+                "parent_id": 14,
+                "code": "CBG-AKT-KEU",
+                "name": "Akuntansi Keuangan & Perpajakan",
+                "is_active": true,
+                "children": []
+              },
+              {
+                "id": 16,
+                "level": "cabang",
+                "parent_id": 14,
+                "code": "CBG-AKT-SIA",
+                "name": "Sistem Informasi Akuntansi & Tata Kelola",
+                "is_active": true,
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": 17,
+        "level": "rumpun",
+        "parent_id": null,
+        "code": "RMP-PASCA",
+        "name": "Pascasarjana & Manajemen Strategik",
+        "is_active": true,
+        "children": [
+          {
+            "id": 18,
+            "level": "pohon",
+            "parent_id": 17,
+            "code": "PHN-MM",
+            "name": "Magister Manajemen",
+            "is_active": true,
+            "children": [
+              {
+                "id": 19,
+                "level": "cabang",
+                "parent_id": 18,
+                "code": "CBG-MM-STR",
+                "name": "Manajemen Strategik & Inovasi Korporasi",
+                "is_active": true,
+                "children": []
+              },
+              {
+                "id": 20,
+                "level": "cabang",
+                "parent_id": 18,
+                "code": "CBG-MM-ENT",
+                "name": "Kewirausahaan Berkelanjutan & Ekonomi Kreatif",
+                "is_active": true,
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "templates": [
+    {
+      "filename": "SURAT PERNYATAAN KETUA PENELITIAN.docx",
+      "domain": "research",
+      "domain_label": "Penelitian",
+      "stage": "leader_statement",
+      "stage_label": "Surat Pernyataan Ketua",
+      "size_bytes": 15252,
+      "sha256": "5d2dc6d7188676237b746958515da4af93033c502858d77ddf81c7a54ee209ec",
+      "download_url": "downloads/SURAT PERNYATAAN KETUA PENELITIAN.docx",
+      "notes": null
+    },
+    {
+      "filename": "SURAT PERNYATAAN KETUA PENGABDIAN.docx",
+      "domain": "pkm",
+      "domain_label": "Pengabdian kepada Masyarakat (PkM)",
+      "stage": "leader_statement",
+      "stage_label": "Surat Pernyataan Ketua",
+      "size_bytes": 15437,
+      "sha256": "44332f8c1b584f630d612725ab8b89380003a92294edfc1acf5434c0dfda9f31",
+      "download_url": "downloads/SURAT PERNYATAAN KETUA PENGABDIAN.docx",
+      "notes": null
+    },
+    {
+      "filename": "TEMPLATE LAPORAN AKHIR PENELITIAN INTERNAL.docx",
+      "domain": "research",
+      "domain_label": "Penelitian",
+      "stage": "final_report",
+      "stage_label": "Template Laporan Akhir",
+      "size_bytes": 382033,
+      "sha256": "5c5a798cf61b0f1a7bb5be4e176363abee85946b170c7289f07ce7647738cce6",
+      "download_url": "downloads/TEMPLATE LAPORAN AKHIR PENELITIAN INTERNAL.docx",
+      "notes": null
+    },
+    {
+      "filename": "TEMPLATE LAPORAN AKHIR PENGABDIAN INTERNAL.docx",
+      "domain": "pkm",
+      "domain_label": "Pengabdian kepada Masyarakat (PkM)",
+      "stage": "final_report",
+      "stage_label": "Template Laporan Akhir",
+      "size_bytes": 101770,
+      "sha256": "9f3dea84114150b3702818a7d154dcf99207197da58022225aac93b5ff6e76d4",
+      "download_url": "downloads/TEMPLATE LAPORAN AKHIR PENGABDIAN INTERNAL.docx",
+      "notes": "Legacy PINTAS file header reads LAPORAN KEMAJUAN PENGABDIAN KEPADA MASYARAKAT INTERNAL; preserved verbatim from source."
+    },
+    {
+      "filename": "TEMPLATE LAPORAN KEMAJUAN PENELITIAN INTERNAL.docx",
+      "domain": "research",
+      "domain_label": "Penelitian",
+      "stage": "monev_progress",
+      "stage_label": "Template Laporan Kemajuan (Monev)",
+      "size_bytes": 800861,
+      "sha256": "44dd587d68d04ac030d1c7e09f82dbac546759874883b711420f2593c80a1653",
+      "download_url": "downloads/TEMPLATE LAPORAN KEMAJUAN PENELITIAN INTERNAL.docx",
+      "notes": null
+    },
+    {
+      "filename": "TEMPLATE LAPORAN KEMAJUAN PENGABDIAN INTERNAL.docx",
+      "domain": "pkm",
+      "domain_label": "Pengabdian kepada Masyarakat (PkM)",
+      "stage": "monev_progress",
+      "stage_label": "Template Laporan Kemajuan (Monev)",
+      "size_bytes": 94608,
+      "sha256": "e546f7fb12cfac924858666a77057819cb09f9895a357deafd5bfc301afd0abc",
+      "download_url": "downloads/TEMPLATE LAPORAN KEMAJUAN PENGABDIAN INTERNAL.docx",
+      "notes": null
+    },
+    {
+      "filename": "TEMPLATE PROPOSAL PENELITIAN INTERNAL.docx",
+      "domain": "research",
+      "domain_label": "Penelitian",
+      "stage": "proposal",
+      "stage_label": "Template Usulan Proposal",
+      "size_bytes": 119050,
+      "sha256": "434f68a8154951fd0a9c9268f968c6be00045d1b432739d44d68e941e87e4e64",
+      "download_url": "downloads/TEMPLATE PROPOSAL PENELITIAN INTERNAL.docx",
+      "notes": null
+    },
+    {
+      "filename": "TEMPLATE PROPOSAL PENGABDIAN INTERNAL.docx",
+      "domain": "pkm",
+      "domain_label": "Pengabdian kepada Masyarakat (PkM)",
+      "stage": "proposal",
+      "stage_label": "Template Usulan Proposal",
+      "size_bytes": 127956,
+      "sha256": "d28ea9ad67e06300ef2868fac6a9410b3c1d18be6eb4991ef46b88784e6389eb",
+      "download_url": "downloads/TEMPLATE PROPOSAL PENGABDIAN INTERNAL.docx",
+      "notes": null
+    },
+    {
+      "filename": "TEMPLATE SURAT PERNYATAAN INTERNASIONAL PENELITIAN.docx",
+      "domain": "research",
+      "domain_label": "Penelitian",
+      "stage": "international_partner_statement",
+      "stage_label": "Surat Pernyataan Mitra Internasional",
+      "size_bytes": 23624,
+      "sha256": "24edfd602daf291db70844dd06b2ff651dca2f5db88399b1b73c9bbb2fb12df7",
+      "download_url": "downloads/TEMPLATE SURAT PERNYATAAN INTERNASIONAL PENELITIAN.docx",
+      "notes": null
+    },
+    {
+      "filename": "TEMPLATE SURAT PERNYATAAN INTERNASIONAL PENGABDIAN.docx",
+      "domain": "pkm",
+      "domain_label": "Pengabdian kepada Masyarakat (PkM)",
+      "stage": "international_partner_statement",
+      "stage_label": "Surat Pernyataan Mitra Internasional",
+      "size_bytes": 26167,
+      "sha256": "6efa5f8e688fcdcb6ba3f9ce102ecd682578b65e3b2b6e583acbce0caadb72ba",
+      "download_url": "downloads/TEMPLATE SURAT PERNYATAAN INTERNASIONAL PENGABDIAN.docx",
+      "notes": null
+    }
+  ],
+  "templates_grouped": {
+    "research": [
+      {
+        "filename": "SURAT PERNYATAAN KETUA PENELITIAN.docx",
+        "domain": "research",
+        "domain_label": "Penelitian",
+        "stage": "leader_statement",
+        "stage_label": "Surat Pernyataan Ketua",
+        "size_bytes": 15252,
+        "sha256": "5d2dc6d7188676237b746958515da4af93033c502858d77ddf81c7a54ee209ec",
+        "download_url": "downloads/SURAT PERNYATAAN KETUA PENELITIAN.docx",
+        "notes": null
+      },
+      {
+        "filename": "TEMPLATE LAPORAN AKHIR PENELITIAN INTERNAL.docx",
+        "domain": "research",
+        "domain_label": "Penelitian",
+        "stage": "final_report",
+        "stage_label": "Template Laporan Akhir",
+        "size_bytes": 382033,
+        "sha256": "5c5a798cf61b0f1a7bb5be4e176363abee85946b170c7289f07ce7647738cce6",
+        "download_url": "downloads/TEMPLATE LAPORAN AKHIR PENELITIAN INTERNAL.docx",
+        "notes": null
+      },
+      {
+        "filename": "TEMPLATE LAPORAN KEMAJUAN PENELITIAN INTERNAL.docx",
+        "domain": "research",
+        "domain_label": "Penelitian",
+        "stage": "monev_progress",
+        "stage_label": "Template Laporan Kemajuan (Monev)",
+        "size_bytes": 800861,
+        "sha256": "44dd587d68d04ac030d1c7e09f82dbac546759874883b711420f2593c80a1653",
+        "download_url": "downloads/TEMPLATE LAPORAN KEMAJUAN PENELITIAN INTERNAL.docx",
+        "notes": null
+      },
+      {
+        "filename": "TEMPLATE PROPOSAL PENELITIAN INTERNAL.docx",
+        "domain": "research",
+        "domain_label": "Penelitian",
+        "stage": "proposal",
+        "stage_label": "Template Usulan Proposal",
+        "size_bytes": 119050,
+        "sha256": "434f68a8154951fd0a9c9268f968c6be00045d1b432739d44d68e941e87e4e64",
+        "download_url": "downloads/TEMPLATE PROPOSAL PENELITIAN INTERNAL.docx",
+        "notes": null
+      },
+      {
+        "filename": "TEMPLATE SURAT PERNYATAAN INTERNASIONAL PENELITIAN.docx",
+        "domain": "research",
+        "domain_label": "Penelitian",
+        "stage": "international_partner_statement",
+        "stage_label": "Surat Pernyataan Mitra Internasional",
+        "size_bytes": 23624,
+        "sha256": "24edfd602daf291db70844dd06b2ff651dca2f5db88399b1b73c9bbb2fb12df7",
+        "download_url": "downloads/TEMPLATE SURAT PERNYATAAN INTERNASIONAL PENELITIAN.docx",
+        "notes": null
+      }
+    ],
+    "pkm": [
+      {
+        "filename": "SURAT PERNYATAAN KETUA PENGABDIAN.docx",
+        "domain": "pkm",
+        "domain_label": "Pengabdian kepada Masyarakat (PkM)",
+        "stage": "leader_statement",
+        "stage_label": "Surat Pernyataan Ketua",
+        "size_bytes": 15437,
+        "sha256": "44332f8c1b584f630d612725ab8b89380003a92294edfc1acf5434c0dfda9f31",
+        "download_url": "downloads/SURAT PERNYATAAN KETUA PENGABDIAN.docx",
+        "notes": null
+      },
+      {
+        "filename": "TEMPLATE LAPORAN AKHIR PENGABDIAN INTERNAL.docx",
+        "domain": "pkm",
+        "domain_label": "Pengabdian kepada Masyarakat (PkM)",
+        "stage": "final_report",
+        "stage_label": "Template Laporan Akhir",
+        "size_bytes": 101770,
+        "sha256": "9f3dea84114150b3702818a7d154dcf99207197da58022225aac93b5ff6e76d4",
+        "download_url": "downloads/TEMPLATE LAPORAN AKHIR PENGABDIAN INTERNAL.docx",
+        "notes": "Legacy PINTAS file header reads LAPORAN KEMAJUAN PENGABDIAN KEPADA MASYARAKAT INTERNAL; preserved verbatim from source."
+      },
+      {
+        "filename": "TEMPLATE LAPORAN KEMAJUAN PENGABDIAN INTERNAL.docx",
+        "domain": "pkm",
+        "domain_label": "Pengabdian kepada Masyarakat (PkM)",
+        "stage": "monev_progress",
+        "stage_label": "Template Laporan Kemajuan (Monev)",
+        "size_bytes": 94608,
+        "sha256": "e546f7fb12cfac924858666a77057819cb09f9895a357deafd5bfc301afd0abc",
+        "download_url": "downloads/TEMPLATE LAPORAN KEMAJUAN PENGABDIAN INTERNAL.docx",
+        "notes": null
+      },
+      {
+        "filename": "TEMPLATE PROPOSAL PENGABDIAN INTERNAL.docx",
+        "domain": "pkm",
+        "domain_label": "Pengabdian kepada Masyarakat (PkM)",
+        "stage": "proposal",
+        "stage_label": "Template Usulan Proposal",
+        "size_bytes": 127956,
+        "sha256": "d28ea9ad67e06300ef2868fac6a9410b3c1d18be6eb4991ef46b88784e6389eb",
+        "download_url": "downloads/TEMPLATE PROPOSAL PENGABDIAN INTERNAL.docx",
+        "notes": null
+      },
+      {
+        "filename": "TEMPLATE SURAT PERNYATAAN INTERNASIONAL PENGABDIAN.docx",
+        "domain": "pkm",
+        "domain_label": "Pengabdian kepada Masyarakat (PkM)",
+        "stage": "international_partner_statement",
+        "stage_label": "Surat Pernyataan Mitra Internasional",
+        "size_bytes": 26167,
+        "sha256": "6efa5f8e688fcdcb6ba3f9ce102ecd682578b65e3b2b6e583acbce0caadb72ba",
+        "download_url": "downloads/TEMPLATE SURAT PERNYATAAN INTERNASIONAL PENGABDIAN.docx",
+        "notes": null
+      }
+    ]
+  },
+  "lecturers_directory": [
+    {
+      "key": "258950",
+      "name": "Dr. Ike Kusdyah Rachmawati, S.E.., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "Pascasarjana",
+      "jabfung": "Lektor Kepala",
+      "sinta_id": "258950",
+      "user_hash": "83cd0402fd6de4ce539bdecc44ceb822e29587cd4abba2c7da53412bdb41820c",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6077249",
+      "name": "Dr. Fathorrahman, S.E.., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "Pascasarjana",
+      "jabfung": "Lektor Kepala",
+      "sinta_id": "6077249",
+      "user_hash": "60bc51a6e045514cba5944d3c556159751bcf38c7b66eb7b27b4d582be64b21f",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6094564",
+      "name": "Dr. Justita Dura, S.E.., M.Ak.",
+      "prodi": "Akuntansi",
+      "fakultas": "FEB",
+      "jabfung": "Lektor Kepala",
+      "sinta_id": "6094564",
+      "user_hash": "bef7ebac16e37bd2a12c655bff81813f5191d622d7b1569af02cc3021809c087",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "5978888",
+      "name": "Dr. Danang Arbian Sulistyo, S.ST., M.Kom",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "Lektor",
+      "sinta_id": "5978888",
+      "user_hash": "629014e11878f2381e0486ee0d9d428ce812472c40f5a228e4cc363ac990e814",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6189806",
+      "name": "Dr. Tin Agustina Karnawati, S.E.., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "Pascasarjana",
+      "jabfung": "(menunggu SK LK)",
+      "sinta_id": "6189806",
+      "user_hash": "180aefcc1d57059fb11f1723a7e28d9f468aee91898bc34086d02170672d53c4",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6690932",
+      "name": "Mariana Puspa Dewi, S.E.., M.I.Kom., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "Lektor",
+      "sinta_id": "6690932",
+      "user_hash": "58c61f26c022207ca2e53929a6726ec6fa369b988edf14e7942ec958f7fe286a",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6103279",
+      "name": "Widiya Dewi Anjaningrum, S.Si., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "Lektor Kepala",
+      "sinta_id": "6103279",
+      "user_hash": "037b78d4f9898165e1cfb1a849675f4a95623befacea681870b49cdb1524d59f",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6114212",
+      "name": "Dr. Theresia Pradiani, S.E.., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "Pascasarjana",
+      "jabfung": "Lektor Kepala",
+      "sinta_id": "6114212",
+      "user_hash": "31a5b5ac1525d8e4a39e115504190c845b0ebfbe39d976ada43fa8c190d2e678",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6088984",
+      "name": "Agus Purnomo Sidi, S.Sos., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "Lektor",
+      "sinta_id": "6088984",
+      "user_hash": "0f1aea92c621afda15d6654f2401dfbfa726e08c73328277b98cc890fe6f3fbf",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "5980041",
+      "name": "Dr. Lia Farokhah, S.Kom., M.Eng",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "Lektor",
+      "sinta_id": "5980041",
+      "user_hash": "2adfb055dfa59142814e90f08493656da44132d39ea918a231638a4ebb359d50",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6143915",
+      "name": "Dr. Fadhli Almu'iini Ahda, S.Kom., M.Kom",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "Lektor",
+      "sinta_id": "6143915",
+      "user_hash": "9e87c2068df25b66cc71d29bea602782f14177afba27f6ee9694a725493b084f",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "5978651",
+      "name": "Setyorini, S.Kom., M.M.",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "Lektor",
+      "sinta_id": "5978651",
+      "user_hash": "ddd1b426e1adb058b741e717c93cdf9fa28e09a46aa38359a4dff1bc8897f45d",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6092242",
+      "name": "Ahmad Nizar Yogatama, S.E.., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "Lektor",
+      "sinta_id": "6092242",
+      "user_hash": "5ede2cf59575d1558df51ec937dc57f80d4899f2b89180e8eb915bbe1f799e56",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6160580",
+      "name": "Dr. Mohammad Bukhori, S.E., S.Ag., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "Pascasarjana",
+      "jabfung": "Lektor",
+      "sinta_id": "6160580",
+      "user_hash": "c02234557e5437aa986759f16bda2bb4c5a8053e5e2db6450d30698b308d00e6",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6661410",
+      "name": "Dr. Yunus Handoko, S.E.., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "Pascasarjana",
+      "jabfung": "Lektor Kepala",
+      "sinta_id": "6661410",
+      "user_hash": "5805723d9bdaad4f16f1144ee8df14d701e81aeb0a8c59d10713ca4f622cb171",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6094766",
+      "name": "Fadilla Cahyaningtyas, S.E.., Ak., M.SA",
+      "prodi": "Akuntansi",
+      "fakultas": "FEB",
+      "jabfung": "Lektor Kepala",
+      "sinta_id": "6094766",
+      "user_hash": "7edeeabd077f141679d95d0ef3b7313bccb0d8481326a8e2a29661dce835433f",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "5978683",
+      "name": "Suastika Yulia Riska, S.Pd., M.Kom",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "Lektor",
+      "sinta_id": "5978683",
+      "user_hash": "f16a9d14ebd5fede25fc113123a9ef78b776abc218aecf45a9fd76dc3fbc14ed",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6782402",
+      "name": "Yuniar Fitriyani, S.E.., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "Lektor",
+      "sinta_id": "6782402",
+      "user_hash": "905ee73bc82cd087bccd43569c5e982e2099e9c3060ce71554aedf488741d74f",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "5984103",
+      "name": "Ida Wahyuni, S.Kom., M.Kom., Ph.D",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "Asisten Ahli",
+      "sinta_id": "5984103",
+      "user_hash": "ccfb202b34e8c791af15445366528e51db0a0083637bb77da5c69e6a8fb5bfac",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6182510",
+      "name": "Nicholaus Wayong Kabelen, S.Sn., M.Sn",
+      "prodi": "Desain Komunikasi Visual",
+      "fakultas": "FTD",
+      "jabfung": "Lektor",
+      "sinta_id": "6182510",
+      "user_hash": "80890cc6ce1099684665724e9f5f41618bb8f1ba4811832a0dbf31873a8a8fb0",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "172612",
+      "name": "Philip Faster Eka Adipraja, S.Pd., M.Kom., Ph.D",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "Asisten Ahli",
+      "sinta_id": "172612",
+      "user_hash": "8cbe8a15d909d116ea50a419d8246ee1b4e3eef754a0318a534477c5866801ad",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "5978646",
+      "name": "Widya Adhariyanty Rahayu, S.Pd., M.Pd",
+      "prodi": "Akuntansi",
+      "fakultas": "FEB",
+      "jabfung": "Lektor",
+      "sinta_id": "5978646",
+      "user_hash": "ccfc12291b08d573368d147c5386fb24e35eb1a9b3e1e8fa929880803f748ecc",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6756841",
+      "name": "Ditya Wardana, S.ST., M.S.A",
+      "prodi": "Akuntansi",
+      "fakultas": "FEB",
+      "jabfung": "Lektor",
+      "sinta_id": "6756841",
+      "user_hash": "e3697490685bcbda197fdd1b74b54eb1e5dd2f4a05ef81029e9b9fe1a23eef49",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "5983506",
+      "name": "Prof. Dr. Ronald, S.T., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "Pascasarjana",
+      "jabfung": "Profesor",
+      "sinta_id": "5983506",
+      "user_hash": "6cbcc8997b42448f182a96bb422d8e07f06b949eee41967e28b55e72ac527e0a",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6006584",
+      "name": "Dr. Lilis Widayanti, S.Pd., M.Pd",
+      "prodi": "Sistem Komputer",
+      "fakultas": "FTD",
+      "jabfung": "(menunggu SK LK)",
+      "sinta_id": "6006584",
+      "user_hash": "d98ee247ec663f05ee0bfcfeab8149ef651272adf08dfe8a92c4c87469c55786",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6654727",
+      "name": "Mufidatul Islamiyah, S.SI., MT, S.Si., M.T",
+      "prodi": "Sistem Komputer",
+      "fakultas": "FTD",
+      "jabfung": "Lektor",
+      "sinta_id": "6654727",
+      "user_hash": "f0ada23f8014c72c2cca4bddb9f0d77367eb58e4af4026f8f51e672c3846247a",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "5978633",
+      "name": "Dr. Vivi Aida Fitria, S.Si., M.Si",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "Lektor",
+      "sinta_id": "5978633",
+      "user_hash": "7d284f9eaea2919e75c5020387d8309703cb31bd84c1c2b63d35e2f3c05a599b",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6026394",
+      "name": "Dr. Rifki Hanif, S.E.., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "Lektor",
+      "sinta_id": "6026394",
+      "user_hash": "cd87d74f06fb4a4c0f50f0b64804fd97099cf8f5c8fb7300319f38a08ba5e498",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6002189",
+      "name": "Dr. Ida Nuryana, S.E.., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "Lektor",
+      "sinta_id": "6002189",
+      "user_hash": "0850bee385f9113a1b44e7048f42c01f58ac5da72cd0edd2f930a80569460232",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6189932",
+      "name": "Dr. Murtianingsih, S.E.., M.M.",
+      "prodi": "Akuntansi",
+      "fakultas": "FEB",
+      "jabfung": "Lektor Kepala",
+      "sinta_id": "6189932",
+      "user_hash": "df092c77f977e869d2849a80b096590510575d1cc0c90cebcbe398fff94b4a9e",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6587359",
+      "name": "Mulyaningtyas, S.E.., M.Ak.",
+      "prodi": "Akuntansi",
+      "fakultas": "FEB",
+      "jabfung": "Lektor",
+      "sinta_id": "6587359",
+      "user_hash": "b52d7283836a855d89c4de4c1837708eb4d4a296bd40ac47c220fa24b2277d91",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6102203",
+      "name": "Dr. Widi Dewi Ruspitasari, S.E.., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "Lektor",
+      "sinta_id": "6102203",
+      "user_hash": "c4f1e25e276593314342bff1adb332c45b4634ea0bbb8a888fb22db5c5dcb3f1",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6198345",
+      "name": "Fransiska Sisilia Mukti, S.T., M.T",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "Lektor",
+      "sinta_id": "6198345",
+      "user_hash": "a6c372317663e5bff3fbe359fa29aca4aeb8d7aba4fe406fb244500c9ae21013",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6150188",
+      "name": "Dr. Sunu Jatmika, S.Kom., M.Kom",
+      "prodi": "Sistem Komputer",
+      "fakultas": "FTD",
+      "jabfung": "Lektor",
+      "sinta_id": "6150188",
+      "user_hash": "370b5d99da178304b45d0f388330fe9e4b050aab1cc9dbf128f86e8a628b7559",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6151643",
+      "name": "Moh Zainuddin, S.Si., M.Kom., M.Kom",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "Asisten Ahli",
+      "sinta_id": "6151643",
+      "user_hash": "14018d22be2d742c2b424b83f6349841366bf19da2f5cf3efe20fa9c340d358e",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "5978529",
+      "name": "Azwar Riza Habibi, S.Si., M.Si",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "Lektor",
+      "sinta_id": "5978529",
+      "user_hash": "95a6473c24c6f71879880cbadb83e8a31a0e3b476d9c9fffd4516209defe8f04",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6790189",
+      "name": "Yogi Widya Saka Warsaa, S.Sn., M.Sn",
+      "prodi": "Desain Komunikasi Visual",
+      "fakultas": "FTD",
+      "jabfung": "Asisten Ahli",
+      "sinta_id": "6790189",
+      "user_hash": "569199040d6cee36f5074a70d30ef10430901f79901bb993bfadced3deead60d",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6145124",
+      "name": "Rina Dewi Indahsari, S.Kom., M.Kom",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "Lektor",
+      "sinta_id": "6145124",
+      "user_hash": "f496a0aef745342354f54beb3c1e7a08e7627fd50d3e87c191cb07caca5e6f04",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6719318",
+      "name": "Samsul Arifin, S.ST., M.Kom",
+      "prodi": "Sistem Komputer",
+      "fakultas": "FTD",
+      "jabfung": "Lektor",
+      "sinta_id": "6719318",
+      "user_hash": "1fd8aad3cbd18b39ca28998dabc130b08c50d62e2aae8cb6c3f1f935ea620aff",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6096949",
+      "name": "Dr. Siti Nurul Afiyah, S.Si., M.Si",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "Lektor",
+      "sinta_id": "6096949",
+      "user_hash": "9569cbc90b5f67242df9b00e9c32c571790dc465b26c7dc14f36d31cf565770e",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6700351",
+      "name": "Abd Hadi, S.Kom., M.Kom",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "(menunggu SK Lektor)",
+      "sinta_id": "6700351",
+      "user_hash": "3717f6d50dcde8e826e8d22b4b00580f161a95a9c9fa9f51fe86f6e01c77b606",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6142085",
+      "name": "Dr. Puji Subekti, S.Si., M.Si",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "Lektor",
+      "sinta_id": "6142085",
+      "user_hash": "8bd5dc0c7f6d928dc08e2f9effffaa5b9e37feabab7caa37fdbd085fdda57164",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6781783",
+      "name": "Hironimus Hari Kurniawan, S.E.., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "Asisten Ahli",
+      "sinta_id": "6781783",
+      "user_hash": "853438e053fbb6f9674a392a8d3b7a3fa5ef813629832f3f5a1f0d58aca3f7f0",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6095992",
+      "name": "Achmad Noercholis, S.T., M.T",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "Asisten Ahli",
+      "sinta_id": "6095992",
+      "user_hash": "b9451cd7e2e9cd3b96cb3e0c731f4515956ff1344c5428712ad0f15bdf7f7ad8",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "5987809",
+      "name": "Lukman Hakim, S.Si., M.Si",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "Lektor Kepala",
+      "sinta_id": "5987809",
+      "user_hash": "d2c98bcfda59421802c1d156b34bed57044db6d53c0e8195bf94a36c02ab3163",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6788414",
+      "name": "Handry Rochmad Dwi Happy, S.Sn., M.Sn",
+      "prodi": "Desain Komunikasi Visual",
+      "fakultas": "FTD",
+      "jabfung": "Lektor",
+      "sinta_id": "6788414",
+      "user_hash": "b7c1cb1dee1e62a6920135be7a4dc5ddcad3981d538814e628e65c8f64976b8b",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6761011",
+      "name": "Risa Santoso, B.A.., M.Ed",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "Asisten Ahli",
+      "sinta_id": "6761011",
+      "user_hash": "43a06acdea1503d2200e9b57364269d55b5bd3fd472d154057d07f1a20b15763",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6857527",
+      "name": "Elfa Olivia Verdiana, S.Pd., M.A.",
+      "prodi": "Desain Komunikasi Visual",
+      "fakultas": "FTD",
+      "jabfung": "Asisten Ahli",
+      "sinta_id": "6857527",
+      "user_hash": "80137564798c8874a3518a8ba693a447d90c824c65070f978000614042e9d5de",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6700035",
+      "name": "Abdulloh Eizzi Irsyada, S.Kom., M.Ds",
+      "prodi": "Desain Komunikasi Visual",
+      "fakultas": "FTD",
+      "jabfung": "Lektor",
+      "sinta_id": "6700035",
+      "user_hash": "b6ed46605521ae2a71145adc290731c661843b36045d60261687bf95e4a8bd5e",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6700497",
+      "name": "Faldi Hendrawan, S.Pd., M.A.",
+      "prodi": "Desain Komunikasi Visual",
+      "fakultas": "FTD",
+      "jabfung": "Asisten Ahli",
+      "sinta_id": "6700497",
+      "user_hash": "77833b2e874a988a88cfb27cb751685feba332e6e4e0b8c6fdf7b8914ff3eae5",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6657234",
+      "name": "Aditya Hermawan, S.E.., M.S.Ak",
+      "prodi": "Akuntansi",
+      "fakultas": "FEB",
+      "jabfung": "Lektor",
+      "sinta_id": "6657234",
+      "user_hash": "bcac8dde35fc7c1af5d8c9511b2f89d78893b8a6ccd2efc82a2707a85ab18869",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6095965",
+      "name": "Nur Lailatul Aqromi, S.S.., M.A",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "Lektor",
+      "sinta_id": "6095965",
+      "user_hash": "732961a6700e212cf625930d4f4bc7a51f781c93f61af1146b677d5569f3544d",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "5980190",
+      "name": "Muhammad Rofiq, S.T., M.T",
+      "prodi": "Sistem Komputer",
+      "fakultas": "FTD",
+      "jabfung": "Lektor",
+      "sinta_id": "5980190",
+      "user_hash": "4fc009a792a967642892bcac6c19919371df4afca295669dbd29462ac4112e7f",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6170222",
+      "name": "Pipit Rosita Andarsari, S.E.., M.M.",
+      "prodi": "Akuntansi",
+      "fakultas": "FEB",
+      "jabfung": "Lektor",
+      "sinta_id": "6170222",
+      "user_hash": "cdac1a9524727d413966b2476d80fb72049bb66b143b3984ec9d4b65c23396fe",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6149039",
+      "name": "Dr. Adriani Kala'lembang, S.Kom., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "Lektor",
+      "sinta_id": "6149039",
+      "user_hash": "04ad9767f387b0b184a6626bc83292891e0dce7a7e4c1169f6a9e0246aa7e6a1",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6159251",
+      "name": "Abdul Aziz Muslim, S.Psi., M.Psi",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "Asisten Ahli",
+      "sinta_id": "6159251",
+      "user_hash": "6ff2c7db6d3e23efb4da801197fb9e267101e52cdb08436b91b0f3cd6eeaaf5c",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6094265",
+      "name": "Titania Dwiandini, S.Kom., M.Kom",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "Lektor",
+      "sinta_id": "6094265",
+      "user_hash": "90020aaf8c70d0c51e02000b56862c3d2ec46bfbeb62d5e69a63f56a5bf337d9",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6094405",
+      "name": "Dr. Agus Rahman Alamsyah, S.Pd., M.M.",
+      "prodi": "Akuntansi",
+      "fakultas": "FEB",
+      "jabfung": "Lektor",
+      "sinta_id": "6094405",
+      "user_hash": "d1c1927740c63e61bb3cc40b352f1d6e6872b09da40112633792be0995577a82",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6905806",
+      "name": "Reza Ramadhania, S.Sos., M.Ak.",
+      "prodi": "Akuntansi",
+      "fakultas": "FEB",
+      "jabfung": "(menunggu SK AA)",
+      "sinta_id": "6905806",
+      "user_hash": "a7beb520fa187d6e9e48074d08e0be384ee18aea7bc2e088df56d65706111b6e",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6189899",
+      "name": "Dr., Ir. Teguh Widodo, M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "Lektor",
+      "sinta_id": "6189899",
+      "user_hash": "34658afda6521b162bd475ac1126ccc04b4d9d4b4d66a8dc0e1cc698496ec261",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6905811",
+      "name": "Ratna Putri Nilasari, S.E.., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "(menunggu SK AA)",
+      "sinta_id": "6905811",
+      "user_hash": "6bda3e536499f59941fb922803bd98d8c403f20fd74afe55b11a7b2b27e5b6cb",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6148976",
+      "name": "Jaenal Arifin, S.Kom., M.M.., M.Kom",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "(menunggu SK Lektor)",
+      "sinta_id": "6148976",
+      "user_hash": "6cbadafa6972941223e9f4152d857ced1457ad8a784f2f484c981e0a598a0ee5",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6922781",
+      "name": "Heru Kustanto, S.E.., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "(menunggu SK AA)",
+      "sinta_id": "6922781",
+      "user_hash": "0e448b2682081ad2058c497ed061a5e3a4764e534ef3e50147757b8f37241731",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6103277",
+      "name": "Aniek Murniati, S.Sos., M.S.Ak",
+      "prodi": "Akuntansi",
+      "fakultas": "FEB",
+      "jabfung": "Lektor",
+      "sinta_id": "6103277",
+      "user_hash": "b4073463abe7867f6c51dde90ec777df5cf2fd3b5bbc47a9b25ae31401a3adf7",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6879672",
+      "name": "Lely Surya Wardani, S.Pd., M.Pd",
+      "prodi": "Desain Komunikasi Visual",
+      "fakultas": "FTD",
+      "jabfung": "Asisten Ahli",
+      "sinta_id": "6879672",
+      "user_hash": "a315e1f728e14a46081a9a9cfd094227f56cea2a489f6854d2d31356bb8768bb",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6757209",
+      "name": "Layly Dwi Rohmatunnisa', S.Pd., M. Akun.",
+      "prodi": "Akuntansi",
+      "fakultas": "FEB",
+      "jabfung": "Asisten Ahli",
+      "sinta_id": "6757209",
+      "user_hash": "4861d3fa02bae4a97cfc2b988e4c78fcfe3ef3171ef8dc53924c87cb4f3e384c",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "5978804",
+      "name": "Dr. Tri Wahyuni, S.Pd., M.Pd",
+      "prodi": "Desain Komunikasi Visual",
+      "fakultas": "FTD",
+      "jabfung": "Asisten Ahli",
+      "sinta_id": "5978804",
+      "user_hash": "eb8cfef8a73d34d6b79df0c5c7291eec4218eb4554b9e230e005a3400a06e0b5",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6006810",
+      "name": "Lussia Mariesti Andriany, S.E.., M.M.., Ph.D.",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "Lektor",
+      "sinta_id": "6006810",
+      "user_hash": "14467dd5a24b5d77d911b472237837af6a4e17304c72e929c8c0f05cfac02222",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6895300",
+      "name": "Satya Fauziah, S.E.., M.Acc",
+      "prodi": "Akuntansi",
+      "fakultas": "FEB",
+      "jabfung": "Asisten Ahli",
+      "sinta_id": "6895300",
+      "user_hash": "362d449ae16c846d05664c10dd25526eb6f304655f0f04eb00c62178a124745e",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6879669",
+      "name": "Sean Elbert Jeremiah, S.Sn., M.Pd",
+      "prodi": "Desain Komunikasi Visual",
+      "fakultas": "FTD",
+      "jabfung": "Asisten Ahli",
+      "sinta_id": "6879669",
+      "user_hash": "4ca4fb99bb54bf459e8fe458abca64177a6a4c055a46eb814021d5fe235f06e8",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6895298",
+      "name": "Tias Rahmi Fauziyah, S.Ak., M.Ak.",
+      "prodi": "Akuntansi",
+      "fakultas": "FEB",
+      "jabfung": "Asisten Ahli",
+      "sinta_id": "6895298",
+      "user_hash": "a7536a97a204766f0324d81e2c0edc44d02cc6f34b3c7f37861ad025fd383df2",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6662559",
+      "name": "Yudistira Arya Sapoetra, S.Kom., M.M.",
+      "prodi": "Teknik Informatika",
+      "fakultas": "FTD",
+      "jabfung": "Asisten Ahli",
+      "sinta_id": "6662559",
+      "user_hash": "7c2363ed5d53b718c38dc175b1654aeae4842e978eeac9fffd4851f4e4879aaf",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6906037",
+      "name": "Nur Elif, S.E.., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "Tenaga Pengajar",
+      "sinta_id": "6906037",
+      "user_hash": "f290642be0e304718b90c0b25523610cbdae2aff9a3205c207db6811d461eed0",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6094574",
+      "name": "Mega Mirasaputri Cahyanti, S.E.., M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "Lektor",
+      "sinta_id": "6094574",
+      "user_hash": "946e9898a8da7715bcc6fd7f01a92daa18afefb07b96f55762f88f5d8e4d8abd",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6684718",
+      "name": "Tria Aprilianto, S.Kom., M.Kom",
+      "prodi": "Sistem Komputer",
+      "fakultas": "FTD",
+      "jabfung": "Asisten Ahli",
+      "sinta_id": "6684718",
+      "user_hash": "220bf8c2f6f3a5c7843d6c3e44aba5a1192facd42ccb7ea63a4c205de8767261",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "6700378",
+      "name": "Budi Santoso, B.Eng., M.Kom",
+      "prodi": "Sistem Komputer",
+      "fakultas": "FTD",
+      "jabfung": "Asisten Ahli",
+      "sinta_id": "6700378",
+      "user_hash": "3ee6cc5dec2ea87fb1046605e994be3799c2235a8ecf24540d3568841077011b",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "nira-rusanti",
+      "name": "Nira Rusanti, S.Pd., M.Sn",
+      "prodi": "Desain Komunikasi Visual",
+      "fakultas": "FTD",
+      "jabfung": "Tenaga Pengajar",
+      "sinta_id": "",
+      "user_hash": "ced010aed00dc2ea3328e219d67e136ca0a8b669a1825bb63acd9932ec03ab47",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "arifin",
+      "name": "Arifin",
+      "prodi": "Akuntansi (S1)",
+      "fakultas": "FEB",
+      "jabfung": "Tenaga Pengajar",
+      "sinta_id": "",
+      "user_hash": "fb87a4d8b5f6bb116891e2721a24a72eb998296f8d7bc32e8c6b70c52a992319",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "christea-frisdiantara",
+      "name": "Dr. Christea Frisdiantara, M.M.",
+      "prodi": "Manajemen",
+      "fakultas": "Pascasarjana",
+      "jabfung": "Lektor Kepala",
+      "sinta_id": "",
+      "user_hash": "175a9ea8ae29dbe10d78ee9eadb27ababe329d99207d2070783fdc74e89aeb39",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "r-dwiatmo-hendro-saksono",
+      "name": "Drs. R Dwiatmo Hendro Saksono, M.Pd",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "Asisten Ahli",
+      "sinta_id": "",
+      "user_hash": "3e324814ce00a57eef0fdbc6d539ad9c28245c2fd2c5f04ae105b79da8d1a233",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "r-budi-prawoto",
+      "name": "Prof. Drs. R. Budi Prawoto, S.H.., M.Si",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "Profesor",
+      "sinta_id": "",
+      "user_hash": "7af9a0f7bba8eac8ec129f78e061586a837a638b9bc6cfe6d602b31803ebbd47",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "sudjilah",
+      "name": "Dr., Dra. Sudjilah, S.E.., M.E.",
+      "prodi": "Manajemen",
+      "fakultas": "Pascasarjana",
+      "jabfung": "Lektor Kepala",
+      "sinta_id": "",
+      "user_hash": "1b6e12a117cad74fb1cc8a2e9c69fb0e920bc5ba22f9d24bb1c898c93ab52369",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "tanadi-santoso",
+      "name": "Tanadi Santoso",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "Tenaga Pengajar",
+      "sinta_id": "",
+      "user_hash": "f34c40036f9a84b6b687557b268bea7029fd8632186804ed6e36169edb12e142",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    },
+    {
+      "key": "yoyok-hari-subagiyono",
+      "name": "Yoyok Hari Subagiyono, S.E.., M.M",
+      "prodi": "Manajemen",
+      "fakultas": "FEB",
+      "jabfung": "Tenaga Pengajar",
+      "sinta_id": "",
+      "user_hash": "8f99483cc88175692ed6fbff6d3d87d220978a674cc9bd19381f45f18e2aa4ba",
+      "roles": {
+        "is_reviewer": false,
+        "is_validator": false,
+        "assigned_by": "Admin LP2M"
+      }
+    }
+  ],
+  "campus_stats": {
+    "total_lecturers": 84,
+    "total_researches": 804,
+    "total_pkm": 254,
+    "total_publications": 1971,
+    "existing_activity_links": 286,
+    "matched_activity_links": 276,
+    "total_grant_calls": 2,
+    "total_rubric_criteria": 18,
+    "total_taxonomies": 20,
+    "total_templates": 10,
+    "total_templates_research": 5,
+    "total_templates_pkm": 5,
+    "assigned_reviewers": 0,
+    "assigned_validators": 0
+  }
+}

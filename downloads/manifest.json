@@ -1,0 +1,98 @@
+{
+  "schema_version": "1.0",
+  "source_archive": "outputs/wiggins/nova/reference pintas/simlitabmas-client-main.zip",
+  "source_directory": "public/download/",
+  "template_count": 10,
+  "templates": [
+    {
+      "filename": "SURAT PERNYATAAN KETUA PENELITIAN.docx",
+      "domain": "research",
+      "stage": "leader_statement",
+      "size_bytes": 15252,
+      "sha256": "5d2dc6d7188676237b746958515da4af93033c502858d77ddf81c7a54ee209ec",
+      "title_excerpt": "SURAT PERNYATAAN KETUA PENELITI Yang bertanda tangan di bawah ini: Nama : NIDN : Jabatan Fungsional : Alamat : Dengan ini menyatakan bahwa penelitian saya dengan judul “ ..........",
+      "notes": null
+    },
+    {
+      "filename": "SURAT PERNYATAAN KETUA PENGABDIAN.docx",
+      "domain": "pkm",
+      "stage": "leader_statement",
+      "size_bytes": 15437,
+      "sha256": "44332f8c1b584f630d612725ab8b89380003a92294edfc1acf5434c0dfda9f31",
+      "title_excerpt": "SURAT PERNYATAAN KETUA PENGABDIAN Yang bertanda tangan di bawah ini: Nama : Nama Lengkap Ketua dan Gelar NIDN : … Jabatan Fungsional : … Alamat : … Dengan ini menyatakan bahwa peng",
+      "notes": null
+    },
+    {
+      "filename": "TEMPLATE LAPORAN AKHIR PENELITIAN INTERNAL.docx",
+      "domain": "research",
+      "stage": "final_report",
+      "size_bytes": 382033,
+      "sha256": "5c5a798cf61b0f1a7bb5be4e176363abee85946b170c7289f07ce7647738cce6",
+      "title_excerpt": "LAPORAN AKHIR PENELITIAN INTERNAL JUDUL PENELITIAN (MAKSIMAL 14 KATA, DITULIS MENGGUNAKAN HURUF KAPITAL) Tim Peneliti Nama Ketua NIDN : Nama Anggota 1 NIDN : Nama Anggota 2 NIDN : ",
+      "notes": null
+    },
+    {
+      "filename": "TEMPLATE LAPORAN AKHIR PENGABDIAN INTERNAL.docx",
+      "domain": "pkm",
+      "stage": "final_report",
+      "size_bytes": 101770,
+      "sha256": "9f3dea84114150b3702818a7d154dcf99207197da58022225aac93b5ff6e76d4",
+      "title_excerpt": "LAPORAN KEMAJUAN PENGABDIAN KEPADA MASYARAKAT INTERNAL JUDUL PENGABDIAN (MAKSIMAL 14 KATA, DITULIS MENGGUNAKAN HURUF KAPITAL) Tim Pelaksana : Nama Ketua NIDN Nama Anggota 1 NIDN Na",
+      "notes": "Legacy PINTAS file header reads LAPORAN KEMAJUAN PENGABDIAN KEPADA MASYARAKAT INTERNAL; preserved verbatim from source."
+    },
+    {
+      "filename": "TEMPLATE LAPORAN KEMAJUAN PENELITIAN INTERNAL.docx",
+      "domain": "research",
+      "stage": "monev_progress",
+      "size_bytes": 800861,
+      "sha256": "44dd587d68d04ac030d1c7e09f82dbac546759874883b711420f2593c80a1653",
+      "title_excerpt": "LAPORAN KEMAJUAN PENELITIAN INTERNAL JUDUL PENELITIAN (MAKSIMAL 14 KATA, DITULIS MENGGUNAKAN HURUF KAPITAL) Tim Peneliti Nama Ketua NIDN : Nama Anggota 1 NIDN : Nama Anggota 2 NIDN",
+      "notes": null
+    },
+    {
+      "filename": "TEMPLATE LAPORAN KEMAJUAN PENGABDIAN INTERNAL.docx",
+      "domain": "pkm",
+      "stage": "monev_progress",
+      "size_bytes": 94608,
+      "sha256": "e546f7fb12cfac924858666a77057819cb09f9895a357deafd5bfc301afd0abc",
+      "title_excerpt": "LAPORAN KEMAJUAN PENGABDIAN KEPADA MASYARAKAT INTERNAL JUDUL PENGABDIAN (MAKSIMAL 14 KATA, DITULIS MENGGUNAKAN HURUF KAPITAL) Tim Pelaksana : Nama Ketua NIDN Nama Anggota 1 NIDN Na",
+      "notes": null
+    },
+    {
+      "filename": "TEMPLATE PROPOSAL PENELITIAN INTERNAL.docx",
+      "domain": "research",
+      "stage": "proposal",
+      "size_bytes": 119050,
+      "sha256": "434f68a8154951fd0a9c9268f968c6be00045d1b432739d44d68e941e87e4e64",
+      "title_excerpt": "USULAN PENELITIAN INTERNAL JUDUL PENELITIAN (MAKSIMAL 14 KATA, DITULIS MENGGUNAKAN HURUF KAPITAL) ABSTRAK Guru sebagai tenaga pendidik yang tugas utamanya mengajar, memiliki karakt",
+      "notes": null
+    },
+    {
+      "filename": "TEMPLATE PROPOSAL PENGABDIAN INTERNAL.docx",
+      "domain": "pkm",
+      "stage": "proposal",
+      "size_bytes": 127956,
+      "sha256": "d28ea9ad67e06300ef2868fac6a9410b3c1d18be6eb4991ef46b88784e6389eb",
+      "title_excerpt": "USULAN PENGABDIAN KEPADA MASYARAKAT INTERNAL JUDUL PENGABDIAN (MAKSIMAL 14 KATA, DITULIS MENGGUNAKAN HURUF KAPITAL) ABSTRAK Abstrak dalam proposal pengabdian masyarakat biasanya me",
+      "notes": null
+    },
+    {
+      "filename": "TEMPLATE SURAT PERNYATAAN INTERNASIONAL PENELITIAN.docx",
+      "domain": "research",
+      "stage": "international_partner_statement",
+      "size_bytes": 23624,
+      "sha256": "24edfd602daf291db70844dd06b2ff651dca2f5db88399b1b73c9bbb2fb12df7",
+      "title_excerpt": "STATEMENT OF RESEARCH PARTNERSHIP I, the undersigned: Name and Title : Affiliation : Country : Research Focus : Highest Education : Telephone : Herewith declare willingness to be p",
+      "notes": null
+    },
+    {
+      "filename": "TEMPLATE SURAT PERNYATAAN INTERNASIONAL PENGABDIAN.docx",
+      "domain": "pkm",
+      "stage": "international_partner_statement",
+      "size_bytes": 26167,
+      "sha256": "6efa5f8e688fcdcb6ba3f9ce102ecd682578b65e3b2b6e583acbce0caadb72ba",
+      "title_excerpt": "STATEMENT OF COMMUNITY SERVICE PARTNERSHIP I, the undersigned: Name and Title : Affiliation : Country : Telephone : Herewith declare willingness to be partner in community service ",
+      "notes": null
+    }
+  ]
+}
