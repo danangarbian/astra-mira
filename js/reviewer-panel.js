@@ -27,56 +27,53 @@ export const RECOMMENDATION_OPTIONS = [
   { value: "tidak_layak", label: "Tidak Layak Didanai" },
 ];
 
-export const DEFAULT_SEMHAS_CRITERIA = [
-  {
-    id: 901,
-    grant_call_id: 1,
-    stage: "semhas",
-    sequence: 1,
-    criterion_code: "SEMHAS-1",
-    label: "Ketercapaian Tujuan & Ketepatan Metodologi Penelitian / PkM",
-    description: "Kesesuaian realisasi hasil akhir terhadap rancangan proposal dan metodologi.",
-    weight_percent: 25,
-    min_score: 1,
-    max_score: 7,
-  },
-  {
-    id: 902,
-    grant_call_id: 1,
-    stage: "semhas",
-    sequence: 2,
-    criterion_code: "SEMHAS-2",
-    label: "Kualitas Substansi Luaran Wajib (Artikel Jurnal / HKI / Produk)",
-    description: "Status publikasi pada jurnal target terverifikasi LYRA serta kualitas naskah/luaran.",
-    weight_percent: 30,
-    min_score: 1,
-    max_score: 7,
-  },
-  {
-    id: 903,
-    grant_call_id: 1,
-    stage: "semhas",
-    sequence: 3,
-    criterion_code: "SEMHAS-3",
-    label: "Kualitas Paparan, Penguasaan Materi & Keterlibatan Mahasiswa",
-    description: "Kejelasan penyajian hasil seminar serta bukti kontribusi nyata mahasiswa.",
-    weight_percent: 25,
-    min_score: 1,
-    max_score: 7,
-  },
-  {
-    id: 904,
-    grant_call_id: 1,
-    stage: "semhas",
-    sequence: 4,
-    criterion_code: "SEMHAS-4",
-    label: "Kewajaran Realisasi Anggaran & Kelengkapan SPJ Akhir",
-    description: "Kesesuaian serapan belanja terhadap RAB yang disetujui WR I dan bukti SPJ.",
-    weight_percent: 20,
-    min_score: 1,
-    max_score: 7,
-  },
-];
+export function buildDefaultStageCriteria(domain = "research", stage = "semhas", grantCallId = 1) {
+  const isPkm = String(domain || "").toLowerCase() === "pkm";
+  const prefix = stage === "monev" ? "MONEV" : "SEMHAS";
+  const typeLabel = isPkm ? "pengabdian" : "penelitian";
+  const stageText = stage === "monev" ? "Monev" : "Seminar Hasil";
+  return [
+    {
+      id: stage === "monev" ? 801 : 901,
+      grant_call_id: Number(grantCallId || (isPkm ? 2 : 1)),
+      stage,
+      sequence: 1,
+      criterion_code: `${prefix}-1`,
+      label: "Kemajuan ketercapaian luaran wajib yang dijanjikan",
+      description: `Progres dan mutu capaian luaran wajib (${typeLabel}) pada tahap ${stageText} sesuai usulan & verifikasi LYRA.`,
+      weight_percent: 40,
+      min_score: 1,
+      max_score: 7,
+    },
+    {
+      id: stage === "monev" ? 802 : 902,
+      grant_call_id: Number(grantCallId || (isPkm ? 2 : 1)),
+      stage,
+      sequence: 2,
+      criterion_code: `${prefix}-2`,
+      label: `Kesesuaian ${typeLabel} dengan usulan`,
+      description: `Kesesuaian tahapan metode, keterlibatan mahasiswa, serta realisasi anggaran terhadap proposal ${typeLabel} yang disetujui.`,
+      weight_percent: 30,
+      min_score: 1,
+      max_score: 7,
+    },
+    {
+      id: stage === "monev" ? 803 : 903,
+      grant_call_id: Number(grantCallId || (isPkm ? 2 : 1)),
+      stage,
+      sequence: 3,
+      criterion_code: `${prefix}-3`,
+      label: `Potensi keberlanjutan hasil ${typeLabel}`,
+      description: `Nilai pengembangan lanjutan, hilirisasi/adopsi mitra, dan dampak berkelanjutan dari hasil ${typeLabel}.`,
+      weight_percent: 30,
+      min_score: 1,
+      max_score: 7,
+    },
+  ];
+}
+
+export const DEFAULT_MONEV_CRITERIA = buildDefaultStageCriteria("research", "monev", 1);
+export const DEFAULT_SEMHAS_CRITERIA = buildDefaultStageCriteria("research", "semhas", 1);
 
 function readJsonStorage(key, fallback, storage = globalThis.localStorage) {
   if (!storage || !key) return fallback;
@@ -200,41 +197,29 @@ export function renderRoleBlockedCardHtml(moduleType = "reviewer") {
   `;
 }
 
-export function selectRubricCriteria(rubrics = [], grantCallId = 1, stage = "proposal") {
+export function selectRubricCriteria(rubrics = [], grantCallId = 1, stage = "proposal", domain = null) {
   const filtered = (rubrics || [])
     .filter((r) => Number(r.grant_call_id) === Number(grantCallId) && r.stage === stage)
     .sort((a, b) => Number(a.sequence || 0) - Number(b.sequence || 0));
   if (filtered.length > 0) return filtered;
-  if (stage === "semhas") {
-    return DEFAULT_SEMHAS_CRITERIA.map((c) => ({ ...c, grant_call_id: Number(grantCallId || 1) }));
+  const dom = domain || (Number(grantCallId) === 2 ? "pkm" : "research");
+  if (stage === "monev" || stage === "semhas") {
+    return buildDefaultStageCriteria(dom, stage, grantCallId);
   }
   return [];
 }
 
 function getScoreOptionLabels(stage, criterionCode) {
-  if (stage === "monev") {
-    if (criterionCode === "MONEV-2") {
-      return {
-        1: "Tidak Ada",
-        2: "Draf Manuskrip",
-        3: "Penyusunan Bab Hasil",
-        4: "Finalisasi Manuskrip",
-        5: "Submitted ke Jurnal",
-        6: "Accepted / LoA",
-        7: "Published",
-      };
-    }
-    if (criterionCode === "MONEV-3") {
-      return {
-        1: "Tidak Ada",
-        2: "Draf Luaran",
-        3: "Persiapan Berkas",
-        4: "Finalisasi Purwarupa/HKI",
-        5: "Terdaftar / Proses Penerbit",
-        6: "Produk / Editing",
-        7: "Sudah Terbit / Terlaksana",
-      };
-    }
+  if ((stage === "monev" || stage === "semhas") && (criterionCode === "MONEV-1" || criterionCode === "SEMHAS-1")) {
+    return {
+      1: "Belum Ada Progres",
+      2: "Draf Awal",
+      3: "Penyusunan Substansi",
+      4: "Finalisasi Naskah / Luaran",
+      5: "Submitted / Terdaftar",
+      6: "Accepted / LoA / Teruji",
+      7: "Published / Tersertifikasi",
+    };
   }
   return {
     1: "Buruk",
@@ -601,6 +586,11 @@ export function renderReviewerPage(container, ctx) {
   }
 
   const completedCount = allPackages.filter((p) => Boolean(savedResultsMap[p.blind_code])).length;
+  const stageCounts = {
+    proposal: allPackages.filter((p) => (p.stage || "proposal") === "proposal").length,
+    monev: allPackages.filter((p) => p.stage === "monev").length,
+    semhas: allPackages.filter((p) => p.stage === "semhas").length,
+  };
 
   container.innerHTML = `
     <div class="card">
@@ -625,7 +615,7 @@ export function renderReviewerPage(container, ctx) {
         <div class="kpi-card">
           <div class="kpi-label">Antrean Penilaian</div>
           <div class="kpi-value">${escHtml(allPackages.length)}</div>
-          <div class="kpi-sub">${queueItems.length} berkas nyata/antrean &bull; Mode True Blind</div>
+          <div class="kpi-sub">Proposal: ${stageCounts.proposal} &bull; Monev: ${stageCounts.monev} &bull; Semhas: ${stageCounts.semhas}</div>
         </div>
         <div class="kpi-card green">
           <div class="kpi-label">Selesai Dinilai (Sesi Ini)</div>
@@ -763,6 +753,21 @@ export function renderReviewerPage(container, ctx) {
             </div>
           </div>
 
+          <div class="mira-stage-tabs" role="tablist" aria-label="Pilih Tahap Penilaian Reviewer">
+            <button type="button" class="mira-stage-tab ${rs.stage === "proposal" ? "active" : ""}" data-rev-stage-tab="proposal" role="tab" aria-selected="${rs.stage === "proposal" ? "true" : "false"}">
+              <strong>1. Tahap Proposal</strong>
+              <span>5 Kriteria BIMA (Total 100%)</span>
+            </button>
+            <button type="button" class="mira-stage-tab ${rs.stage === "monev" ? "active" : ""}" data-rev-stage-tab="monev" role="tab" aria-selected="${rs.stage === "monev" ? "true" : "false"}">
+              <strong>2. Tahap Monev</strong>
+              <span>3 Kriteria (40% · 30% · 30%)</span>
+            </button>
+            <button type="button" class="mira-stage-tab ${rs.stage === "semhas" ? "active" : ""}" data-rev-stage-tab="semhas" role="tab" aria-selected="${rs.stage === "semhas" ? "true" : "false"}">
+              <strong>3. Seminar Hasil (Semhas)</strong>
+              <span>3 Kriteria (40% · 30% · 30%)</span>
+            </button>
+          </div>
+
           <div class="grid-2" style="margin-bottom:14px;">
             <div class="form-group" style="margin-bottom:0;">
               <label class="form-label" for="rev-grant-call">Skema Rubrik Penilaian</label>
@@ -776,11 +781,11 @@ export function renderReviewerPage(container, ctx) {
               </select>
             </div>
             <div class="form-group" style="margin-bottom:0;">
-              <label class="form-label" for="rev-stage">Tahap Penilaian</label>
+              <label class="form-label" for="rev-stage">Tahap Penilaian Aktif</label>
               <select class="form-select" id="rev-stage">
-                <option value="proposal" ${rs.stage === "proposal" ? "selected" : ""}>Penilaian Proposal (5 Kriteria BIMA)</option>
-                <option value="monev" ${rs.stage === "monev" ? "selected" : ""}>Penilaian Monev (4 Kriteria Luaran)</option>
-                <option value="semhas" ${rs.stage === "semhas" ? "selected" : ""}>Penilaian Seminar Hasil (Semhas)</option>
+                <option value="proposal" ${rs.stage === "proposal" ? "selected" : ""}>Proposal (5 Kriteria BIMA)</option>
+                <option value="monev" ${rs.stage === "monev" ? "selected" : ""}>Monev (3 Kriteria: 40% / 30% / 30%)</option>
+                <option value="semhas" ${rs.stage === "semhas" ? "selected" : ""}>Seminar Hasil / Semhas (3 Kriteria: 40% / 30% / 30%)</option>
               </select>
             </div>
           </div>
@@ -922,6 +927,15 @@ export function renderReviewerPage(container, ctx) {
     }
     rs.scores = {};
     rerender();
+  });
+
+  container.querySelectorAll("[data-rev-stage-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      rs.stage = btn.getAttribute("data-rev-stage-tab") || "proposal";
+      rs.pkg.stage = rs.stage;
+      rs.scores = {};
+      rerender();
+    });
   });
 
   container.querySelector("#rev-stage")?.addEventListener("change", (e) => {

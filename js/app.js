@@ -25,6 +25,7 @@ import {
   renderReviewerPage,
   renderValidatorPage,
 } from "./reviewer-panel.js";
+import { bindTimelineWidgetHandlers, renderTimelineWidgetHtml } from "./timeline-widget.js";
 
 const EXECUTION_STORAGE_PREFIX = "mira_execution_reports_v1:";
 
@@ -34,6 +35,7 @@ const HASH_TO_MENU = {
   "#/usulan": "proposal",
   "#/tautan-luaran": "linker",
   "#/pelaksanaan": "execution",
+  "#/monev": "execution",
   "#/reviewer": "reviewer",
   "#/validator": "validator",
   "#/akun-password": "password",
@@ -61,6 +63,8 @@ const appState = {
   validatorState: null,
   lastPasswordRequest: null,
   sidebarOpen: false,
+  dashTimeline: { state: "draft", completedReviews: 0, selectedIdx: null },
+  execTimelineIdx: null,
 };
 
 export function resolveMenuFromHash(hashStr = "") {
@@ -536,17 +540,15 @@ function renderDashboardPage(container) {
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-header">
-        <h3 class="card-title">Alur Siklus Hibah BIMA — MIRA</h3>
-        <span class="badge badge-blue">TA 2026/2027</span>
-      </div>
-      <div class="stepper">
-        <div class="step-box active"><span class="step-num">1</span><span class="step-text"><strong>Pengajuan Usulan</strong><span>Taksonomi, RAB, Cek LYRA</span></span></div>
-        <div class="step-box"><span class="step-num">2</span><span class="step-text"><strong>Seleksi &amp; Review</strong><span>Evaluasi Meja + Penilaian 1–7</span></span></div>
-        <div class="step-box"><span class="step-num">3</span><span class="step-text"><strong>Pelaksanaan &amp; Luaran</strong><span>Termin 70/30, Monev &amp; Publikasi</span></span></div>
-      </div>
-    </div>
+    ${renderTimelineWidgetHtml({
+      idPrefix: "dash-tl",
+      workflowState: appState.dashTimeline?.state || "draft",
+      completedReviews: appState.dashTimeline?.completedReviews ?? 0,
+      selectedStageIdx: appState.dashTimeline?.selectedIdx ?? null,
+      title: "Posisi & Timeline Progres 8-Tahap Hibah MIRA (Hulu ke Hilir)",
+      subtitle: "Klik setiap node tahap untuk melihat aktor & tugas wajib, atau gunakan tombol simulasi posisi untuk demo.",
+      showDemoBar: true,
+    })}
 
     <div class="grid-4" style="margin-bottom:18px;">
       <div class="kpi-card"><div class="kpi-label">Penelitian Saya</div><div class="kpi-value">${escHtml(formatNum(researches.length))}</div><div class="kpi-sub">Rekam LP2M (Ketua/Anggota)</div></div>
@@ -644,6 +646,18 @@ function renderDashboardPage(container) {
       navigateToMenu("proposal");
     });
   });
+
+  bindTimelineWidgetHandlers(container, {
+    idPrefix: "dash-tl",
+    onSelectStage: (idx) => {
+      appState.dashTimeline.selectedIdx = idx;
+      renderDashboardPage(container);
+    },
+    onDemoState: ({ state, completedReviews }) => {
+      appState.dashTimeline = { state, completedReviews, selectedIdx: null };
+      renderDashboardPage(container);
+    },
+  });
 }
 
 function renderExecutionPage(container) {
@@ -672,12 +686,23 @@ function renderExecutionPage(container) {
     notes: "",
   };
 
+  let execWfState = String(currentProj?.workflow_state || "").toLowerCase();
+  if (!execWfState || execWfState === "active" || execWfState === "completed") {
+    if (entry.final_url && entry.spj_url) execWfState = "output_verified";
+    else if (entry.final_url) execWfState = "final_report";
+    else if (entry.semhas_url) execWfState = "semhas";
+    else if (entry.progress_url || (currentProj?.monitorings || []).length > 0) execWfState = "monev";
+    else if (disbursements.some((d) => Number(d.sequence) === 2 && d.status === "disbursed")) execWfState = "output_verified";
+    else if (currentProj) execWfState = "funded";
+    else execWfState = "funded";
+  }
+
   container.innerHTML = `
     <div class="card">
       <div class="card-header">
         <div>
-          <h2 class="card-title">${svgIcon("clipboard")} Pelaksanaan, Monev &amp; Laporan Termin</h2>
-          <p class="card-subtitle">Pantau pencairan termin 70%/30%, progres 6 tahapan, &amp; catat tautan Google Drive laporan.</p>
+          <h2 class="card-title">${svgIcon("clipboard")} Pelaksanaan, Monev, Semhas &amp; Laporan Termin</h2>
+          <p class="card-subtitle">Pantau posisi proyek pada siklus 8-tahap hingga Monev (3 kriteria), Semhas (3 kriteria), &amp; Termin 2 (30%).</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn btn-outline btn-sm no-print" id="btn-print-exec">${svgIcon("printer")} Cetak Rekap</button>
@@ -685,14 +710,15 @@ function renderExecutionPage(container) {
         </div>
       </div>
 
-      <div class="stepper" style="margin-bottom:16px;">
-        <div class="step-box done"><span class="step-num">1</span><span class="step-text"><strong>Kontrak T1 70%</strong><span>Surat Tugas &amp; Kontrak</span></span></div>
-        <div class="step-box active"><span class="step-num">2</span><span class="step-text"><strong>Lap. Kemajuan &amp; Monev</strong><span>Monev 4-Luaran</span></span></div>
-        <div class="step-box"><span class="step-num">3</span><span class="step-text"><strong>Seminar Hasil</strong><span>Paparan Hasil</span></span></div>
-        <div class="step-box"><span class="step-num">4</span><span class="step-text"><strong>Lap. Akhir &amp; SPJ</strong><span>Substansi &amp; Keuangan</span></span></div>
-        <div class="step-box"><span class="step-num">5</span><span class="step-text"><strong>Verifikasi &amp; T2 30%</strong><span>Validasi Luaran Wajib</span></span></div>
-        <div class="step-box"><span class="step-num">6</span><span class="step-text"><strong>Selesai</strong><span>Arsip ASTRA &amp; SINTA</span></span></div>
-      </div>
+      ${renderTimelineWidgetHtml({
+        idPrefix: "exec-tl",
+        workflowState: execWfState,
+        completedReviews: 2,
+        selectedStageIdx: appState.execTimelineIdx,
+        title: currentProj ? `Posisi Proyek: ${currentProj.title}` : "Posisi Siklus Pelaksanaan & Penutupan",
+        subtitle: "Mengikuti progres tautan Laporan Kemajuan (Monev), Materi Semhas, dan Laporan Akhir / SPJ.",
+        compact: true,
+      })}
 
       <div style="padding:10px 12px;border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--bg-muted);margin-bottom:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
@@ -799,6 +825,14 @@ function renderExecutionPage(container) {
 
   container.querySelector("#btn-exec-goto-proposal")?.addEventListener("click", () => navigateToMenu("proposal"));
   container.querySelector("#btn-exec-goto-dash")?.addEventListener("click", () => navigateToMenu("dashboard"));
+
+  bindTimelineWidgetHandlers(container, {
+    idPrefix: "exec-tl",
+    onSelectStage: (idx) => {
+      appState.execTimelineIdx = idx;
+      renderExecutionPage(container);
+    },
+  });
 
   container.querySelectorAll("[data-exec-dom]").forEach((btn) => {
     btn.addEventListener("click", () => {

@@ -11,6 +11,7 @@ import {
   renderLyraGateResultHtml,
   searchJournalCandidates,
 } from "./lyra-gate.js";
+import { bindTimelineWidgetHandlers, renderTimelineWidgetHtml } from "./timeline-widget.js";
 
 export const PROPOSAL_DRAFTS_KEY_PREFIX = "mira_proposal_drafts_v1:";
 export const PROPOSAL_SCHEMA_VERSION = "1.0";
@@ -729,6 +730,18 @@ export function renderProposalPage(container, ctx) {
             .join("")}
         </div>
       </div>
+
+      ${renderTimelineWidgetHtml({
+        idPrefix: "wiz-tl",
+        workflowState: reportData?.workflow_state || draft.workflow_state || "draft",
+        completedReviews: reportData?.reviews?.completed_count || 0,
+        revisionDueAt: revStatus.isReturned ? draft.revision_due_at : "",
+        administrativeStatus: String(reportData?.desk_eval?.status_label || "").toLowerCase().includes("tolak") ? "rejected" : "",
+        title: "Posisi Usulan Saat Ini (Siklus 8-Tahap)",
+        subtitle: "Klik node tahap untuk melihat aktor, kewajiban, dan posisi usulan terpilih.",
+        selectedStageIdx: state.wizTimelineIdx ?? null,
+        compact: true,
+      })}
 
       <div class="stepper" style="margin-bottom:18px;" role="tablist" aria-label="Tahapan Wizard Usulan">
         ${[
@@ -1575,6 +1588,14 @@ export function renderProposalPage(container, ctx) {
     state.proposalDraft = cloneProposalToNextDraft(src, currentGc, lecturer.profile);
     onToast("Usulan disalin menjadi draf baru untuk periode berikutnya.");
     rerender("wiz-title");
+  });
+
+  bindTimelineWidgetHandlers(container, {
+    idPrefix: "wiz-tl",
+    onSelectStage: (idx) => {
+      state.wizTimelineIdx = idx;
+      rerender();
+    },
   });
   container.querySelector("#btn-check-lyra-live")?.addEventListener("click", async () => {
     const btn = container.querySelector("#btn-check-lyra-live");
