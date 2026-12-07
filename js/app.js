@@ -18,6 +18,7 @@ import {
   svgIcon,
 } from "./proposal-wizard.js";
 import {
+  applyEffectiveRolesToLecturer,
   getRoleAssignedBy,
   isLecturerReviewer,
   isLecturerValidator,
@@ -320,8 +321,11 @@ async function loadAuthenticatedLecturer(session) {
   if (!resp.ok) {
     throw new Error(`Gagal memuat data dosen ${match.key} (HTTP ${resp.status}).`);
   }
-  appState.lecturer = await resp.json();
+  const rawLecturer = await resp.json();
+  appState.lecturer = applyEffectiveRolesToLecturer(rawLecturer);
   appState.catalog = catalog;
+  appState.reviewState = null;
+  appState.validatorState = null;
 }
 
 function renderLoginScreen(root, errorMsg = "") {
@@ -422,7 +426,11 @@ function renderLoginScreen(root, errorMsg = "") {
         }
       } else {
         const fromHash = resolveMenuFromHash(globalThis.location?.hash || "");
-        appState.activeMenu = fromHash || "dashboard";
+        const nextMenu = fromHash && fromHash !== "admin" ? fromHash : "dashboard";
+        appState.activeMenu = nextMenu;
+        if (globalThis.location && fromHash === "admin") {
+          globalThis.location.hash = "#/dashboard";
+        }
       }
       renderApp();
     } catch (err) {
@@ -894,8 +902,8 @@ function renderActiveContent() {
     proposal: "Usulan Hibah Penelitian & PkM (Wizard 4-Langkah BIMA)",
     linker: "Tautan Penelitian / PkM ↔ Publikasi & HKI",
     execution: "Pelaksanaan, Monev & Laporan Termin",
-    reviewer: "Penilaian Reviewer (Skala 1–7 BIMA)",
-    validator: "Validasi Administratif / Evaluasi Meja",
+    reviewer: "Penilaian Reviewer (Substansi, Konteks, Monev & Semhas)",
+    validator: "Validasi RAB & Pendanaan (WR I)",
     password: "Akun & Ubah Kata Sandi Mandiri",
   };
   if (titleEl) {
@@ -970,7 +978,7 @@ function renderApp() {
     { id: "linker", icon: "link", label: "Tautan Riset ↔ Publikasi", visible: true },
     { id: "execution", icon: "clipboard", label: "Pelaksanaan, Monev & Laporan", visible: true },
     { id: "reviewer", icon: "scale", label: "Penilaian Reviewer", visible: canReview },
-    { id: "validator", icon: "shield", label: "Validasi / Evaluasi Meja", visible: canValidate },
+    { id: "validator", icon: "shield", label: "Validasi RAB & Pendanaan (WR I)", visible: canValidate },
     { id: "password", icon: "key", label: "Akun & Ubah Kata Sandi", visible: true },
   ];
 
@@ -1052,15 +1060,27 @@ function renderApp() {
 
   root.querySelector("#btn-mira-logout")?.addEventListener("click", () => {
     authAdapter.logout();
+    appState.activeMenu = "dashboard";
     appState.lecturer = null;
     appState.proposalDraft = null;
+    appState.reviewState = null;
+    appState.validatorState = null;
+    appState.adminRoleDraft = null;
     setSidebarOpen(false, false);
+    if (globalThis.location) {
+      globalThis.location.hash = "#/dashboard";
+    }
     renderApp();
   });
 
   const fromHash = resolveMenuFromHash(globalThis.location?.hash || "");
-  if (fromHash) {
+  if (fromHash && !(fromHash === "admin" && !isAdmin)) {
     appState.activeMenu = fromHash;
+  } else if (fromHash === "admin" && !isAdmin) {
+    appState.activeMenu = "dashboard";
+    if (globalThis.location) {
+      globalThis.location.hash = "#/dashboard";
+    }
   }
   renderActiveContent();
 }

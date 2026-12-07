@@ -8,8 +8,105 @@
  */
 
 import { escHtml, svgIcon } from "./proposal-wizard.js";
+import {
+  clearBrowserRoleOverrides,
+  convertProposalSubmissionToBlindPackage,
+  DESK_EVAL_RESULT_KIND,
+  loadReviewQueue,
+  readBrowserRoleOverrides,
+  saveBrowserRoleOverrides,
+  saveReviewQueue,
+} from "./reviewer-panel.js";
 
 const ALLOWED_TOKEN_KINDS = new Set(["mira_password_change_request", "nova_password_change_request"]);
+
+export function resolveLecturerClusterClient(lec) {
+  if (lec?.cluster) return String(lec.cluster);
+  const hay = `${lec?.fakultas || ""} ${lec?.prodi || ""}`.toUpperCase();
+  if (["FTD", "TEKNOLOGI", "INFORMATIKA", "KOMPUTER", "DKV", "DESAIN"].some((tok) => hay.includes(tok))) {
+    return "FTD";
+  }
+  return "FEB & Pascasarjana";
+}
+
+export function buildDeskEvalAdminDecision({
+  rawProposal,
+  decision, // "passed" | "returned_for_revision" | "rejected"
+  checklist = {},
+  notes = "",
+  revisionDueAt = "",
+  plotReviewers = [],
+  catalog = {},
+} = {}) {
+  const prop = rawProposal?.proposal || rawProposal || {};
+  const subId = String(prop.submission_id || `SUB-${Date.now().toString(36).toUpperCase()}`);
+  const reqEth = Boolean(prop.requires_ethical_clearance);
+  const ethValid = !reqEth ? true : Boolean(checklist.ethical_clearance_valid);
+
+  if ((decision === "returned_for_revision" || decision === "rejected") && !String(notes || "").trim()) {
+    throw new Error("Catatan rincian kekurangan / alasan wajib diisi saat mengembalikan ke Draft (7 Hari) atau menolak usulan.");
+  }
+
+  // Anti-COI check on plotted reviewers
+  const teamKeys = new Set(
+    [prop.leader?.key, ...(prop.co_lecturers || []).map((m) => m?.key)]
+      .map((k) => String(k || "").trim())
+      .filter(Boolean)
+  );
+  for (const rKey of plotReviewers || []) {
+    if (rKey && teamKeys.has(String(rKey).trim())) {
+      throw new Error(`Conflict of Interest (COI): dosen ${rKey} termasuk tim pengusul dan dilarang menjadi Reviewer.`);
+    }
+  }
+
+  let computedDue = String(revisionDueAt || "").trim();
+  if (decision === "returned_for_revision" && !computedDue) {
+    computedDue = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  }
+
+  const dirs = catalog?.lecturers_directory || [];
+  const leaderMeta = dirs.find((d) => d.key === prop.leader?.key);
+  const propCluster = resolveLecturerClusterClient(leaderMeta || prop.leader || {});
+  const clusterSummary = (plotReviewers || []).filter(Boolean).map((rKey, idx) => {
+    const revMeta = dirs.find((d) => d.key === rKey);
+    const revCluster = resolveLecturerClusterClient(revMeta || {});
+    return {
+      slot: `Reviewer ${idx + 1}`,
+      reviewer_key: rKey,
+      reviewer_cluster: revCluster,
+      match_label: revCluster === propCluster ? `Sesuai Rumpun (${propCluster})` : "Lintas Klaster (Multidisiplin)",
+    };
+  });
+
+  return {
+    schema_version: "1.0",
+    kind: DESK_EVAL_RESULT_KIND,
+    exported_at: new Date().toISOString(),
+    submission_id: subId,
+    domain: prop.domain || "research",
+    title: String(prop.title || "(Usulan Tanpa Judul)"),
+    decision,
+    status_label:
+      decision === "passed"
+        ? "Lolos Cek Kelengkapan -> Lanjut Blind Review"
+        : decision === "returned_for_revision"
+          ? "Dikembalikan ke Draft (Waktu Perbaikan 7 Hari)"
+          : "Ditolak Administrasi",
+    checklist: {
+      proposal_file_valid: Boolean(checklist.proposal_file_valid ?? true),
+      commitment_file_valid: Boolean(checklist.commitment_file_valid ?? true),
+      partner_statement_present: Boolean(checklist.partner_statement_present ?? false),
+      student_requirement_met: Boolean(checklist.student_requirement_met ?? true),
+      requires_ethical_clearance: reqEth,
+      ethical_clearance_valid: ethValid,
+    },
+    revision_due_at: decision === "returned_for_revision" ? computedDue : "",
+    revision_notes: decision === "returned_for_revision" ? String(notes || "").trim() : "",
+    notes: String(notes || "").trim(),
+    proposal_cluster: propCluster,
+    plotted_reviewers: clusterSummary,
+  };
+}
 
 export function getAdminBlockedMessage() {
   return "Akses Panel Admin LP2M ditolak. Halaman ini hanya dapat diakses oleh akun resmi Admin LP2M ITB Asia Malang.";
@@ -29,13 +126,22 @@ export function renderAdminBlockedCardHtml() {
   `;
 }
 
-export function createInitialRoleDraft(lecturersDirectory = []) {
+export function createInitialRoleDraft(lecturersDirectory = [], browserOverride = null) {
   const reviewers = new Set();
   const validators = new Set();
-  for (const lec of lecturersDirectory || []) {
-    if (!lec?.key) continue;
-    if (lec.roles?.is_reviewer === true) reviewers.add(lec.key);
-    if (lec.roles?.is_validator === true) validators.add(lec.key);
+  if (browserOverride && (Array.isArray(browserOverride.reviewers) || Array.isArray(browserOverride.validators))) {
+    for (const k of browserOverride.reviewers || []) {
+      if (k) reviewers.add(String(k));
+    }
+    for (const k of browserOverride.validators || []) {
+      if (k) validators.add(String(k));
+    }
+  } else {
+    for (const lec of lecturersDirectory || []) {
+      if (!lec?.key) continue;
+      if (lec.roles?.is_reviewer === true) reviewers.add(lec.key);
+      if (lec.roles?.is_validator === true) validators.add(lec.key);
+    }
   }
   return {
     reviewers,
@@ -56,13 +162,22 @@ export function toggleRoleInDraft(draft, lecturerKey, roleType, isChecked) {
   return draft;
 }
 
-export function buildRoleAssignmentsPayload(draft) {
+export function buildRoleAssignmentsPayload(draft, lecturersDirectory = []) {
+  const reviewers = Array.from(draft?.reviewers || []).sort();
+  const byKey = new Map((lecturersDirectory || []).map((l) => [l.key, l]));
+  const reviewer_clusters = {};
+  for (const k of reviewers) {
+    const lec = byKey.get(k);
+    if (lec) reviewer_clusters[k] = resolveLecturerClusterClient(lec);
+  }
   return {
     schema_version: "1.0",
     assigned_by: "Admin LP2M",
     updated_at: new Date().toISOString(),
-    notes: "Daftar resmi key dosen yang ditunjuk Admin LP2M sebagai Reviewer Hibah atau Validator / Desk Eval.",
-    reviewers: Array.from(draft?.reviewers || []).sort(),
+    validator_role_note: "Melekat pada WR I (validasi RAB, pendanaan & termin 70%/30%); dapat disesuaikan Admin LP2M",
+    notes: "Daftar resmi key dosen yang ditunjuk Admin LP2M sebagai Reviewer Hibah atau Validator WR I (validasi RAB, pendanaan & termin 70%/30%).",
+    reviewer_clusters,
+    reviewers,
     validators: Array.from(draft?.validators || []).sort(),
   };
 }
@@ -72,11 +187,14 @@ export function filterAdminLecturers(lecturersDirectory = [], draft = null, quer
   return (lecturersDirectory || []).filter((l) => {
     const isRev = Boolean(draft?.reviewers?.has(l.key));
     const isVal = Boolean(draft?.validators?.has(l.key));
+    const cluster = resolveLecturerClusterClient(l);
     if (filterMode === "reviewer" && !isRev) return false;
     if (filterMode === "validator" && !isVal) return false;
     if (filterMode === "unassigned" && (isRev || isVal)) return false;
+    if (filterMode === "cluster_ftd" && cluster !== "FTD") return false;
+    if (filterMode === "cluster_feb" && cluster !== "FEB & Pascasarjana") return false;
     if (q) {
-      const hay = `${l.name || ""} ${l.prodi || ""} ${l.fakultas || ""} ${l.key || ""}`.toLowerCase();
+      const hay = `${l.name || ""} ${l.prodi || ""} ${l.fakultas || ""} ${cluster} ${l.key || ""}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -96,7 +214,7 @@ async function fetchLocalApiJson(path, opts = {}) {
 }
 
 export function renderAdminPage(container, ctx) {
-  const { authAdapter, catalog, state, onToast, downloadJson, onRefreshCatalog } = ctx;
+  const { authAdapter, catalog, state, onToast, downloadJson, onRefreshCatalog, openConfirmModal } = ctx;
 
   if (!authAdapter?.isAdmin()) {
     container.innerHTML = renderAdminBlockedCardHtml();
@@ -104,8 +222,9 @@ export function renderAdminPage(container, ctx) {
   }
 
   const lecturersDir = catalog?.lecturers_directory || [];
+  const browserOverride = readBrowserRoleOverrides();
   if (!state.adminRoleDraft) {
-    state.adminRoleDraft = createInitialRoleDraft(lecturersDir);
+    state.adminRoleDraft = createInitialRoleDraft(lecturersDir, browserOverride);
   }
   const draft = state.adminRoleDraft;
   const searchQuery = String(state.adminSearchQuery || "");
@@ -135,6 +254,27 @@ export function renderAdminPage(container, ctx) {
   const totalDosen = lecturersDir.length;
   const totalRev = draft.reviewers.size;
   const totalVal = draft.validators.size;
+  const blindPreview = state.adminBlindPreview || null;
+  const blindSrcRaw = state.adminBlindSrcRaw || null;
+  const deskChecklist = state.adminDeskChecklist || {
+    proposal_file_valid: true,
+    commitment_file_valid: true,
+    partner_statement_present: false,
+    student_requirement_met: true,
+    ethical_clearance_valid: true,
+    notes: "",
+    r1_key: "",
+    r2_key: "",
+    r3_key: "",
+  };
+  const blindStage = String(state.adminBlindStage || "proposal");
+  const srcProp = blindSrcRaw?.proposal || blindSrcRaw || null;
+  const propCluster = srcProp ? resolveLecturerClusterClient(lecturersDir.find((d) => d.key === srcProp.leader?.key) || srcProp.leader || {}) : "FTD";
+  const reviewerPool = lecturersDir
+    .filter((l) => draft.reviewers.has(l.key) || l.roles?.is_reviewer)
+    .concat(lecturersDir.filter((l) => !draft.reviewers.has(l.key) && !l.roles?.is_reviewer))
+    .map((l) => ({ ...l, _cluster: resolveLecturerClusterClient(l) }))
+    .sort((a, b) => Number(b._cluster === propCluster) - Number(a._cluster === propCluster) || a.name.localeCompare(b.name));
 
   container.innerHTML = `
     <div class="card">
@@ -144,15 +284,26 @@ export function renderAdminPage(container, ctx) {
             <h2 class="card-title">${svgIcon("sliders")} Panel Admin LP2M — Pusat Kontrol Ekosistem MIRA</h2>
             <span class="badge badge-green">Sesi Resmi Admin LP2M</span>
             ${draft.dirty ? `<span class="badge badge-gold">Perubahan Belum Disimpan</span>` : ""}
+            ${browserOverride ? `<span class="badge badge-blue">Pratinjau Browser Aktif</span>` : ""}
           </div>
-          <p class="card-subtitle">Kelola penugasan resmi Reviewer &amp; Validator, sinkronisasi 1-klik repo GitHub <code>astra-mira</code>, dan terapkan token ubah sandi dosen.</p>
+          <p class="card-subtitle">Kelola penugasan resmi Reviewer &amp; Validator (WR I), buat paket Blind Review untuk Reviewer, sinkronisasi repo GitHub <code>astra-mira</code>, &amp; terapkan token sandi.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn btn-outline btn-sm" id="btn-adm-refresh-status">${svgIcon("refresh")} Cek Server Lokal</button>
+          <button type="button" class="btn btn-gold btn-sm" id="btn-adm-save-browser">${svgIcon("save")} Simpan Sesi Browser (Pratinjau Perangkat Ini)</button>
           <button type="button" class="btn btn-outline btn-sm" id="btn-adm-dl-roles">${svgIcon("download")} Unduh role_assignments.json</button>
-          <button type="button" class="btn btn-primary btn-sm" id="btn-adm-save-roles" ${localActive && !jobState.running ? "" : "disabled"}>${svgIcon("save")} Simpan Permanen &amp; Rebuild Cepat</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-adm-save-roles" ${localActive && !jobState.running ? "" : "disabled"}>${svgIcon("zap")} Simpan Permanen &amp; Rebuild Cepat</button>
         </div>
       </div>
+
+      ${
+        browserOverride
+          ? `<div class="alert alert-info" role="status" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+               <span><b>Mode Pratinjau Browser Aktif:</b> Penugasan Reviewer (${browserOverride.reviewers.length}) &amp; Validator (${browserOverride.validators.length}) berlaku seketika saat dosen login pada <b>perangkat/browser ini</b>. Untuk berlaku lintas perangkat &amp; GitHub Pages, klik <b>Simpan Permanen &amp; Rebuild Cepat</b> lewat <code>BUKA_MIRA_WEB.bat</code> (port <code>8099</code>) atau unduh &amp; push <code>role_assignments.json</code>.</span>
+               <button type="button" class="btn btn-outline btn-sm" id="btn-adm-clear-browser">Reset Pratinjau Browser</button>
+             </div>`
+          : ""
+      }
 
       ${
         state.adminFeedback
@@ -172,17 +323,19 @@ export function renderAdminPage(container, ctx) {
           <div class="kpi-sub">Akses modul Penilaian Reviewer</div>
         </div>
         <div class="kpi-card green">
-          <div class="kpi-label">Validator Aktif</div>
+          <div class="kpi-label">Validator (WR I) Aktif</div>
           <div class="kpi-value" id="adm-kpi-val">${escHtml(totalVal)}</div>
-          <div class="kpi-sub">Akses modul Validasi / Evaluasi Meja</div>
+          <div class="kpi-sub">Validasi RAB, Pendanaan &amp; Termin 70%/30%</div>
         </div>
       </div>
 
-      <h3 style="margin:0 0 10px;font-size:15px;color:var(--bima-navy);">1. Kelola Penugasan Reviewer &amp; Validator (${totalDosen} Dosen)</h3>
+      <h3 style="margin:0 0 10px;font-size:15px;color:var(--bima-navy);">1. Kelola Penugasan Reviewer &amp; Validator WR I (${totalDosen} Dosen)</h3>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
         <button type="button" class="btn btn-sm ${filterMode === "all" ? "btn-primary" : "btn-outline"}" data-adm-filter="all" aria-pressed="${filterMode === "all" ? "true" : "false"}">Semua (${totalDosen})</button>
         <button type="button" class="btn btn-sm ${filterMode === "reviewer" ? "btn-primary" : "btn-outline"}" data-adm-filter="reviewer" aria-pressed="${filterMode === "reviewer" ? "true" : "false"}">Reviewer (${totalRev})</button>
         <button type="button" class="btn btn-sm ${filterMode === "validator" ? "btn-primary" : "btn-outline"}" data-adm-filter="validator" aria-pressed="${filterMode === "validator" ? "true" : "false"}">Validator (${totalVal})</button>
+        <button type="button" class="btn btn-sm ${filterMode === "cluster_ftd" ? "btn-primary" : "btn-outline"}" data-adm-filter="cluster_ftd" aria-pressed="${filterMode === "cluster_ftd" ? "true" : "false"}">Klaster FTD</button>
+        <button type="button" class="btn btn-sm ${filterMode === "cluster_feb" ? "btn-primary" : "btn-outline"}" data-adm-filter="cluster_feb" aria-pressed="${filterMode === "cluster_feb" ? "true" : "false"}">Klaster FEB &amp; Pasca</button>
         <button type="button" class="btn btn-sm ${filterMode === "unassigned" ? "btn-primary" : "btn-outline"}" data-adm-filter="unassigned" aria-pressed="${filterMode === "unassigned" ? "true" : "false"}">Belum Ditunjuk</button>
         <label class="sr-only" for="adm-role-search">Cari dosen berdasarkan nama, program studi, atau fakultas</label>
         <input type="search" class="form-control" style="max-width:300px;margin-left:auto;" id="adm-role-search" value="${escHtml(searchQuery)}" placeholder="Cari nama, prodi, atau fakultas..." />
@@ -196,7 +349,7 @@ export function renderAdminPage(container, ctx) {
               <th>Prodi / Fakultas</th>
               <th>Jabfung</th>
               <th width="160">Reviewer Hibah</th>
-              <th width="180">Validator / Evaluasi Meja</th>
+              <th width="180">Validator (WR I)</th>
             </tr>
           </thead>
           <tbody>
@@ -212,13 +365,14 @@ export function renderAdminPage(container, ctx) {
                     .map((l) => {
                       const isRev = draft.reviewers.has(l.key);
                       const isVal = draft.validators.has(l.key);
+                      const lecCluster = resolveLecturerClusterClient(l);
                       return `
                         <tr>
                           <td>
                             <b>${escHtml(l.name)}</b>
                             <div style="font-size:12px;color:var(--text-muted);"><code>${escHtml(l.key)}</code>${l.sinta_id ? ` &bull; SINTA ${escHtml(l.sinta_id)}` : ""}</div>
                           </td>
-                          <td>${escHtml(l.prodi || "-")}<div style="font-size:12px;color:var(--text-muted);">${escHtml(l.fakultas || "-")}</div></td>
+                          <td>${escHtml(l.prodi || "-")}<div style="font-size:12px;color:var(--text-muted);">${escHtml(l.fakultas || "-")} &bull; <span class="badge ${lecCluster === "FTD" ? "badge-blue" : "badge-gold"}">Klaster ${escHtml(lecCluster)}</span></div></td>
                           <td>${escHtml(l.jabfung || "-")}</td>
                           <td>
                             <label class="adm-role-toggle" for="adm-rev-${escHtml(l.key)}">
@@ -314,7 +468,7 @@ export function renderAdminPage(container, ctx) {
           : `
         <div class="alert alert-info" style="margin-bottom:0;">
           <b>Mode Web Statis (GitHub Pages):</b> Server kontrol lokal tidak aktif pada origin ini.
-          Gunakan tombol <b>Unduh role_assignments.json</b> di atas lalu simpan ke <code>data/role_assignments.json</code>, atau jalankan <b><code>BUKA_MIRA_WEB.bat</code></b> di komputer lokal (<code>http://127.0.0.1:8099</code>) untuk mengaktifkan <b>Simpan Permanen, 1-Klik Rebuild &amp; Sinkronisasi Repo <code>astra-mira</code>, serta Push GitHub</b>.
+          Gunakan tombol <b>Simpan Sesi Browser (Pratinjau Perangkat Ini)</b> untuk langsung menguji akun Reviewer/Validator pada browser ini, atau klik <b>Unduh role_assignments.json</b> dan jalankan <b><code>BUKA_MIRA_WEB.bat</code></b> (<code>http://127.0.0.1:8099</code>) untuk <b>Simpan Permanen &amp; Push GitHub</b>.
         </div>`
       }
     </div>
@@ -322,7 +476,88 @@ export function renderAdminPage(container, ctx) {
     <div class="card">
       <div class="card-header">
         <div>
-          <h3 class="card-title">${svgIcon("key")} 3. Utilitas Terapkan Token Ubah Kata Sandi Dosen (<code>.json</code>)</h3>
+          <h3 class="card-title">${svgIcon("scale")} 3. Cek Kelengkapan Admin LP2M (7 Hari), Ploting Klaster &amp; Paket Blind Review</h3>
+          <p class="card-subtitle">Unggah berkas <code>mira_usulan_*.json</code> (<code>mira_proposal_submission</code>) untuk verifikasi kelengkapan (termasuk Ethical Clearance), kembalikan ke Draft +7 hari jika kurang, atau ploting 2 Reviewer serumpun &amp; buat paket anonim.</p>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-bottom:12px;">
+        <div class="form-group" style="margin-bottom:0;min-width:210px;">
+          <label class="form-label" for="adm-blind-stage">Tahap Review Paket</label>
+          <select class="form-select" id="adm-blind-stage">
+            <option value="proposal" ${blindStage === "proposal" ? "selected" : ""}>Proposal (5 Kriteria BIMA)</option>
+            <option value="monev" ${blindStage === "monev" ? "selected" : ""}>Monev (4 Kriteria Luaran)</option>
+            <option value="semhas" ${blindStage === "semhas" ? "selected" : ""}>Seminar Hasil (Semhas)</option>
+          </select>
+        </div>
+        <label class="btn btn-primary btn-sm" for="adm-inp-blind-src" style="cursor:pointer;">
+          ${svgIcon("upload")} Pilih Usulan Dosen (.json) &amp; Cek Kelengkapan
+          <input type="file" accept=".json,application/json" id="adm-inp-blind-src" class="sr-only" />
+        </label>
+      </div>
+      ${
+        blindPreview
+          ? `<div class="mira-dossier-box" style="margin-bottom:12px;">
+               <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+                 <div>
+                   <span class="badge badge-blue">${escHtml(blindPreview.blind_code)}</span>
+                   <span class="badge badge-slate">Klaster Usulan: ${escHtml(propCluster)}</span>
+                   <span class="badge badge-green">Identitas Pengusul Dilucuti pada Paket Blind</span>
+                 </div>
+               </div>
+               <div style="margin-bottom:8px;"><b>${escHtml(blindPreview.title)}</b></div>
+               <div class="grid-2" style="margin-bottom:10px;">
+                 <label for="adm-chk-prop" style="display:flex;align-items:center;gap:8px;font-size:12.5px;"><input type="checkbox" id="adm-chk-prop" ${deskChecklist.proposal_file_valid ? "checked" : ""} /> Berkas Proposal PDF Valid</label>
+                 <label for="adm-chk-stmt" style="display:flex;align-items:center;gap:8px;font-size:12.5px;"><input type="checkbox" id="adm-chk-stmt" ${deskChecklist.commitment_file_valid ? "checked" : ""} /> Surat Pernyataan Ketua Valid</label>
+                 <label for="adm-chk-stu" style="display:flex;align-items:center;gap:8px;font-size:12.5px;"><input type="checkbox" id="adm-chk-stu" ${deskChecklist.student_requirement_met ? "checked" : ""} /> Keterlibatan Mahasiswa Terpenuhi</label>
+                 ${
+                   srcProp?.requires_ethical_clearance
+                     ? `<label for="adm-chk-ethical" style="display:flex;align-items:center;gap:8px;font-size:12.5px;"><input type="checkbox" id="adm-chk-ethical" ${deskChecklist.ethical_clearance_valid ? "checked" : ""} /> Ethical Clearance Valid</label>`
+                     : `<div style="font-size:12px;color:var(--text-secondary);">Ethical Clearance: <b>N/A (Otomatis — Tidak Diperlukan)</b></div>`
+                 }
+               </div>
+               <div class="grid-3" style="margin-bottom:10px;">
+                 <div class="form-group" style="margin-bottom:0;">
+                   <label class="form-label" for="adm-plot-r1">Reviewer 1 (Prioritas ${escHtml(propCluster)})</label>
+                   <select class="form-select" id="adm-plot-r1">
+                     <option value="">-- Pilih Reviewer 1 --</option>
+                     ${reviewerPool.map((r) => `<option value="${escHtml(r.key)}" ${deskChecklist.r1_key === r.key ? "selected" : ""}>${escHtml(r.name)} [${escHtml(r._cluster)}] ${r._cluster === propCluster ? "(Sesuai Rumpun)" : "(Lintas Klaster)"}</option>`).join("")}
+                   </select>
+                 </div>
+                 <div class="form-group" style="margin-bottom:0;">
+                   <label class="form-label" for="adm-plot-r2">Reviewer 2 (Prioritas ${escHtml(propCluster)})</label>
+                   <select class="form-select" id="adm-plot-r2">
+                     <option value="">-- Pilih Reviewer 2 --</option>
+                     ${reviewerPool.map((r) => `<option value="${escHtml(r.key)}" ${deskChecklist.r2_key === r.key ? "selected" : ""}>${escHtml(r.name)} [${escHtml(r._cluster)}] ${r._cluster === propCluster ? "(Sesuai Rumpun)" : "(Lintas Klaster)"}</option>`).join("")}
+                   </select>
+                 </div>
+                 <div class="form-group" style="margin-bottom:0;">
+                   <label class="form-label" for="adm-plot-r3">Reviewer 3 (Opsional Selisih Lebar)</label>
+                   <select class="form-select" id="adm-plot-r3">
+                     <option value="">-- Opsional R3 --</option>
+                     ${reviewerPool.map((r) => `<option value="${escHtml(r.key)}" ${deskChecklist.r3_key === r.key ? "selected" : ""}>${escHtml(r.name)} [${escHtml(r._cluster)}]</option>`).join("")}
+                   </select>
+                 </div>
+               </div>
+               <div class="form-group" style="margin-bottom:10px;">
+                 <label class="form-label" for="adm-desk-notes">Catatan Kelengkapan / Kekurangan (Wajib untuk Kembalikan 7 Hari / Tolak)</label>
+                 <textarea class="form-textarea" id="adm-desk-notes" rows="2" placeholder="Rincian kekurangan berkas atau catatan verifikator LP2M...">${escHtml(deskChecklist.notes || "")}</textarea>
+               </div>
+               <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+                 <button type="button" class="btn btn-danger btn-sm" id="btn-adm-reject-overdue">${svgIcon("x")} Tolak (Tenggat 7 Hari Terlewat)</button>
+                 <button type="button" class="btn btn-danger btn-sm" id="btn-adm-reject-admin">${svgIcon("x")} Tolak Administrasi</button>
+                 <button type="button" class="btn btn-gold btn-sm" id="btn-adm-return-7d">${svgIcon("refresh")} Kembalikan ke Draft (7 Hari)</button>
+                 <button type="button" class="btn btn-outline btn-sm" id="btn-adm-queue-blind">${svgIcon("plus")} Masukkan ke Antrean Reviewer Lokal</button>
+                 <button type="button" class="btn btn-primary btn-sm" id="btn-adm-dl-blind">${svgIcon("download")} Lolos &amp; Unduh Paket Blind (.json)</button>
+               </div>
+             </div>`
+          : `<div style="font-size:12.5px;color:var(--text-muted);">Belum ada berkas usulan yang diunggah pada sesi ini.</div>`
+      }
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">${svgIcon("key")} 4. Utilitas Terapkan Token Ubah Kata Sandi Dosen (<code>.json</code>)</h3>
           <p class="card-subtitle">Unggah berkas <code>mira_password_change_*.json</code> atau <code>nova_password_change_*.json</code> dari dosen untuk disinkronkan ke <b>MIRA + LYRA + VEGA</b> (0 kata sandi mentah).</p>
         </div>
       </div>
@@ -393,11 +628,12 @@ export function renderAdminPage(container, ctx) {
           clearInterval(state._admPollTimer);
           state._admPollTimer = null;
           if (state.localJobState.exit_code === 0) {
+            clearBrowserRoleOverrides();
             if (typeof onRefreshCatalog === "function") {
               await onRefreshCatalog();
             }
             draft.dirty = false;
-            state.adminFeedback = { ok: true, message: "Rebuild & sinkronisasi MIRA Web selesai dengan sukses." };
+            state.adminFeedback = { ok: true, message: "Rebuild & sinkronisasi permanen MIRA Web selesai dengan sukses." };
             onToast("Rebuild & sinkronisasi MIRA Web selesai!");
           } else {
             state.adminFeedback = { ok: false, message: "Terjadi kegagalan saat rebuild/sinkronisasi; lihat Log Progres." };
@@ -449,8 +685,46 @@ export function renderAdminPage(container, ctx) {
     });
   });
 
+  container.querySelector("#btn-adm-save-browser")?.addEventListener("click", () => {
+    const payload = buildRoleAssignmentsPayload(draft, lecturersDir);
+    const saved = saveBrowserRoleOverrides(payload);
+    if (!saved) {
+      onToast("Penyimpanan browser tidak tersedia.", true);
+      return;
+    }
+    draft.dirty = false;
+    state.adminFeedback = {
+      ok: true,
+      message: `Penugasan (${saved.reviewers.length} Reviewer, ${saved.validators.length} Validator) disimpan di sesi browser ini. Saat dosen tersebut login di browser ini, menu Reviewer/Validator langsung aktif.`,
+    };
+    onToast("Penugasan disimpan pada sesi browser ini!");
+    rerender();
+  });
+
+  container.querySelector("#btn-adm-clear-browser")?.addEventListener("click", (e) => {
+    const doReset = () => {
+      clearBrowserRoleOverrides();
+      state.adminRoleDraft = createInitialRoleDraft(lecturersDir, null);
+      state.adminFeedback = { ok: true, message: "Pratinjau peran di browser dikembalikan ke data resmi katalog." };
+      onToast("Pratinjau peran browser direset.");
+      rerender();
+    };
+    if (typeof openConfirmModal === "function") {
+      openConfirmModal({
+        title: "Konfirmasi Reset Pratinjau Browser",
+        message: "Kembalikan daftar Reviewer & Validator pada browser ini ke konfigurasi resmi katalog (mira_catalog.json)?",
+        confirmLabel: "Ya, Reset Pratinjau",
+        confirmVariant: "danger",
+        triggerEl: e.currentTarget,
+        onConfirm: doReset,
+      });
+    } else {
+      doReset();
+    }
+  });
+
   container.querySelector("#btn-adm-dl-roles")?.addEventListener("click", () => {
-    const payload = buildRoleAssignmentsPayload(draft);
+    const payload = buildRoleAssignmentsPayload(draft, lecturersDir);
     downloadJson("role_assignments.json", payload);
     onToast("role_assignments.json berhasil diunduh.");
   });
@@ -463,7 +737,7 @@ export function renderAdminPage(container, ctx) {
   });
 
   container.querySelector("#btn-adm-save-roles")?.addEventListener("click", async () => {
-    const payload = buildRoleAssignmentsPayload(draft);
+    const payload = buildRoleAssignmentsPayload(draft, lecturersDir);
     const res = await fetchLocalApiJson("/api/local/save-roles", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -481,11 +755,120 @@ export function renderAdminPage(container, ctx) {
     rerender();
     if (state.localJobState.running) {
       pollJobUntilDone();
-    } else if (typeof onRefreshCatalog === "function") {
-      await onRefreshCatalog();
+    } else {
+      clearBrowserRoleOverrides();
+      if (typeof onRefreshCatalog === "function") {
+        await onRefreshCatalog();
+      }
       draft.dirty = false;
       rerender();
     }
+  });
+
+  container.querySelector("#adm-blind-stage")?.addEventListener("change", (e) => {
+    state.adminBlindStage = e.target.value;
+    if (state.adminBlindPreview) {
+      state.adminBlindPreview.stage = state.adminBlindStage;
+    }
+  });
+
+  container.querySelector("#adm-inp-blind-src")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const stageVal = container.querySelector("#adm-blind-stage")?.value || state.adminBlindStage || "proposal";
+      state.adminBlindSrcRaw = parsed;
+      state.adminDeskChecklist = {
+        ...deskChecklist,
+        ethical_clearance_valid: !Boolean(parsed?.proposal?.requires_ethical_clearance),
+      };
+      state.adminBlindPreview = convertProposalSubmissionToBlindPackage(parsed, { stage: stageVal, catalog });
+      onToast(`Berkas ${state.adminBlindPreview.blind_code} dimuat untuk Cek Kelengkapan & Ploting Reviewer.`);
+      rerender();
+    } catch (err) {
+      onToast(`Gagal membaca berkas usulan: ${err.message}`, true);
+    }
+  });
+
+  state.adminDeskChecklist = deskChecklist;
+  const syncChk = (id, key) => {
+    container.querySelector(`#${id}`)?.addEventListener("change", (e) => {
+      state.adminDeskChecklist[key] = Boolean(e.target.checked);
+    });
+  };
+  syncChk("adm-chk-prop", "proposal_file_valid");
+  syncChk("adm-chk-stmt", "commitment_file_valid");
+  syncChk("adm-chk-stu", "student_requirement_met");
+  syncChk("adm-chk-ethical", "ethical_clearance_valid");
+  container.querySelector("#adm-desk-notes")?.addEventListener("input", (e) => {
+    state.adminDeskChecklist.notes = e.target.value;
+  });
+  container.querySelector("#adm-plot-r1")?.addEventListener("change", (e) => {
+    state.adminDeskChecklist.r1_key = e.target.value;
+  });
+  container.querySelector("#adm-plot-r2")?.addEventListener("change", (e) => {
+    state.adminDeskChecklist.r2_key = e.target.value;
+  });
+  container.querySelector("#adm-plot-r3")?.addEventListener("change", (e) => {
+    state.adminDeskChecklist.r3_key = e.target.value;
+  });
+
+  const handleDeskAction = async (decision, defaultNote = "") => {
+    try {
+      const noteVal = String(state.adminDeskChecklist.notes || defaultNote).trim();
+      const decPayload = buildDeskEvalAdminDecision({
+        rawProposal: state.adminBlindSrcRaw || state.adminBlindPreview,
+        decision,
+        checklist: state.adminDeskChecklist,
+        notes: noteVal,
+        plotReviewers: [state.adminDeskChecklist.r1_key, state.adminDeskChecklist.r2_key, state.adminDeskChecklist.r3_key].filter(Boolean),
+        catalog,
+      });
+      if (localActive) {
+        await fetchLocalApiJson("/api/local/save-desk-eval", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(decPayload),
+        }).catch(() => {});
+      }
+      downloadJson(`mira_desk_eval_${decPayload.submission_id}.json`, decPayload);
+      onToast(decPayload.status_label);
+    } catch (err) {
+      onToast(err.message, true);
+    }
+  };
+
+  container.querySelector("#btn-adm-return-7d")?.addEventListener("click", () => handleDeskAction("returned_for_revision"));
+  container.querySelector("#btn-adm-reject-admin")?.addEventListener("click", () => handleDeskAction("rejected"));
+  container.querySelector("#btn-adm-reject-overdue")?.addEventListener("click", () =>
+    handleDeskAction("rejected", "Ditolak karena tenggat waktu perbaikan administrasi (7 hari) terlewat.")
+  );
+
+  container.querySelector("#btn-adm-dl-blind")?.addEventListener("click", async () => {
+    if (!state.adminBlindPreview) return;
+    try {
+      await handleDeskAction("passed");
+      downloadJson(`mira_blind_review_${state.adminBlindPreview.blind_code}.json`, state.adminBlindPreview);
+      onToast(`Paket ${state.adminBlindPreview.blind_code} lolos kelengkapan & diunduh.`);
+    } catch (err) {
+      onToast(err.message, true);
+    }
+  });
+
+  container.querySelector("#btn-adm-queue-blind")?.addEventListener("click", async () => {
+    if (!state.adminBlindPreview) return;
+    const queue = loadReviewQueue(catalog);
+    const nextQueue = [state.adminBlindPreview, ...queue.filter((q) => q.blind_code !== state.adminBlindPreview.blind_code)];
+    saveReviewQueue(nextQueue);
+    if (localActive) {
+      await fetchLocalApiJson("/api/local/save-blind-package", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(state.adminBlindPreview),
+      }).catch(() => {});
+    }
+    onToast(`Paket ${state.adminBlindPreview.blind_code} dimasukkan ke Antrean Reviewer lokal.`);
   });
 
   container.querySelector("#btn-adm-save-repo")?.addEventListener("click", async () => {

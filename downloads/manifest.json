@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "source_archive": "outputs/wiggins/nova/reference pintas/simlitabmas-client-main.zip",
   "source_directory": "public/download/",
-  "template_count": 10,
+  "template_count": 11,
   "templates": [
     {
       "filename": "SURAT PERNYATAAN KETUA PENELITIAN.docx",
@@ -93,6 +93,15 @@
       "sha256": "6efa5f8e688fcdcb6ba3f9ce102ecd682578b65e3b2b6e583acbce0caadb72ba",
       "title_excerpt": "STATEMENT OF COMMUNITY SERVICE PARTNERSHIP I, the undersigned: Name and Title : Affiliation : Country : Telephone : Herewith declare willingness to be partner in community service ",
       "notes": null
+    },
+    {
+      "filename": "CONTOH_TEMPLATE_ETHICAL_CLEARANCE_LP2M_ITB_ASIA.docx",
+      "domain": "ethical_clearance",
+      "stage": "ethical_clearance",
+      "size_bytes": 38065,
+      "sha256": "98b3059903569685d051da082cc28c86bdd45cad7325496c65c7e83b1c6cc391",
+      "title_excerpt": "CONTOH FORMAT AWAL UNTUK ACUAN PENGUSUL — SURAT PERNYATAAN & PERMOHONAN KELAIKAN ETIK (ETHICAL CLEARANCE)",
+      "notes": "CONTOH / DRAF AWAL — Menunggu Template Resmi LP2M"
     }
   ]
 }

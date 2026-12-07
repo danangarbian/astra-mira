@@ -211,6 +211,11 @@ export function createEmptyProposalDraft(grantCall = null, lecturerProfile = nul
     lyra_autofill_notice: "",
     proposal_pdf_url: "",
     commitment_pdf_url: "",
+    requires_ethical_clearance: false,
+    ethical_clearance_pdf_url: "",
+    workflow_state: "draft",
+    revision_due_at: "",
+    revision_notes: "",
     _touched: {},
     _submitAttempted: false,
     updated_at: new Date().toISOString(),
@@ -321,6 +326,9 @@ export function validateProposalDraft(draft, grantCall, lyraResultOverride = nul
   if (!safeHref(draft?.commitment_pdf_url)) {
     addErr(4, "commitment_pdf_url", "Tautan Surat Pernyataan Ketua (URL https://) wajib valid.");
   }
+  if (draft?.requires_ethical_clearance && !safeHref(draft?.ethical_clearance_pdf_url)) {
+    addErr(4, "ethical_clearance_pdf_url", "Tautan PDF Ethical Clearance wajib valid bila checkbox Ethical Clearance dicentang.");
+  }
 
   return {
     ok: errors.length === 0,
@@ -395,7 +403,134 @@ export function buildProposalSubmissionPayload(draft, grantCall, lecturerProfile
       target_journal_discontinued: Boolean(lyra.discontinued),
       proposal_pdf_url: safeHref(draft.proposal_pdf_url) || "",
       commitment_pdf_url: safeHref(draft.commitment_pdf_url) || "",
+      requires_ethical_clearance: Boolean(draft.requires_ethical_clearance),
+      ethical_clearance_pdf_url: safeHref(draft.ethical_clearance_pdf_url) || "",
+      workflow_state: draft.workflow_state === "returned_for_revision" ? "submitted" : (draft.workflow_state || "submitted"),
+      resubmitted_from_revision: draft.workflow_state === "returned_for_revision",
     },
+  };
+}
+
+export function computeRevisionStatus(draftOrProposal, nowDate = new Date()) {
+  const wf = String(draftOrProposal?.workflow_state || "draft");
+  const dueRaw = String(draftOrProposal?.revision_due_at || "").trim();
+  const notes = String(draftOrProposal?.revision_notes || draftOrProposal?.administrative_comment || "").trim();
+  if (wf !== "returned_for_revision") {
+    return { isReturned: false, isOverdue: false, daysRemaining: null, dueLabel: "", notes };
+  }
+  if (!dueRaw) {
+    return { isReturned: true, isOverdue: false, daysRemaining: 7, dueLabel: "", notes };
+  }
+  const dueMs = Date.parse(dueRaw);
+  if (!Number.isFinite(dueMs)) {
+    return { isReturned: true, isOverdue: false, daysRemaining: 7, dueLabel: dueRaw, notes };
+  }
+  const nowMs = nowDate.getTime();
+  const isOverdue = nowMs > dueMs;
+  const daysRemaining = isOverdue ? 0 : Math.max(0, Math.ceil((dueMs - nowMs) / (24 * 60 * 60 * 1000)));
+  const dueLabel = new Date(dueMs).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
+  return { isReturned: true, isOverdue, daysRemaining, dueLabel, notes };
+}
+
+export function buildProposerReportCard({
+  proposal = null,
+  deskEval = null,
+  reviews = [],
+  validatorDecision = null,
+  passingScore = 450,
+} = {}) {
+  const prop = proposal?.proposal || proposal || {};
+  const revStatus = computeRevisionStatus({
+    workflow_state: deskEval?.decision === "returned_for_revision" ? "returned_for_revision" : (validatorDecision?.workflow_state || prop.workflow_state || ""),
+    revision_due_at: deskEval?.revision_due_at || prop.revision_due_at || "",
+    revision_notes: deskEval?.revision_notes || prop.revision_notes || "",
+  });
+
+  // Strict 100% Anonymity: strip all real reviewer names, keys, person_ids, user_hashes
+  const cleanReviews = (reviews || [])
+    .filter((r) => r && (r.weighted_score_7 != null || r.bima_score_700 != null || r.weighted_score_100 != null))
+    .map((r, idx) => {
+      const score7 = Number(r.weighted_score_7 ?? (Number(r.weighted_score_100 || 0) / 100) * 7);
+      const bima = Number(r.bima_score_700 ?? Math.round(score7 * 100));
+      return {
+        reviewer_label: `Reviewer ${idx + 1}`,
+        blind_code: String(r.blind_code || ""),
+        score_7: Number(score7.toFixed(2)),
+        bima_score: Number(bima.toFixed(2)),
+        recommendation: String(r.recommendation_label || r.recommendation || "-"),
+        comment: String(r.overall_comment || "").trim(),
+      };
+    });
+
+  const avgBima =
+    cleanReviews.length > 0
+      ? Number((cleanReviews.reduce((a, b) => a + b.bima_score, 0) / cleanReviews.length).toFixed(2))
+      : null;
+
+  const reqTotal = Number(prop.total_rab_idr ?? validatorDecision?.requested_total_idr ?? computeRabTotal(prop.rab_items || []));
+  const rabComparison = Array.isArray(validatorDecision?.budget_adjustments) && validatorDecision.budget_adjustments.length > 0
+    ? validatorDecision.budget_adjustments
+    : (prop.rab_items || []).map((it) => ({
+        item_name: it.item_name || "-",
+        requested_subtotal_idr: Number(it.subtotal_idr ?? (Number(it.volume || 0) * Number(it.unit_price_idr || 0))),
+        approved_subtotal_idr: validatorDecision?.decision === "rejected"
+          ? 0
+          : Number(it.approved_subtotal_idr ?? it.subtotal_idr ?? (Number(it.volume || 0) * Number(it.unit_price_idr || 0))),
+      }));
+
+  return {
+    title: String(prop.title || validatorDecision?.title || "Usulan Hibah MIRA"),
+    submission_id: String(prop.submission_id || validatorDecision?.submission_id || "-"),
+    workflow_state: String(validatorDecision?.workflow_state || (deskEval?.decision === "returned_for_revision" ? "returned_for_revision" : deskEval?.decision === "rejected" ? "rejected" : prop.workflow_state || "submitted")),
+    desk_eval: {
+      status_label: deskEval?.status_label || prop.administrative_status || (revStatus.isReturned ? "Dikembalikan untuk Perbaikan (7 Hari)" : "Menunggu / Terverifikasi"),
+      requires_ethical_clearance: Boolean(prop.requires_ethical_clearance),
+      ethical_clearance_valid: deskEval?.checklist?.ethical_clearance_valid ?? (!prop.requires_ethical_clearance || Boolean(prop.ethical_clearance_pdf_url)),
+      revision_due_label: revStatus.dueLabel,
+      days_remaining: revStatus.daysRemaining,
+      is_revision_overdue: revStatus.isOverdue,
+      notes: revStatus.notes || String(deskEval?.notes || ""),
+    },
+    reviews: {
+      items: cleanReviews,
+      completed_count: cleanReviews.length,
+      average_bima_score: avgBima,
+      passing_score: Number(passingScore || 450),
+      above_passing: avgBima != null ? avgBima >= Number(passingScore || 450) : null,
+    },
+    validator: {
+      decision: String(validatorDecision?.decision || prop.decision_status || ""),
+      decision_note: String(validatorDecision?.decision_note || prop.decision_notes || ""),
+      contract_number: String(validatorDecision?.contract_number || ""),
+      requested_total_idr: reqTotal,
+      approved_total_idr: validatorDecision ? Number(validatorDecision.approved_total_idr || 0) : null,
+      rab_comparison: rabComparison,
+    },
+  };
+}
+
+export function cloneProposalToNextDraft(sourceProposal, grantCall = null, lecturerProfile = null) {
+  const src = sourceProposal?.proposal || sourceProposal || {};
+  const fresh = createEmptyProposalDraft(grantCall, lecturerProfile);
+  return {
+    ...fresh,
+    title: src.title ? `${String(src.title).trim()} (Penyempurnaan Periode Berikutnya)` : "",
+    abstract_text: String(src.abstract_text || ""),
+    keywords: String(src.keywords || ""),
+    science_taxonomy_id: src.science_taxonomy_id ? String(src.science_taxonomy_id) : "",
+    tkt_level: Number(src.tkt_level || 3),
+    sdg_primary: String(src.sdg_primary || fresh.sdg_primary),
+    partner_name: String(src.partner_name || ""),
+    co_lecturers: Array.isArray(src.co_lecturers) ? structuredClone(src.co_lecturers) : [],
+    students: Array.isArray(src.students) && src.students.length > 0 ? structuredClone(src.students) : fresh.students,
+    rab_items: Array.isArray(src.rab_items) && src.rab_items.length > 0 ? structuredClone(src.rab_items) : fresh.rab_items,
+    target_output_type: String(src.target_output_type || fresh.target_output_type),
+    target_journal_title: String(src.target_journal_title || ""),
+    target_journal_issn: String(src.target_journal_issn || ""),
+    requires_ethical_clearance: Boolean(src.requires_ethical_clearance),
+    ethical_clearance_pdf_url: String(src.ethical_clearance_pdf_url || ""),
+    proposal_pdf_url: String(src.proposal_pdf_url || ""),
+    commitment_pdf_url: String(src.commitment_pdf_url || ""),
   };
 }
 
@@ -557,6 +692,18 @@ export function renderProposalPage(container, ctx) {
   const rabErr = (overBudget || touched.rab_items || submitAttempted) ? valRes.fieldErrors?.rab_items || "" : "";
   const pdfErr = showErr("proposal_pdf_url");
   const commitErr = showErr("commitment_pdf_url");
+  const ethicalErr = showErr("ethical_clearance_pdf_url");
+  const revStatus = computeRevisionStatus(draft);
+  const ethicalTpl = (catalog?.templates || []).find((t) => t.domain === "ethical_clearance");
+  const reportData = state.proposerReportState
+    ? buildProposerReportCard({
+        proposal: state.proposerReportState.proposal,
+        deskEval: state.proposerReportState.deskEval,
+        reviews: state.proposerReportState.reviews || [],
+        validatorDecision: state.proposerReportState.validatorDecision,
+        passingScore: Number(currentGc?.passing_score || 450),
+      })
+    : null;
 
   container.innerHTML = `
     <div class="card">
@@ -599,6 +746,20 @@ export function renderProposalPage(container, ctx) {
           )
           .join("")}
       </div>
+
+      ${
+        revStatus.isReturned
+          ? `<div class="alert ${revStatus.isOverdue ? "alert-danger" : "alert-warn"}" role="alert" id="wiz-revision-banner">
+               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+                 <b>${revStatus.isOverdue ? "Tenggat 7 Hari Perbaikan Terlewat — Menunggu Keputusan Admin LP2M" : "Usulan Dikembalikan ke Draft untuk Perbaikan (Batas 7 Hari)"}</b>
+                 <span class="badge ${revStatus.isOverdue ? "badge-red" : "badge-gold"}">
+                   ${revStatus.isOverdue ? `Tenggat Terlewat (${escHtml(revStatus.dueLabel)})` : `Sisa ${revStatus.daysRemaining ?? 0} hari${revStatus.dueLabel ? ` — batas ${escHtml(revStatus.dueLabel)}` : ""}`}
+                 </span>
+               </div>
+               ${revStatus.notes ? `<div><b>Catatan Kekurangan Admin LP2M:</b> ${escHtml(revStatus.notes)}</div>` : ""}
+             </div>`
+          : ""
+      }
 
       ${
         valRes.ok
@@ -815,6 +976,27 @@ export function renderProposalPage(container, ctx) {
             <input type="url" class="form-control ${commitErr ? "is-invalid" : ""}" id="wiz-commit-url" value="${escHtml(draft.commitment_pdf_url)}" placeholder="https://drive.google.com/file/d/..." ${commitErr ? 'aria-invalid="true" aria-describedby="err-wiz-commit-url"' : ""} />
             ${commitErr ? `<div class="field-error" id="err-wiz-commit-url" role="alert">${escHtml(commitErr)}</div>` : ""}
           </div>
+        </div>
+        <div class="mira-dossier-box" style="margin-top:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+            <label for="wiz-req-ethical" style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;cursor:pointer;">
+              <input type="checkbox" id="wiz-req-ethical" ${draft.requires_ethical_clearance ? "checked" : ""} />
+              <span>Usulan ini memerlukan <em>Ethical Clearance</em> / Kelaikan Etik</span>
+            </label>
+            ${
+              ethicalTpl
+                ? `<a class="btn btn-outline btn-sm" href="${escHtml(ethicalTpl.download_url)}" download>${svgIcon("download")} Contoh Template Ethical Clearance (.docx) — CONTOH / DRAF AWAL</a>`
+                : `<a class="btn btn-outline btn-sm" href="downloads/CONTOH_TEMPLATE_ETHICAL_CLEARANCE_LP2M_ITB_ASIA.docx" download>${svgIcon("download")} Contoh Template Ethical Clearance (.docx) — CONTOH / DRAF AWAL</a>`
+            }
+          </div>
+          <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">
+            Centang bila riset/PkM melibatkan subjek manusia, wawancara/survei responden, atau data sensitif mitra. Berkas template bertanda <b>CONTOH / DRAF AWAL — Menunggu Template Resmi LP2M</b>.
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="wiz-ethical-url">Tautan PDF Ethical Clearance (Google Drive / URL https://) ${draft.requires_ethical_clearance ? "*" : "(Opsional)"}</label>
+            <input type="url" class="form-control ${ethicalErr ? "is-invalid" : ""}" id="wiz-ethical-url" value="${escHtml(draft.ethical_clearance_pdf_url || "")}" placeholder="https://drive.google.com/file/d/..." ${ethicalErr ? 'aria-invalid="true" aria-describedby="err-wiz-ethical-url"' : ""} />
+            ${ethicalErr ? `<div class="field-error" id="err-wiz-ethical-url" role="alert">${escHtml(ethicalErr)}</div>` : ""}
+          </div>
         </div>`
       }
 
@@ -824,10 +1006,71 @@ export function renderProposalPage(container, ctx) {
           ${
             draft.step < 4
               ? `<button type="button" class="btn btn-primary" id="btn-wiz-next">Lanjut Langkah ${Math.min(4, draft.step + 1)} &rarr;</button>`
-              : `<button type="button" class="btn btn-primary" id="btn-export-proposal">${svgIcon("download")} Unduh JSON Usulan untuk LP2M</button>`
+              : `<button type="button" class="btn btn-primary" id="btn-export-proposal" ${revStatus.isOverdue ? "disabled" : ""}>${svgIcon("download")} ${revStatus.isReturned ? (revStatus.isOverdue ? "Tenggat 7 Hari Terlewat (Terkunci)" : "Perbaiki & Kirim Ulang (Unduh JSON Revisi)") : "Unduh JSON Usulan untuk LP2M"}</button>`
           }
         </div>
       </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">${svgIcon("clipboard")} Rapor Hasil Seleksi &amp; Umpan Balik Usulan</h3>
+          <p class="card-subtitle">Transparansi 3 blok: Cek Kelengkapan Admin LP2M (7 hari), Skor &amp; Komentar Substansi <b>100% Anonim</b> (Reviewer 1 / Reviewer 2), serta Validasi RAB WR I.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <label class="btn btn-outline btn-sm" for="inp-rapor-json" style="cursor:pointer;">
+            ${svgIcon("upload")} Muat Berkas Hasil Seleksi (.json)
+            <input type="file" accept=".json,application/json" id="inp-rapor-json" class="sr-only" multiple />
+          </label>
+          ${
+            reportData?.workflow_state === "rejected"
+              ? `<button type="button" class="btn btn-gold btn-sm" id="btn-clone-rejected-draft">${svgIcon("plus")} Salin ke Draf Gelombang Berikutnya</button>`
+              : ""
+          }
+        </div>
+      </div>
+      ${
+        reportData
+          ? `<div class="grid-3" style="margin-bottom:12px;">
+               <div class="mira-dossier-box">
+                 <div class="mira-section-heading">Blok 1 &bull; Cek Kelengkapan Admin LP2M</div>
+                 <div style="font-size:12.5px;"><b>${escHtml(reportData.desk_eval.status_label)}</b></div>
+                 <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">
+                   Ethical Clearance: ${reportData.desk_eval.requires_ethical_clearance ? (reportData.desk_eval.ethical_clearance_valid ? "Diperlukan &amp; Valid" : "Diperlukan (Belum Valid)") : "N/A"}
+                 </div>
+                 ${reportData.desk_eval.revision_due_label ? `<div style="font-size:12px;margin-top:4px;">Tenggat 7 Hari: <b>${escHtml(reportData.desk_eval.revision_due_label)}</b></div>` : ""}
+                 ${reportData.desk_eval.notes ? `<div style="font-size:12px;margin-top:4px;">Catatan: ${escHtml(reportData.desk_eval.notes)}</div>` : ""}
+               </div>
+               <div class="mira-dossier-box">
+                 <div class="mira-section-heading">Blok 2 &bull; Penilaian Substansi (100% Anonim)</div>
+                 ${
+                   reportData.reviews.items.length > 0
+                     ? `<div style="font-size:12px;margin-bottom:6px;">
+                          Rata-rata BIMA: <b>${escHtml(reportData.reviews.average_bima_score)}</b> / Passing Grade <b>${escHtml(reportData.reviews.passing_score)}</b>
+                          <span class="badge ${reportData.reviews.above_passing ? "badge-green" : "badge-gold"}">${reportData.reviews.above_passing ? "Di Atas Passing Grade" : "Di Bawah Passing Grade"}</span>
+                        </div>
+                        ${reportData.reviews.items
+                          .map(
+                            (rv) => `<div style="padding:6px 0;border-top:1px solid var(--border-subtle);font-size:12px;">
+                              <b>${escHtml(rv.reviewer_label)}</b> &bull; Skor BIMA: <b>${escHtml(rv.bima_score)}</b> (${escHtml(rv.recommendation)})
+                              ${rv.comment ? `<div style="color:var(--text-secondary);margin-top:2px;">${escHtml(rv.comment)}</div>` : ""}
+                            </div>`
+                          )
+                          .join("")}`
+                     : `<div style="font-size:12px;color:var(--text-muted);">Belum ada hasil penilaian <code>mira_review_result.json</code> yang dimuat.</div>`
+                 }
+               </div>
+               <div class="mira-dossier-box">
+                 <div class="mira-section-heading">Blok 3 &bull; Keputusan &amp; RAB WR I</div>
+                 <div style="font-size:12.5px;">Keputusan: <b>${escHtml(reportData.validator.decision || "Menunggu WR I")}</b></div>
+                 <div style="font-size:12px;margin-top:4px;">RAB Diajukan: <b>${escHtml(formatIdr(reportData.validator.requested_total_idr))}</b></div>
+                 <div style="font-size:12px;">RAB Disetujui WR I: <b>${reportData.validator.approved_total_idr != null ? escHtml(formatIdr(reportData.validator.approved_total_idr)) : "-"}</b></div>
+                 ${reportData.validator.decision_note ? `<div style="font-size:12px;margin-top:4px;">Catatan WR I: ${escHtml(reportData.validator.decision_note)}</div>` : ""}
+               </div>
+             </div>`
+          : `<div style="font-size:12.5px;color:var(--text-muted);">Unggah berkas <code>mira_usulan_*.json</code>, <code>mira_desk_eval_*.json</code>, <code>mira_review_result_*.json</code>, atau <code>mira_validator_*.json</code> untuk melihat Rapor Hasil Seleksi lengkap Anda (identitas Reviewer tetap tersembunyi 100%).</div>`
+      }
     </div>
 
     ${
@@ -903,6 +1146,7 @@ export function renderProposalPage(container, ctx) {
       lyra: "wiz-journal-title",
       proposal_pdf_url: "wiz-pdf-url",
       commitment_pdf_url: "wiz-commit-url",
+      ethical_clearance_pdf_url: "wiz-ethical-url",
     };
     const el = firstField ? container.querySelector(`#${mapId[firstField]}`) : null;
     if (el && typeof el.focus === "function") el.focus();
@@ -1275,6 +1519,62 @@ export function renderProposalPage(container, ctx) {
       if (msg) inp.setAttribute("aria-invalid", "true");
       else inp.removeAttribute("aria-invalid");
     }
+  });
+  container.querySelector("#wiz-req-ethical")?.addEventListener("change", (e) => {
+    draft.requires_ethical_clearance = Boolean(e.target.checked);
+    draft._touched.ethical_clearance_pdf_url = true;
+    rerender("wiz-req-ethical");
+  });
+  container.querySelector("#wiz-ethical-url")?.addEventListener("input", (e) => {
+    draft.ethical_clearance_pdf_url = e.target.value;
+  });
+  container.querySelector("#wiz-ethical-url")?.addEventListener("blur", () => {
+    draft._touched.ethical_clearance_pdf_url = true;
+    const msg = validateProposalDraft(draft, currentGc).fieldErrors?.ethical_clearance_pdf_url;
+    const inp = container.querySelector("#wiz-ethical-url");
+    if (inp) {
+      inp.classList.toggle("is-invalid", Boolean(msg));
+      if (msg) inp.setAttribute("aria-invalid", "true");
+      else inp.removeAttribute("aria-invalid");
+    }
+  });
+  container.querySelector("#inp-rapor-json")?.addEventListener("change", async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    try {
+      if (!state.proposerReportState) {
+        state.proposerReportState = { proposal: null, deskEval: null, reviews: [], validatorDecision: null };
+      }
+      for (const f of files) {
+        const parsed = JSON.parse(await f.text());
+        if (parsed?.kind === "mira_proposal_submission") {
+          state.proposerReportState.proposal = parsed;
+          if (parsed?.desk_eval_feedback) {
+            state.proposerReportState.deskEval = parsed.desk_eval_feedback;
+          }
+          if (parsed?.proposal?.workflow_state === "returned_for_revision") {
+            state.proposalDraft = { ...draft, ...parsed.proposal, step: 1 };
+          }
+        } else if (parsed?.kind === "mira_desk_eval_result") {
+          state.proposerReportState.deskEval = parsed;
+        } else if (parsed?.kind === "mira_review_result") {
+          state.proposerReportState.reviews.push(parsed);
+        } else if (parsed?.kind === "mira_validator_decision") {
+          state.proposerReportState.validatorDecision = parsed;
+        }
+      }
+      onToast("Rapor Hasil Seleksi diperbarui dari berkas JSON yang dimuat.");
+      rerender();
+    } catch (err) {
+      onToast(`Gagal membaca JSON hasil seleksi: ${err.message}`, true);
+    }
+  });
+  container.querySelector("#btn-clone-rejected-draft")?.addEventListener("click", () => {
+    const src = state.proposerReportState?.proposal;
+    if (!src) return;
+    state.proposalDraft = cloneProposalToNextDraft(src, currentGc, lecturer.profile);
+    onToast("Usulan disalin menjadi draf baru untuk periode berikutnya.");
+    rerender("wiz-title");
   });
   container.querySelector("#btn-check-lyra-live")?.addEventListener("click", async () => {
     const btn = container.querySelector("#btn-check-lyra-live");
