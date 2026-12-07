@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-07T07:51:06Z",
+  "generated_at": "2026-12-07T09:35:13Z",
   "institution": {
     "name": "Institut Teknologi dan Bisnis Asia Malang",
     "code": "072023",
@@ -42,10 +42,10 @@
       "status": "open",
       "is_blind_review": 1,
       "max_leader_proposals": 1,
-      "max_member_proposals": 1,
+      "max_member_proposals": 2,
       "created_by": null,
       "created_at": "2026-12-05 08:56:18",
-      "updated_at": "2026-12-05 08:56:18",
+      "updated_at": "2026-12-07 16:32:58",
       "passing_score": 450
     },
     {
@@ -74,13 +74,17 @@
       "status": "open",
       "is_blind_review": 1,
       "max_leader_proposals": 1,
-      "max_member_proposals": 1,
+      "max_member_proposals": 2,
       "created_by": null,
       "created_at": "2026-12-05 08:56:18",
-      "updated_at": "2026-12-05 08:56:18",
+      "updated_at": "2026-12-07 16:32:59",
       "passing_score": 450
     }
   ],
+  "quota_usage_by_call": {
+    "1": {},
+    "2": {}
+  },
   "rubrics": [
     {
       "id": 6,

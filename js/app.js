@@ -9,10 +9,13 @@ import { AstraAuthAdapter } from "./auth-adapter.js";
 import { loadCustomOutputLinks, renderOutputLinkerPage } from "./output-linker.js";
 import { renderPasswordManagerPage } from "./password-manager.js";
 import {
+  computeCallQuotaUsage,
   createEmptyProposalDraft,
   escHtml,
   filterTemplatesByDomain,
   formatIdr,
+  getLecturerQuotaFromUsage,
+  loadProposalDrafts,
   renderProposalPage,
   safeHref,
   svgIcon,
@@ -494,6 +497,13 @@ function renderDashboardPage(container) {
 
   const researchTemplates = filterTemplatesByDomain(catalog.templates || [], "research");
   const pkmTemplates = filterTemplatesByDomain(catalog.templates || [], "pkm");
+  const savedDrafts = loadProposalDrafts(p.user_hash);
+  const callQuotas = (catalog.grant_calls || []).map((gc) => {
+    const usage = computeCallQuotaUsage(catalog, savedDrafts, gc);
+    const mine = getLecturerQuotaFromUsage(usage, p, catalog);
+    return { gc, mine, domainLabel: gc.domain === "pkm" ? "PkM" : "Penelitian" };
+  });
+  const quotaByCallId = Object.fromEntries(callQuotas.map((x) => [Number(x.gc.id), x]));
 
   container.innerHTML = `
     <div class="card">
@@ -561,13 +571,32 @@ function renderDashboardPage(container) {
       <div class="card-header">
         <div>
           <h3 class="card-title">${svgIcon("file-text")} Gelombang Hibah Aktif (TA 2026/2027)</h3>
-          <p class="card-subtitle">Jadwal 8 tahapan pelaksanaan &amp; batas pagu anggaran internal ITB Asia Malang.</p>
+          <p class="card-subtitle">Jadwal 8 tahapan pelaksanaan, batas pagu anggaran, serta kuota pengusulan (maks. 1&times; Ketua &amp; 2&times; Anggota per bidang).</p>
+        </div>
+      </div>
+      <div class="quota-strip-card" id="dash-quota-strip" style="margin-bottom:14px;">
+        <div class="quota-strip-header">
+          <strong>${svgIcon("shield")} Kuota Pengusulan Hibah Anda (Penelitian &amp; PkM Terpisah)</strong>
+          <span class="quota-strip-note">Draf belum dikirim &amp; usulan ditolak tidak memotong kuota aktif.</span>
+        </div>
+        <div class="quota-pills-row">
+          ${callQuotas
+            .map(
+              (item) => `
+            <div class="quota-pill ${!item.mine.can_be_leader ? "is-full" : ""}">
+              <span><b>${escHtml(item.domainLabel)}:</b> Kuota Anda: Ketua <b>${item.mine.leader_used}/${item.mine.leader_max}</b> &bull; Anggota <b>${item.mine.member_used}/${item.mine.member_max}</b></span>
+              ${!item.mine.can_be_leader ? `<span class="badge badge-red">Ketua Penuh</span>` : `<span class="badge badge-green">Tersedia</span>`}
+            </div>`
+            )
+            .join("")}
         </div>
       </div>
       <div class="grid-2">
         ${(catalog.grant_calls || [])
-          .map(
-            (gc) => `
+          .map((gc) => {
+            const qItem = quotaByCallId[Number(gc.id)];
+            const qMine = qItem?.mine || { leader_used: 0, leader_max: gc.max_leader_proposals ?? 1, member_used: 0, member_max: gc.max_member_proposals ?? 2, can_be_leader: true };
+            return `
           <div style="border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:16px;background:var(--bg-muted);">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -577,11 +606,15 @@ function renderDashboardPage(container) {
               <button type="button" class="btn btn-primary btn-sm" data-apply-gc="${gc.id}">${svgIcon("plus")} Ajukan Usulan</button>
             </div>
             <strong style="font-size:15px;color:var(--bima-navy);display:block;margin-bottom:6px;">${escHtml(gc.title)}</strong>
-            <div style="font-size:12.5px;margin-bottom:10px;">
+            <div style="font-size:12.5px;margin-bottom:8px;">
               Pagu Maksimal: <b>${escHtml(formatIdr(gc.max_budget_idr))}</b> &bull;
               Min. Mahasiswa: <b>${escHtml(gc.min_students)}</b> &bull;
               Termin: <b>${escHtml(gc.termin_1_percent)}% / ${escHtml(gc.termin_2_percent)}%</b> &bull;
               ${Number(gc.requires_partner) === 1 ? "Wajib Mitra" : "Mitra Opsional"}
+            </div>
+            <div class="quota-call-inline ${!qMine.can_be_leader ? "is-full" : ""}">
+              <span>Kuota Anda: <b>Ketua ${qMine.leader_used}/${qMine.leader_max}</b> &bull; <b>Anggota ${qMine.member_used}/${qMine.member_max}</b></span>
+              ${!qMine.can_be_leader ? `<span class="badge badge-red">Kuota Ketua Penuh</span>` : `<span class="badge badge-slate">Maks. ${qMine.leader_max} Ketua &middot; ${qMine.member_max} Anggota</span>`}
             </div>
             <div class="table-wrap">
               <table class="mira-table">
@@ -597,8 +630,8 @@ function renderDashboardPage(container) {
                 </tbody>
               </table>
             </div>
-          </div>`
-          )
+          </div>`;
+          })
           .join("")}
       </div>
     </div>

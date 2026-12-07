@@ -126,6 +126,111 @@ export function computeRabTotal(rabItems = []) {
   }, 0);
 }
 
+function normQuotaName(name) {
+  return String(name || "")
+    .toLowerCase()
+    .replace(/\b(?:prof|dr|ir|drs|dra|h|hj)\.?\s+/g, "")
+    .replace(/,\s*(?:s\.[a-z.]+|m\.[a-z.]+|ph\.d|se|mm|mt|m\.kom|s\.kom|s\.e\.|m\.m\.|s\.pd|m\.pd).*$/gi, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function resolveLecturerKeyForQuota(personObj, catalog = null) {
+  if (!personObj) return "";
+  if (typeof personObj === "string") return personObj.trim();
+  if (personObj.key) return String(personObj.key).trim();
+  const dir = catalog?.lecturers_directory || [];
+  const sid = String(personObj.sinta_id || "").trim();
+  if (sid) {
+    const bySinta = dir.find((l) => String(l.sinta_id || "").trim() === sid);
+    if (bySinta?.key) return String(bySinta.key);
+  }
+  const nn = normQuotaName(personObj.name || personObj.display_name || "");
+  if (nn) {
+    const byName = dir.find((l) => normQuotaName(l.name) === nn);
+    if (byName?.key) return String(byName.key);
+  }
+  if (personObj.person_id != null) return `pid:${personObj.person_id}`;
+  return "";
+}
+
+export function getLecturerQuotaFromUsage(quotaUsage, lecturerKeyOrObj, catalog = null) {
+  const key = resolveLecturerKeyForQuota(lecturerKeyOrObj, catalog);
+  const rec = (key && quotaUsage?.by_key?.[key]) || { leader: 0, member: 0 };
+  const leaderMax = Number(quotaUsage?.leader_max ?? 1);
+  const memberMax = Number(quotaUsage?.member_max ?? 2);
+  const leaderUsed = Number(rec.leader || 0);
+  const memberUsed = Number(rec.member || 0);
+  return {
+    key,
+    leader_used: leaderUsed,
+    leader_max: leaderMax,
+    member_used: memberUsed,
+    member_max: memberMax,
+    can_be_leader: leaderMax <= 0 || leaderUsed < leaderMax,
+    can_be_member: memberMax <= 0 || memberUsed < memberMax,
+  };
+}
+
+export function computeCallQuotaUsage(catalog = {}, drafts = [], grantCall = null, excludeDraftId = null) {
+  const gc = grantCall || {};
+  const gcId = gc.id != null ? Number(gc.id) : null;
+  const gcCode = String(gc.code || "").trim();
+  const leaderMax = Number(gc.max_leader_proposals ?? 1);
+  const memberMax = Number(gc.max_member_proposals ?? 2);
+
+  const byKey = {};
+  const addRole = (key, role) => {
+    if (!key) return;
+    if (!byKey[key]) byKey[key] = { leader: 0, member: 0 };
+    byKey[key][role] += 1;
+  };
+
+  const catalogUsage = (gcId != null ? catalog?.quota_usage_by_call?.[String(gcId)] : null) || {};
+  for (const [k, counts] of Object.entries(catalogUsage)) {
+    byKey[k] = {
+      leader: Number(counts?.leader || 0),
+      member: Number(counts?.member || 0),
+    };
+  }
+
+  const excludedStates = new Set(["draft", "rejected", "legacy_imported"]);
+  for (const d of drafts || []) {
+    if (!d) continue;
+    if (excludeDraftId && d.submission_id === excludeDraftId) continue;
+    const wf = String(d.workflow_state || "draft").trim().toLowerCase();
+    if (excludedStates.has(wf)) continue;
+
+    const dCallId = d.grant_call_id != null && d.grant_call_id !== "" ? Number(d.grant_call_id) : null;
+    const dCallCode = String(d.grant_call_code || "").trim();
+    const matchesCall = gcId != null && dCallId != null ? dCallId === gcId : Boolean(gcCode && dCallCode === gcCode);
+    if (!matchesCall) continue;
+
+    const leaderKey = resolveLecturerKeyForQuota(d.leader, catalog);
+    addRole(leaderKey, "leader");
+
+    const seenMembers = new Set();
+    for (const mem of d.co_lecturers || []) {
+      const mKey = resolveLecturerKeyForQuota(mem, catalog);
+      if (!mKey || seenMembers.has(mKey)) continue;
+      seenMembers.add(mKey);
+      addRole(mKey, "member");
+    }
+  }
+
+  const result = {
+    grant_call_id: gcId,
+    grant_call_code: gcCode,
+    domain: gc.domain || "research",
+    leader_max: leaderMax,
+    member_max: memberMax,
+    by_key: byKey,
+  };
+  result.forLecturer = (lecturerKeyOrObj) => getLecturerQuotaFromUsage(result, lecturerKeyOrObj, catalog);
+  return result;
+}
+
 export function applyLyraResultToProposalDraft(draft, lyraResult) {
   if (!draft) return draft;
   draft.lyra_result = lyraResult || null;
@@ -263,7 +368,7 @@ export function deleteProposalDraft(userHash, submissionId, storage = globalThis
   return list;
 }
 
-export function validateProposalDraft(draft, grantCall, lyraResultOverride = null) {
+export function validateProposalDraft(draft, grantCall, lyraResultOverride = null, quotaContext = null) {
   const errors = [];
   const warnings = [];
   const fieldErrors = {};
@@ -277,6 +382,72 @@ export function validateProposalDraft(draft, grantCall, lyraResultOverride = nul
     if (field && !fieldErrors[field]) fieldErrors[field] = msg;
     if (step && field && !stepErrors[step].includes(field)) stepErrors[step].push(field);
   };
+
+  const leaderObj = draft?.leader || {};
+  const coLecturers = Array.isArray(draft?.co_lecturers) ? draft.co_lecturers : [];
+  const catalogRef = quotaContext?.catalog || null;
+  const leaderTokens = new Set(
+    [
+      leaderObj?.key ? `key:${String(leaderObj.key).trim()}` : "",
+      leaderObj?.person_id != null ? `pid:${leaderObj.person_id}` : "",
+      leaderObj?.sinta_id ? `sinta:${String(leaderObj.sinta_id).trim()}` : "",
+      normQuotaName(leaderObj?.name) ? `name:${normQuotaName(leaderObj.name)}` : "",
+    ].filter(Boolean)
+  );
+
+  for (const mem of coLecturers) {
+    if (!mem) continue;
+    const memTokens = [
+      mem?.key ? `key:${String(mem.key).trim()}` : "",
+      mem?.person_id != null ? `pid:${mem.person_id}` : "",
+      mem?.sinta_id ? `sinta:${String(mem.sinta_id).trim()}` : "",
+      normQuotaName(mem?.name) ? `name:${normQuotaName(mem.name)}` : "",
+    ].filter(Boolean);
+    if (memTokens.some((t) => leaderTokens.has(t))) {
+      const overlapName = mem?.name || leaderObj?.name || "Ketua";
+      addErr(2, "co_lecturers", `Dosen [${overlapName}] tidak boleh merangkap sebagai Ketua sekaligus Anggota pada usulan yang sama.`);
+      break;
+    }
+  }
+
+  let quotaUsage = null;
+  if (quotaContext) {
+    if (quotaContext.by_key && quotaContext.leader_max != null) {
+      quotaUsage = quotaContext;
+    } else if (quotaContext.catalog || quotaContext.drafts) {
+      quotaUsage = computeCallQuotaUsage(
+        quotaContext.catalog || {},
+        quotaContext.drafts || [],
+        gc,
+        draft?.submission_id || null
+      );
+    }
+  }
+
+  if (quotaUsage) {
+    const leaderRef = quotaContext?.lecturer?.profile || leaderObj;
+    const leaderQ = getLecturerQuotaFromUsage(quotaUsage, leaderRef, catalogRef);
+    const leaderLabel = leaderRef?.display_name || leaderRef?.name || leaderObj?.name || leaderQ.key || "Ketua";
+    if (leaderQ.leader_max > 0 && leaderQ.leader_used >= leaderQ.leader_max) {
+      addErr(
+        1,
+        "quota_leader",
+        `Kuota Ketua untuk [${leaderLabel}] pada gelombang [${gc.code || "-"}] sudah penuh (${leaderQ.leader_used}/${leaderQ.leader_max} usulan aktif).`
+      );
+      if (!stepErrors[2].includes("quota_leader")) stepErrors[2].push("quota_leader");
+    }
+
+    for (const mem of coLecturers) {
+      const memQ = getLecturerQuotaFromUsage(quotaUsage, mem, catalogRef);
+      if (memQ.member_max > 0 && memQ.member_used >= memQ.member_max) {
+        addErr(
+          2,
+          "co_lecturers",
+          `Kuota Anggota untuk [${mem?.name || memQ.key || "Dosen"}] pada gelombang [${gc.code || "-"}] sudah penuh (${memQ.member_used}/${memQ.member_max} usulan aktif).`
+        );
+      }
+    }
+  }
 
   if (title.length < 10) addErr(1, "title", "Judul usulan minimal 10 karakter.");
   if (abs.length < 20) addErr(1, "abstract_text", "Abstrak usulan minimal 20 karakter.");
@@ -343,9 +514,9 @@ export function validateProposalDraft(draft, grantCall, lyraResultOverride = nul
   };
 }
 
-export function buildProposalSubmissionPayload(draft, grantCall, lecturerProfile = null) {
+export function buildProposalSubmissionPayload(draft, grantCall, lecturerProfile = null, quotaContext = null) {
   const lyra = draft?.lyra_result || {};
-  const valid = validateProposalDraft(draft, grantCall, lyra);
+  const valid = validateProposalDraft(draft, grantCall, lyra, quotaContext);
   if (!valid.ok) {
     throw new Error(valid.errors.join(" | "));
   }
@@ -660,7 +831,21 @@ export function renderProposalPage(container, ctx) {
   const maxBudget = Number(currentGc?.max_budget_idr || 7000000);
   const pct = maxBudget > 0 ? Math.min(100, Math.round((totalRab / maxBudget) * 100)) : 0;
   const overBudget = totalRab > maxBudget;
-  const valRes = validateProposalDraft(draft, currentGc);
+  const quotaUsage = computeCallQuotaUsage(catalog, savedDrafts, currentGc, draft.submission_id);
+  const myQuota = getLecturerQuotaFromUsage(quotaUsage, lecturer?.profile || draft.leader, catalog);
+  const allCallQuotas = grantCalls.map((gc) => {
+    const usage = Number(gc.id) === Number(currentGc?.id)
+      ? quotaUsage
+      : computeCallQuotaUsage(catalog, savedDrafts, gc, draft.submission_id);
+    const mine = getLecturerQuotaFromUsage(usage, lecturer?.profile || draft.leader, catalog);
+    return {
+      gc,
+      domainLabel: gc.domain === "pkm" ? "PkM" : "Penelitian",
+      mine,
+    };
+  });
+  const quotaCtx = { catalog, drafts: savedDrafts, lecturer };
+  const valRes = validateProposalDraft(draft, currentGc, null, quotaCtx);
 
   const showErr = (fieldKey) => {
     const msg = valRes.fieldErrors?.[fieldKey];
@@ -669,11 +854,11 @@ export function renderProposalPage(container, ctx) {
     return "";
   };
 
-  // Show checklist only after submit attempt or when touched fields actually fail
+  // Show checklist only after submit attempt or when touched fields / hard quota blocks fail
   const visibleErrors = submitAttempted
     ? valRes.errors
     : Object.entries(valRes.fieldErrors || {})
-        .filter(([k]) => touched[k] || (k === "rab_items" && overBudget && draft.step === 3) || (k === "lyra" && draft.lyra_result?.discontinued))
+        .filter(([k]) => touched[k] || k === "quota_leader" || k === "co_lecturers" || (k === "rab_items" && overBudget && draft.step === 3) || (k === "lyra" && draft.lyra_result?.discontinued))
         .map(([, msg]) => msg);
 
   const rumpunList = filterTaxonomiesByParent(flatTax, "rumpun");
@@ -729,6 +914,32 @@ export function renderProposalPage(container, ctx) {
             .map((t) => `<a class="btn btn-outline btn-sm" href="${escHtml(t.download_url)}" download>${svgIcon("download")} ${escHtml(t.filename)}</a>`)
             .join("")}
         </div>
+      </div>
+
+      <div class="quota-strip-card" id="wiz-quota-strip" style="margin-bottom:14px;">
+        <div class="quota-strip-header">
+          <strong>${svgIcon("shield")} Kuota Pengusulan Anda per Bidang (Maks. 1&times; Ketua &bull; 2&times; Anggota)</strong>
+          <span class="quota-strip-note">Terpisah untuk Penelitian &amp; PkM; draf belum dikirim &amp; ditolak tidak memotong kuota.</span>
+        </div>
+        <div class="quota-pills-row">
+          ${allCallQuotas
+            .map(
+              (item) => `
+            <div class="quota-pill ${Number(item.gc.id) === Number(currentGc?.id) ? "is-selected" : ""} ${!item.mine.can_be_leader ? "is-full" : ""}">
+              <span><b>${escHtml(item.domainLabel)}</b> (${escHtml(item.gc.code)}): Ketua <b>${item.mine.leader_used}/${item.mine.leader_max}</b> &bull; Anggota <b>${item.mine.member_used}/${item.mine.member_max}</b></span>
+              ${!item.mine.can_be_leader ? `<span class="badge badge-red">Ketua Penuh</span>` : `<span class="badge badge-green">Tersedia</span>`}
+            </div>`
+            )
+            .join("")}
+        </div>
+        ${
+          !myQuota.can_be_leader
+            ? `<div class="alert alert-danger" role="alert" style="margin:10px 0 0;">
+                 <b>Kuota Ketua Penuh (${myQuota.leader_used}/${myQuota.leader_max}) pada ${escHtml(currentGc?.code || "-")}:</b>
+                 Anda sudah mencapai batas maksimal sebagai Ketua pada gelombang ini. Ajukan di bidang lain atau bergabung sebagai Anggota di usulan dosen lain.
+               </div>`
+            : ""
+        }
       </div>
 
       ${renderTimelineWidgetHtml({
@@ -797,11 +1008,13 @@ export function renderProposalPage(container, ctx) {
             </select>
           </div>
           <div class="form-group">
-            <div class="form-label">Skema &amp; Ketentuan</div>
-            <div class="alert alert-info" style="margin:0;padding:8px 12px;">
+            <div class="form-label">Skema, Kuota &amp; Ketentuan</div>
+            <div class="alert ${!myQuota.can_be_leader ? "alert-warn" : "alert-info"}" style="margin:0;padding:8px 12px;">
               Domain: <b>${escHtml(currentGc?.domain === "pkm" ? "Pengabdian (PkM)" : "Penelitian")}</b> &bull;
               Min. Mahasiswa: <b>${escHtml(currentGc?.min_students)}</b> &bull;
-              ${Number(currentGc?.requires_partner) === 1 ? "<b>Wajib Mitra Sasaran</b>" : "Mitra Opsional"}
+              ${Number(currentGc?.requires_partner) === 1 ? "<b>Wajib Mitra Sasaran</b>" : "Mitra Opsional"}<br/>
+              Kuota Anda: <b>Ketua ${myQuota.leader_used}/${myQuota.leader_max}</b> &bull; <b>Anggota ${myQuota.member_used}/${myQuota.member_max}</b>
+              ${!myQuota.can_be_leader ? `<span class="badge badge-red" style="margin-left:6px;">Kuota Ketua Penuh</span>` : ""}
             </div>
           </div>
         </div>
@@ -860,14 +1073,19 @@ export function renderProposalPage(container, ctx) {
         </div>`
           : draft.step === 2
             ? `
-        <div class="alert alert-info">
-          <b>Ketua Pengusul (Otomatis):</b> ${escHtml(draft.leader.name)} &bull; ${escHtml(draft.leader.prodi)} (${escHtml(draft.leader.fakultas)})
+        <div class="alert ${!myQuota.can_be_leader ? "alert-danger" : "alert-info"}" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span><b>Ketua Pengusul (Otomatis):</b> ${escHtml(draft.leader.name)} &bull; ${escHtml(draft.leader.prodi)} (${escHtml(draft.leader.fakultas)})</span>
+          <span class="badge ${!myQuota.can_be_leader ? "badge-red" : "badge-green"}">
+            Kuota Ketua: ${myQuota.leader_used}/${myQuota.leader_max}${!myQuota.can_be_leader ? " — Kuota Penuh" : ""}
+          </span>
         </div>
+        ${valRes.fieldErrors?.co_lecturers ? `<div class="alert alert-danger" role="alert">${escHtml(valRes.fieldErrors.co_lecturers)}</div>` : ""}
         ${studentsErr ? `<div class="alert alert-danger" role="alert">${escHtml(studentsErr)}</div>` : ""}
         <div class="grid-2">
           <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-              <strong>Anggota Dosen (Opsional)</strong>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;flex-wrap:wrap;">
+              <strong>Anggota Dosen (Opsional &mdash; Maks. ${quotaUsage.member_max}&times;/dosen)</strong>
+              <span class="badge badge-slate">Kuota Anda sbg Anggota: ${myQuota.member_used}/${myQuota.member_max}</span>
             </div>
             <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
               <label class="sr-only" for="wiz-add-lecturer-sel">Pilih anggota dosen ITB Asia Malang</label>
@@ -875,20 +1093,25 @@ export function renderProposalPage(container, ctx) {
                 <option value="">-- Pilih Dosen ITB Asia Malang --</option>
                 ${lecturersDir
                   .filter((l) => l.key !== lecturer.profile.key)
-                  .map((l) => `<option value="${escHtml(l.key)}">${escHtml(l.name)} (${escHtml(l.prodi)})</option>`)
+                  .map((l) => {
+                    const lq = getLecturerQuotaFromUsage(quotaUsage, l.key, catalog);
+                    const full = !lq.can_be_member;
+                    return `<option value="${escHtml(l.key)}" ${full ? "disabled" : ""}>${escHtml(l.name)} (${escHtml(l.prodi)}) — Anggota ${lq.member_used}/${lq.member_max}${full ? " — Kuota Penuh" : ""}</option>`;
+                  })
                   .join("")}
               </select>
               <button type="button" class="btn btn-outline btn-sm" id="btn-add-co-lecturer">${svgIcon("plus")} Tambah</button>
             </div>
             <div class="table-wrap">
-              <table class="mira-table"><thead><tr><th>Nama Anggota</th><th>Prodi</th><th>Aksi</th></tr></thead><tbody>
+              <table class="mira-table"><thead><tr><th>Nama Anggota</th><th>Prodi &amp; Kuota</th><th>Aksi</th></tr></thead><tbody>
                 ${
                   draft.co_lecturers.length === 0
                     ? `<tr><td colspan="3" style="color:var(--text-muted);">Belum ada anggota dosen tambahan.</td></tr>`
                     : draft.co_lecturers
-                        .map(
-                          (m, i) => `<tr><td>${escHtml(m.name)}</td><td>${escHtml(m.prodi)}</td><td><button type="button" class="btn btn-outline btn-sm" data-rm-colec="${i}">Hapus</button></td></tr>`
-                        )
+                        .map((m, i) => {
+                          const mq = getLecturerQuotaFromUsage(quotaUsage, m, catalog);
+                          return `<tr><td>${escHtml(m.name)}</td><td>${escHtml(m.prodi || "-")} <span class="badge ${mq.can_be_member ? "badge-slate" : "badge-red"}">Anggota ${mq.member_used}/${mq.member_max}${mq.can_be_member ? "" : " — Kuota Penuh"}</span></td><td><button type="button" class="btn btn-outline btn-sm" data-rm-colec="${i}">Hapus</button></td></tr>`;
+                        })
                         .join("")
                 }
               </tbody></table>
@@ -1088,13 +1311,22 @@ export function renderProposalPage(container, ctx) {
 
     ${
       savedDrafts.length > 0
-        ? `<div class="card"><div class="card-header"><h3 class="card-title">${svgIcon("save")} Draf Usulan Tersimpan di Browser (${savedDrafts.length})</h3></div>
-           <div class="table-wrap"><table class="mira-table"><thead><tr><th>Judul</th><th>Skema</th><th>Total RAB</th><th>Diperbarui</th><th>Aksi</th></tr></thead><tbody>
+        ? `<div class="card"><div class="card-header"><h3 class="card-title">${svgIcon("save")} Draf &amp; Riwayat Usulan di Browser (${savedDrafts.length})</h3></div>
+           <div class="table-wrap"><table class="mira-table"><thead><tr><th>Judul</th><th>Skema</th><th>Status</th><th>Total RAB</th><th>Diperbarui</th><th>Aksi</th></tr></thead><tbody>
            ${savedDrafts
-             .map(
-               (d) => `<tr><td><b>${escHtml(d.title || "(Tanpa Judul)")}</b></td><td>${escHtml(d.grant_call_code)}</td><td>${escHtml(formatIdr(computeRabTotal(d.rab_items)))}</td><td>${escHtml((d.updated_at || "").slice(0, 16).replace("T", " "))}</td>
-               <td style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-outline btn-sm" data-load-draft="${escHtml(d.submission_id)}">Muat</button><button type="button" class="btn btn-danger btn-sm" data-del-draft="${escHtml(d.submission_id)}">${svgIcon("trash")} Hapus</button></td></tr>`
-             )
+             .map((d) => {
+               const dwf = String(d.workflow_state || "draft").toLowerCase();
+               const statusBadge =
+                 dwf === "submitted"
+                   ? `<span class="badge badge-blue">Terkirim (Aktif)</span>`
+                   : dwf === "rejected"
+                     ? `<span class="badge badge-red">Ditolak</span>`
+                     : dwf === "returned_for_revision"
+                       ? `<span class="badge badge-gold">Revisi 7 Hari</span>`
+                       : `<span class="badge badge-slate">Draf</span>`;
+               return `<tr><td><b>${escHtml(d.title || "(Tanpa Judul)")}</b></td><td>${escHtml(d.grant_call_code)}</td><td>${statusBadge}</td><td>${escHtml(formatIdr(computeRabTotal(d.rab_items)))}</td><td>${escHtml((d.updated_at || "").slice(0, 16).replace("T", " "))}</td>
+               <td style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-outline btn-sm" data-load-draft="${escHtml(d.submission_id)}">Muat</button><button type="button" class="btn btn-danger btn-sm" data-del-draft="${escHtml(d.submission_id)}">${svgIcon("trash")} Hapus</button></td></tr>`;
+             })
              .join("")}
            </tbody></table></div></div>`
         : ""
@@ -1181,12 +1413,12 @@ export function renderProposalPage(container, ctx) {
   container.querySelector("#btn-wiz-next")?.addEventListener("click", () => {
     if (draft.step < 4) {
       markStepTouched(draft, draft.step);
-      const stepCheck = validateProposalDraft(draft, currentGc);
+      const stepCheck = validateProposalDraft(draft, currentGc, null, quotaCtx);
       const errsOnStep = stepCheck.stepErrors?.[draft.step] || [];
       if (errsOnStep.length > 0) {
         rerender();
         focusFirstErrorOnStep(draft.step, stepCheck);
-        onToast(`Lengkapi isian wajib pada Langkah ${draft.step} sebelum melanjutkan.`, true);
+        onToast(stepCheck.fieldErrors?.[errsOnStep[0]] || `Lengkapi isian wajib pada Langkah ${draft.step} sebelum melanjutkan.`, true);
         return;
       }
       draft.step += 1;
@@ -1235,7 +1467,7 @@ export function renderProposalPage(container, ctx) {
   container.querySelector("#btn-export-proposal")?.addEventListener("click", () => {
     draft._submitAttempted = true;
     markAllTouched(draft);
-    const check = validateProposalDraft(draft, currentGc);
+    const check = validateProposalDraft(draft, currentGc, null, quotaCtx);
     if (!check.ok) {
       const firstBadStep = [1, 2, 3, 4].find((s) => (check.stepErrors?.[s] || []).length > 0) || draft.step;
       draft.step = firstBadStep;
@@ -1245,9 +1477,12 @@ export function renderProposalPage(container, ctx) {
       return;
     }
     try {
-      const payload = buildProposalSubmissionPayload(draft, currentGc, lecturer.profile);
+      const payload = buildProposalSubmissionPayload(draft, currentGc, lecturer.profile, quotaCtx);
       downloadJson(`mira_usulan_${draft.submission_id}.json`, payload);
-      onToast("JSON Usulan berhasil diunduh untuk diimpor LP2M.");
+      draft.workflow_state = "submitted";
+      upsertProposalDraft(userHash, draft);
+      onToast("JSON Usulan berhasil diunduh untuk diimpor LP2M. Kuota pengusulan diperbarui.");
+      rerender();
     } catch (err) {
       onToast(err.message, true);
     }
@@ -1371,7 +1606,17 @@ export function renderProposalPage(container, ctx) {
   container.querySelector("#btn-add-co-lecturer")?.addEventListener("click", () => {
     const sel = container.querySelector("#wiz-add-lecturer-sel");
     const chosen = lecturersDir.find((l) => l.key === sel?.value);
-    if (chosen && !draft.co_lecturers.some((m) => m.key === chosen.key)) {
+    if (!chosen) return;
+    if (chosen.key === lecturer.profile.key || chosen.key === draft.leader?.key) {
+      onToast(`Dosen [${chosen.name}] tidak boleh merangkap sebagai Ketua sekaligus Anggota pada usulan yang sama.`, true);
+      return;
+    }
+    const chosenQ = getLecturerQuotaFromUsage(quotaUsage, chosen.key, catalog);
+    if (chosenQ.member_max > 0 && !chosenQ.can_be_member) {
+      onToast(`Kuota Anggota untuk [${chosen.name}] pada gelombang [${currentGc?.code || "-"}] sudah penuh (${chosenQ.member_used}/${chosenQ.member_max}).`, true);
+      return;
+    }
+    if (!draft.co_lecturers.some((m) => m.key === chosen.key)) {
       draft.co_lecturers.push({ key: chosen.key, name: chosen.name, prodi: chosen.prodi, sinta_id: chosen.sinta_id });
       rerender("wiz-add-lecturer-sel");
     }
