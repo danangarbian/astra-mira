@@ -267,6 +267,133 @@ function parseCurrencyIdr(raw) {
   return Number(s.replace(",", ".")) || 0;
 }
 
+function detectCsvDelimiter(lines) {
+  let semiScore = 0;
+  let commaScore = 0;
+  for (const ln of lines.slice(0, 40)) {
+    let inQuotes = false;
+    let sc = 0;
+    let cc = 0;
+    for (let i = 0; i < ln.length; i += 1) {
+      const ch = ln[i];
+      if (ch === '"') {
+        inQuotes = !inQuotes;
+      } else if (!inQuotes) {
+        if (ch === ";") sc += 1;
+        else if (ch === ",") cc += 1;
+      }
+    }
+    if (sc >= 2 || cc >= 2) {
+      semiScore += sc;
+      commaScore += cc;
+    }
+  }
+  if (semiScore === 0 && commaScore === 0) {
+    const first = lines[0] || "";
+    return first.split(";").length > first.split(",").length ? ";" : ",";
+  }
+  return semiScore > commaScore ? ";" : ",";
+}
+
+function isMeaningfulBimaCell(val) {
+  const s = String(val ?? "").trim();
+  return Boolean(s && !["-", "--", "N/A", "NA", "NONE", "NULL"].includes(s.toUpperCase()));
+}
+
+function extractDomainHintFromGrid(grid) {
+  for (const row of grid.slice(0, 40)) {
+    const joined = row.map((c) => String(c || "").trim()).filter(Boolean).join(" ").toLowerCase();
+    if (!joined) continue;
+    if (joined.includes("report title") || joined.includes("monitoring usulan") || joined.includes("hasil review")) {
+      if (joined.includes("pengabdian") || /\bpkm\b/.test(joined)) return "pkm";
+      if (joined.includes("penelitian")) return "research";
+    }
+  }
+  return null;
+}
+
+function scoreCsvHeaderRow(row, remainingRows, mode) {
+  const normCells = row.map(normHeaderToken).filter(Boolean);
+  if (normCells.length === 0) return -1000;
+  const cellSet = new Set(normCells);
+  const hasTitle = normCells.some((nh) =>
+    ["judul", "judul usulan", "judul penelitian", "judul pengabdian", "judul kegiatan", "title"].includes(nh)
+  );
+  const hasExtKey = normCells.some((nh) => ["external key", "external_key", "kode eksternal"].includes(nh));
+  const hasLeaderOrId = normCells.some((nh) =>
+    [
+      "nama ketua", "ketua pengusul", "ketua peneliti", "ketua pelaksana",
+      "nama pengusul", "pengusul", "ketua", "leader name",
+      "nidn", "nidn ketua", "nidn/nuptk", "nuptk", "id pengusul",
+    ].includes(nh)
+  );
+  const hasDppmComment = normCells.some((nh) =>
+    [
+      "komentar seleksi", "komentar evaluasi", "catatan reviewer",
+      "komentar reviewer", "catatan penilai", "komentar penilai",
+      "hasil review", "komentar",
+    ].some((mk) => nh.includes(mk))
+  );
+  const hasExecCol = normCells.some((nh) =>
+    [
+      "pdf proposal", "catatan reviewer pelaksanaan", "laporan kemajuan",
+      "monev", "laporan akhir", "proposal pdf url", "progress report pdf url",
+      "monev pdf url", "final report pdf url",
+    ].some((ek) => nh.includes(ek))
+  );
+  if ((cellSet.has("total usulan") || cellSet.has("perguruan tinggi")) && !hasTitle) {
+    return -1000;
+  }
+  if (mode === "proposals") {
+    if (!(hasTitle && (hasLeaderOrId || normCells.some((nh) => nh.includes("skema") || nh.includes("status"))))) return 0;
+    let sc = hasTitle && hasLeaderOrId ? 100 : 45;
+    for (const bk of ["status pendanaan", "tahun pelaksanaan", "nuptk", "nidn", "nama ketua", "nama skema", "dana disetujui", "batch kontrak"]) {
+      if (cellSet.has(bk)) sc += 15;
+    }
+    return sc + (remainingRows > 0 ? 10 : 0);
+  }
+  if (mode === "rejected-reviews") {
+    if (!(hasTitle && (hasDppmComment || hasLeaderOrId))) return 0;
+    let sc = hasTitle && hasDppmComment ? 100 : 40;
+    for (const nh of normCells) {
+      if (["komentar seleksi administrasi 1", "komentar evaluasi dokumen 1", "komentar evaluasi dokumen 2", "catatan reviewer", "komentar reviewer"].some((bk) => nh.includes(bk))) {
+        sc += 20;
+      }
+    }
+    return sc + (remainingRows > 0 ? 10 : 0);
+  }
+  if (mode === "execution-docs") {
+    if (!((hasExtKey || hasTitle) && (hasExecCol || hasExtKey))) return 0;
+    return (hasExecCol ? 100 : 45) + (remainingRows > 0 ? 10 : 0);
+  }
+  return normCells.length >= 2 ? 10 : 0;
+}
+
+function isNonDataCsvRow(row, normHeaders, titleIdx = -1) {
+  const vals = row.map((c) => String(c || "").trim());
+  const nonEmpty = vals.filter(Boolean);
+  if (nonEmpty.length === 0) return true;
+  const joinedLow = nonEmpty.join(" ").toLowerCase();
+  if (
+    nonEmpty.length <= 3 &&
+    ["report title", "monitoring usulan", "perguruan tinggi :", "generate on", "kode verifikasi", "hasil review dppm"].some(
+      (p) => joinedLow.startsWith(p) || joinedLow.includes(p)
+    )
+  ) {
+    return true;
+  }
+  const nonEmptyHdrCnt = normHeaders.filter(Boolean).length;
+  const matchesHdr = normHeaders.filter((nh, idx) => nh && normHeaderToken(vals[idx] || "") === nh).length;
+  if (nonEmptyHdrCnt > 0 && matchesHdr >= Math.min(3, nonEmptyHdrCnt)) return true;
+  const firstTok = nonEmpty[0].toUpperCase();
+  const titleTok = titleIdx >= 0 ? String(vals[titleIdx] || "").trim().toUpperCase() : "";
+  if (["TOTAL", "JUMLAH", "SUBTOTAL"].includes(firstTok) && (!titleTok || ["TOTAL", "JUMLAH", "-"].includes(titleTok))) {
+    return true;
+  }
+  if (["TOTAL", "JUMLAH"].includes(titleTok)) return true;
+  return false;
+}
+
 export function parseBimaDelimitedText(rawText, mode = "proposals", catalog = {}) {
   const lines = String(rawText || "")
     .replace(/^\uFEFF/, "")
@@ -275,28 +402,40 @@ export function parseBimaDelimitedText(rawText, mode = "proposals", catalog = {}
   if (lines.length < 2) {
     throw new Error("Berkas CSV kosong atau tidak memiliki baris data.");
   }
-  const delim = lines[0].split(";").length > lines[0].split(",").length ? ";" : ",";
+  const delim = detectCsvDelimiter(lines);
   const grid = lines.map((l) => parseCsvLine(l, delim));
-  const markers = ["judul", "tahun", "ketua", "pengusul", "skema", "status", "komentar", "catatan"];
+  const domainHint = extractDomainHintFromGrid(grid);
+
+  let bestScore = -1;
   let headerIdx = 0;
-  for (let i = 0; i < Math.min(10, grid.length); i += 1) {
-    const hits = grid[i].filter((c) => markers.some((m) => String(c || "").toLowerCase().includes(m))).length;
-    if (hits >= 2) {
+  for (let i = 0; i < Math.min(250, grid.length); i += 1) {
+    const sc = scoreCsvHeaderRow(grid[i], grid.length - i - 1, mode);
+    if (sc > bestScore) {
+      bestScore = sc;
       headerIdx = i;
-      break;
     }
   }
   const headers = grid[headerIdx].map(normHeaderToken);
-  const dataRows = grid.slice(headerIdx + 1);
+  const titleHdrIdx = headers.findIndex((nh) =>
+    ["judul", "judul usulan", "judul penelitian", "judul pengabdian", "judul kegiatan", "title"].includes(nh)
+  );
+  const dataRows = grid.slice(headerIdx + 1).filter((r) => !isNonDataCsvRow(r, headers, titleHdrIdx));
 
-  const findCol = (aliases) => {
+  const usedCols = new Set();
+  const findCol = (aliases, excludes = []) => {
     for (const a of aliases) {
-      const exact = headers.findIndex((h) => h === a);
-      if (exact >= 0) return exact;
+      const exact = headers.findIndex((h, idx) => !usedCols.has(idx) && h && !excludes.includes(h) && h === a);
+      if (exact >= 0) {
+        usedCols.add(exact);
+        return exact;
+      }
     }
     for (const a of aliases) {
-      const part = headers.findIndex((h) => h.includes(a));
-      if (part >= 0) return part;
+      const part = headers.findIndex((h, idx) => !usedCols.has(idx) && h && !excludes.includes(h) && h.includes(a));
+      if (part >= 0) {
+        usedCols.add(part);
+        return part;
+      }
     }
     return -1;
   };
@@ -305,29 +444,60 @@ export function parseBimaDelimitedText(rawText, mode = "proposals", catalog = {}
   const normName = (s) =>
     String(s || "")
       .toLowerCase()
-      .replace(/\b(prof|dr|ir|drs|dra|se|st|skom|spd|sh|mm|mkom|mt|msi|mpd|phd)\b\.?/g, "")
+      .replace(
+        /\b(prof|dr|ir|drs|dra|hj|h|phd|se|st|skom|ssn|sds|spd|sh|ssos|spsi|ssi|sak|sikom|sm|sstat|sip|sap|mm|mkom|mt|mak|msa|msn|mds|mpd|msi|mh|msc|mba|ma|mpsi|map|mikom|ak|ca|cpa|cra|cpma|bkp|apt|ss|mhkes|skm|mkes|drg|sp|eng|meng|beng|bsc|bba|msak|ms|mtrkom|makt|mhum|msos|mp|si|kom)\b\.?/g,
+        ""
+      )
       .replace(/[^a-z0-9]/g, "");
 
   if (mode === "rejected-reviews") {
-    const cTitle = findCol(["judul usulan", "judul", "title"]);
-    const cYear = findCol(["tahun", "thn"]);
-    const cLeader = findCol(["nama ketua", "ketua", "pengusul"]);
-    const cScore = findCol(["skor", "nilai"]);
-    const cComment = findCol(["catatan reviewer", "komentar reviewer", "catatan", "komentar", "rekomendasi"]);
-    if (cTitle < 0 || cComment < 0) {
+    const cTitle = findCol(["judul usulan", "judul penelitian", "judul pengabdian", "judul", "title"]);
+    const cYear = findCol(["tahun pelaksanaan", "tahun usulan", "tahun", "thn"], ["tahun ke"]);
+    const cLeader = findCol(["nama ketua", "ketua pengusul", "nama pengusul", "pengusul", "ketua", "leader name"]);
+    const cScore = findCol(["skor penilaian", "nilai akhir", "skor", "nilai", "score"]);
+    const cAdmin = findCol(["komentar seleksi administrasi 1", "komentar seleksi administrasi", "seleksi administrasi"]);
+    const cEval1 = findCol(["komentar evaluasi dokumen 1", "evaluasi dokumen 1", "komentar reviewer 1"]);
+    const cEval2 = findCol(["komentar evaluasi dokumen 2", "evaluasi dokumen 2", "komentar reviewer 2"]);
+    const cComment = findCol(["catatan reviewer", "komentar reviewer", "komentar penilai", "catatan penilai", "catatan", "komentar", "rekomendasi", "hasil review"]);
+    const hasBima3Cols = cAdmin >= 0 || cEval1 >= 0 || cEval2 >= 0;
+    if (cTitle < 0 || (cComment < 0 && !hasBima3Cols)) {
       throw new Error("Kolom wajib Judul dan Catatan Reviewer tidak ditemukan pada berkas Hasil Review DPPM.");
     }
     const items = [];
     for (const r of dataRows) {
       const title = String(r[cTitle] || "").trim();
-      const comment = String(r[cComment] || "").trim();
-      if (!title || !comment) continue;
+      if (!title || title.length < 4) continue;
       const score = cScore >= 0 ? String(r[cScore] || "").trim() : "";
+      let reviewer_notes_dppm = "";
+      if (hasBima3Cols) {
+        const adm = cAdmin >= 0 ? String(r[cAdmin] || "").trim() : "";
+        const ev1 = cEval1 >= 0 ? String(r[cEval1] || "").trim() : "";
+        const ev2 = cEval2 >= 0 ? String(r[cEval2] || "").trim() : "";
+        const parts = [];
+        if (isMeaningfulBimaCell(score)) parts.push(`[Skor DPPM: ${score}]`);
+        if (isMeaningfulBimaCell(adm)) parts.push(`[Seleksi Administrasi] ${adm}`);
+        const hasE1 = isMeaningfulBimaCell(ev1);
+        const hasE2 = isMeaningfulBimaCell(ev2);
+        if (hasE1) parts.push(`[Evaluasi Substansi — Reviewer 1] ${ev1}`);
+        if (hasE2) parts.push(`[Evaluasi Substansi — Reviewer 2] ${ev2}`);
+        if (!hasE1 && !hasE2 && (parts.length > 0 || ev1 === "-" || ev2 === "-" || adm === "-")) {
+          parts.push("(Gugur pada tahap Seleksi Administrasi)");
+        }
+        reviewer_notes_dppm = parts.join("\n").trim();
+      } else {
+        const comment = cComment >= 0 ? String(r[cComment] || "").trim() : "";
+        if (isMeaningfulBimaCell(comment)) {
+          reviewer_notes_dppm = isMeaningfulBimaCell(score) ? `[Skor DPPM: ${score}] ${comment}` : comment;
+        }
+      }
+      if (!reviewer_notes_dppm) continue;
+      const yrDigits = cYear >= 0 ? String(r[cYear] || "").replace(/\D/g, "") : "";
+      const yrNum = yrDigits ? Number(yrDigits) : null;
       items.push({
-        fiscal_year: cYear >= 0 ? Number(String(r[cYear] || "").replace(/\D/g, "")) || new Date().getFullYear() : new Date().getFullYear(),
+        fiscal_year: yrNum && yrNum >= 2000 && yrNum <= 2100 ? yrNum : null,
         title,
         leader_name: cLeader >= 0 ? String(r[cLeader] || "").trim() : "",
-        reviewer_notes_dppm: score ? `[Skor DPPM: ${score}] ${comment}` : comment,
+        reviewer_notes_dppm,
       });
     }
     return { mode, total: items.length, items };
@@ -335,7 +505,7 @@ export function parseBimaDelimitedText(rawText, mode = "proposals", catalog = {}
 
   if (mode === "execution-docs") {
     const cExtKey = findCol(["external key", "external_key", "kode eksternal", "kode"]);
-    const cYear = findCol(["tahun pelaksanaan", "tahun usulan", "tahun", "thn"]);
+    const cYear = findCol(["tahun pelaksanaan", "tahun usulan", "tahun", "thn"], ["tahun ke"]);
     const cLeader = findCol(["nama ketua", "ketua pengusul", "ketua", "pengusul"]);
     const cTitle = findCol(["judul usulan", "judul penelitian", "judul pengabdian", "judul", "title"]);
     const cProp = findCol(["tautan pdf proposal disetujui", "pdf proposal disetujui", "pdf proposal", "tautan proposal", "proposal_pdf_url"]);
@@ -388,15 +558,20 @@ export function parseBimaDelimitedText(rawText, mode = "proposals", catalog = {}
     return { mode, total: items.length, items, invalidUrls };
   }
 
-  const cYear = findCol(["tahun pelaksanaan", "tahun usulan", "tahun", "thn"]);
-  const cLeader = findCol(["nama ketua", "ketua pengusul", "ketua", "pengusul"]);
-  const cTitle = findCol(["judul usulan", "judul penelitian", "judul pengabdian", "judul", "title"]);
-  const cScheme = findCol(["nama skema", "skema", "program"]);
-  const cDomain = findCol(["jenis kegiatan", "bidang", "kategori", "jenis"]);
-  const cStatus = findCol(["status usulan", "hasil seleksi", "status", "keterangan"]);
+  const cYear = findCol(["tahun pelaksanaan", "fiscal_year", "tahun usulan", "tahun", "thn", "periode"], ["tahun ke"]);
+  const cPropYear = findCol(["tahun usulan"], ["tahun ke"]);
+  const cLeader = findCol(["nama ketua", "ketua pengusul", "ketua peneliti", "ketua pelaksana", "nama pengusul", "ketua", "pengusul"]);
+  const cTitle = findCol(["judul usulan", "judul penelitian", "judul pengabdian", "judul kegiatan", "judul", "title"]);
+  const cScheme = findCol(["nama skema", "skema hibah", "skema", "program"]);
+  const cSchemeAbbr = findCol(["singkatan skema", "singkatan"]);
+  const cDomain = findCol(["jenis kegiatan", "domain", "kategori", "jenis", "bidang"], ["bidang fokus"]);
+  const cStatusPendanaan = findCol(["status pendanaan", "hasil seleksi", "status usulan", "keputusan", "funding_status", "keterangan", "status"], ["status submit", "status approval"]);
+  const cStatusApproval = findCol(["status approval", "approval"]);
+  const cStatusSubmit = findCol(["status submit", "submit"]);
   const cProposed = findCol(["dana usulan", "usulan dana"]);
-  const cApproved = findCol(["dana disetujui", "besaran dana", "dana"]);
+  const cApproved = findCol(["dana disetujui", "besaran dana", "dana hibah", "dana"]);
   const cContract = findCol(["nomor kontrak", "no kontrak", "no sk"]);
+  const cBatch = findCol(["batch kontrak", "batch"]);
   if (cTitle < 0) {
     throw new Error("Kolom wajib Judul tidak ditemukan pada berkas Monitoring Usulan BIMA.");
   }
@@ -406,17 +581,66 @@ export function parseBimaDelimitedText(rawText, mode = "proposals", catalog = {}
     const title = String(r[cTitle] || "").trim();
     if (title.length < 4) continue;
     const yrRaw = cYear >= 0 ? String(r[cYear] || "").replace(/\D/g, "") : "";
-    const fiscal_year = yrRaw ? Number(yrRaw) : new Date().getFullYear();
+    const propYrRaw = cPropYear >= 0 ? String(r[cPropYear] || "").replace(/\D/g, "") : "";
+    const yrNum = yrRaw ? Number(yrRaw) : 0;
+    const propYrNum = propYrRaw ? Number(propYrRaw) : 0;
+    const fiscal_year =
+      yrNum >= 2000 && yrNum <= 2100
+        ? yrNum
+        : propYrNum >= 2000 && propYrNum <= 2100
+          ? propYrNum
+          : new Date().getFullYear();
+
     const leader_name = cLeader >= 0 ? String(r[cLeader] || "").trim() : "";
     const matchedLec = dirs.find((d) => normName(d.name) === normName(leader_name));
-    const scheme_name = cScheme >= 0 ? String(r[cScheme] || "").trim() || "Hibah BIMA" : "Hibah BIMA";
+    const rawScheme = cScheme >= 0 ? String(r[cScheme] || "").trim() : "";
+    const rawAbbr = cSchemeAbbr >= 0 ? String(r[cSchemeAbbr] || "").trim() : "";
+    const scheme_name =
+      rawScheme && isMeaningfulBimaCell(rawAbbr) && !rawScheme.toLowerCase().includes(rawAbbr.toLowerCase())
+        ? `${rawScheme} (${rawAbbr})`
+        : rawScheme || (isMeaningfulBimaCell(rawAbbr) ? rawAbbr : "") || "Hibah BIMA";
+
     const domHay = `${cDomain >= 0 ? r[cDomain] || "" : ""} ${scheme_name}`.toLowerCase();
-    const domain = domHay.includes("pengabdian") || /\bpkm\b/.test(domHay) ? "pkm" : "research";
-    const stRaw = (cStatus >= 0 ? String(r[cStatus] || "") : "").toLowerCase();
+    let domain = "research";
+    if (
+      domHay.includes("pengabdian") ||
+      domHay.includes("pemberdayaan") ||
+      domHay.includes("kemitraan masyarakat") ||
+      domHay.includes("kosabangsa") ||
+      /\bpkm\b/.test(domHay)
+    ) {
+      domain = "pkm";
+    } else if (domHay.includes("penelitian") || /\bresearch\b/.test(domHay)) {
+      domain = "research";
+    } else if (domainHint === "pkm" || domainHint === "research") {
+      domain = domainHint;
+    }
+
+    const stRaw = (cStatusPendanaan >= 0 ? String(r[cStatusPendanaan] || "") : "").trim().toLowerCase();
+    const stApp = (cStatusApproval >= 0 ? String(r[cStatusApproval] || "") : "").trim().toLowerCase();
+    const stSub = (cStatusSubmit >= 0 ? String(r[cStatusSubmit] || "") : "").trim().toLowerCase();
     let funding_status = "submitted";
-    if (stRaw.includes("tolak") || stRaw.includes("tidak") || stRaw.includes("reject")) funding_status = "rejected";
-    else if (stRaw.includes("selesai")) funding_status = "completed";
-    else if (stRaw.includes("didanai") || stRaw.includes("setuju") || stRaw.includes("lolos")) funding_status = "funded";
+    if (stRaw && !["-", "--", "0", "n/a", "na"].includes(stRaw)) {
+      if (stRaw.includes("tidak didanai") || stRaw.includes("tidak lolos") || stRaw.includes("tolak") || stRaw.includes("reject") || stRaw.includes("gagal")) {
+        funding_status = "rejected";
+      } else if (stRaw.includes("selesai") || stRaw.includes("complete")) {
+        funding_status = "completed";
+      } else if (stRaw.includes("berjalan") || stRaw.includes("ongoing") || stRaw.includes("pelaksanaan")) {
+        funding_status = "ongoing";
+      } else if (stRaw.includes("didanai") || stRaw.includes("setuju") || stRaw.includes("lolos") || stRaw.includes("pendanaan")) {
+        funding_status = "funded";
+      }
+    } else if (stSub === "draft" || stApp.includes("belum")) {
+      funding_status = "submitted";
+    }
+
+    const rawContract = cContract >= 0 ? String(r[cContract] || "").trim() : "";
+    const rawBatch = cBatch >= 0 ? String(r[cBatch] || "").trim() : "";
+    const contract_number = isMeaningfulBimaCell(rawContract)
+      ? rawContract
+      : isMeaningfulBimaCell(rawBatch)
+        ? rawBatch
+        : "";
 
     items.push(
       normalizeExternalRecord({
@@ -431,7 +655,7 @@ export function parseBimaDelimitedText(rawText, mode = "proposals", catalog = {}
         funding_status,
         proposed_amount: cProposed >= 0 ? parseCurrencyIdr(r[cProposed]) : 0,
         approved_amount: cApproved >= 0 ? parseCurrencyIdr(r[cApproved]) : 0,
-        contract_number: cContract >= 0 ? String(r[cContract] || "").trim() : "",
+        contract_number,
       })
     );
   }

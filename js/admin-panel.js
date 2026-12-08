@@ -1275,11 +1275,30 @@ export function renderAdminPage(container, ctx) {
         }
       } else if (mode === "rejected-reviews") {
         const normT = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-        const values = Array.from(map.values());
+        const normL = (s) =>
+          String(s || "")
+            .toLowerCase()
+            .replace(/\b(prof|dr|ir|drs|dra|hj|h|phd|se|st|skom|spd|sh|mm|mkom|mt|msi|mpd|ms|ssos|spsi|ssi|sak)\b\.?/g, "")
+            .replace(/[^a-z0-9]/g, "");
+        const values = Array.from(map.values()).sort((a, b) => Number(b.fiscal_year || 0) - Number(a.fiscal_year || 0));
         for (const rev of parsed.items) {
-          const match = values.find(
-            (v) => v.source_type === "bima" && normT(v.title) === normT(rev.title) && Number(v.fiscal_year) === Number(rev.fiscal_year)
+          let cands = values.filter(
+            (v) => v.source_type === "bima" && normT(v.title) === normT(rev.title) && (!rev.fiscal_year || Number(v.fiscal_year) === Number(rev.fiscal_year))
           );
+          if (cands.length === 0 && rev.fiscal_year) {
+            cands = values.filter((v) => v.source_type === "bima" && normT(v.title) === normT(rev.title));
+          }
+          if (cands.length > 1 && rev.leader_name) {
+            const byLeader = cands.filter((c) => normL(c.leader_name) === normL(rev.leader_name));
+            if (byLeader.length > 0) cands = byLeader;
+          }
+          const latestYr = cands.length > 0 ? Math.max(...cands.map((c) => Number(c.fiscal_year || 0))) : 0;
+          const latestCands = cands.filter((c) => Number(c.fiscal_year || 0) === latestYr);
+          const match =
+            latestCands.find((c) => c.funding_status === "rejected") ||
+            latestCands.find((c) => c.funding_status === "submitted") ||
+            latestCands[0] ||
+            null;
           if (match) {
             match.reviewer_notes_dppm = rev.reviewer_notes_dppm;
             if (match.funding_status === "submitted") match.funding_status = "rejected";
