@@ -6,7 +6,7 @@
 
 > **MIRA** (*Management of Institutional Research & Academic-grants*) — Portal web dosen bergaya **BIMA Kemdiktisaintek** untuk ekosistem **ASTRA — LP2M Institut Teknologi dan Bisnis Asia Malang (072023)**.
 
-## Ringkasan Katalog (`2026-12-08T08:25:15Z`)
+## Ringkasan Katalog (`2026-12-08T08:37:57Z`)
 - **Total Dosen Terautentikasi (`auth_directory.json` v1.1)**: **84**
 - **Riwayat Penelitian**: **804** proyek • **PkM**: **254** proyek
 - **Publikasi LP2M**: **1,971** • **Tautan Riset ↔ Publikasi**: **286** (`276` matched)

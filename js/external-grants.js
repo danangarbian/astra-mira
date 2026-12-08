@@ -148,15 +148,26 @@ export function saveAdminExternalOverlay(items, storage = globalThis.localStorag
   }
 }
 
-export function getMergedExternalGrantsForLecturer(catalog, lecturer, userHash, storage = globalThis.localStorage) {
+export function getMergedExternalGrantsForLecturer(
+  catalog,
+  lecturer,
+  userHash,
+  storage = globalThis.localStorage,
+  options = {}
+) {
+  const showAllCampus = Boolean(options?.isAdmin);
   const lecKey = String(lecturer?.profile?.key || "").trim();
   const fromLecturer = Array.isArray(lecturer?.external_grants) ? lecturer.external_grants : [];
   const fromCatalog = Array.isArray(catalog?.external_grants)
-    ? catalog.external_grants.filter((g) => String(g.leader_key || "") === lecKey)
+    ? showAllCampus
+      ? catalog.external_grants
+      : catalog.external_grants.filter((g) => String(g.leader_key || "") === lecKey)
     : [];
-  const fromOverlay = loadAdminExternalOverlay(storage).filter(
-    (g) => !lecKey || String(g.leader_key || "") === lecKey || String(g.leader_name || "").toLowerCase() === String(lecturer?.profile?.display_name || "").toLowerCase()
-  );
+  const fromOverlay = showAllCampus
+    ? loadAdminExternalOverlay(storage)
+    : loadAdminExternalOverlay(storage).filter(
+        (g) => !lecKey || String(g.leader_key || "") === lecKey || String(g.leader_name || "").toLowerCase() === String(lecturer?.profile?.display_name || "").toLowerCase()
+      );
   const fromUser = loadSavedExternalGrants(userHash, storage);
 
   const byKey = new Map();
@@ -764,7 +775,10 @@ export function renderExternalGrantsPage(container, ctx) {
     },
   });
 
-  const allRecords = getMergedExternalGrantsForLecturer(catalog, lecturer, userHash);
+  const isAdminView = Boolean(authAdapter?.isAdmin?.());
+  const allRecords = getMergedExternalGrantsForLecturer(catalog, lecturer, userHash, globalThis.localStorage, {
+    isAdmin: isAdminView,
+  });
   const years = Array.from(new Set(allRecords.map((r) => Number(r.fiscal_year || 0)).filter(Boolean))).sort((a, b) => b - a);
   const filtered = allRecords.filter((r) => {
     if (extState.yearFilter !== "all" && String(r.fiscal_year) !== String(extState.yearFilter)) return false;
@@ -801,7 +815,7 @@ export function renderExternalGrantsPage(container, ctx) {
         <div class="kpi-card green">
           <div class="kpi-label">Hibah Disetujui / Didanai</div>
           <div class="kpi-value">${escHtml(fundedCnt)}</div>
-          <div class="kpi-sub">Total tercatat atas nama Anda</div>
+          <div class="kpi-sub">${isAdminView ? "Total tercatat lintas dosen kampus" : "Total tercatat atas nama Anda"}</div>
         </div>
         <div class="kpi-card gold">
           <div class="kpi-label">Usulan BIMA Ditolak</div>
@@ -815,7 +829,7 @@ export function renderExternalGrantsPage(container, ctx) {
         </div>
       </div>
 
-      <h3 style="margin:0 0 10px;font-size:15px;color:var(--bima-navy);">1. Daftar Hibah Eksternal Saya (BIMA &amp; Non-BIMA)</h3>
+      <h3 style="margin:0 0 10px;font-size:15px;color:var(--bima-navy);">${isAdminView ? "1. Daftar Hibah Eksternal Kampus (Mode Admin LP2M — Semua Dosen)" : "1. Daftar Hibah Eksternal Saya (BIMA &amp; Non-BIMA)"}</h3>
       <div class="grid-4" style="margin-bottom:14px;">
         <div class="form-group" style="margin-bottom:0;">
           <label class="form-label" for="ext-filter-year">Filter Tahun</label>

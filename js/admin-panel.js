@@ -616,7 +616,7 @@ export function renderAdminPage(container, ctx) {
           <div class="alert alert-info" style="margin-bottom:12px;">
             ${
               localActive
-                ? `<b>Server Kontrol Lokal Aktif:</b> Unggah langsung berkas Excel (<code>.xlsx</code> / <code>.xls</code>) atau <code>.csv</code> BIMA untuk pratinjau otomatis dan simpan permanen ke database dalam 1 klik.`
+                ? `<b>Server Kontrol Lokal Aktif:</b> Unggah langsung berkas Excel (<code>.xlsx</code> / <code>.xls</code>) atau <code>.csv</code> BIMA untuk pratinjau otomatis dan simpan permanen ke database dalam 1 klik. <b>Urutan wajib:</b> impor <i>1. Monitoring Usulan</i> &rarr; Simpan Permanen terlebih dahulu, lalu <i>2. Hasil Review DPPM</i> &rarr; Simpan Permanen agar catatan penolakan otomatis menempel pada usulan dosen.`
                 : `<b>Mode Web Statis:</b> Mendukung pratinjau langsung berkas <code>.csv</code> di browser untuk ketiga mode. Untuk impor berkas Excel (<code>.xlsx</code> / <code>.xls</code>) langsung ke database, jalankan <code>BUKA_MIRA_WEB.bat</code> atau buka Back-Office Laravel (<code>/nova/external-grants</code>).`
             }
           </div>
@@ -729,11 +729,23 @@ export function renderAdminPage(container, ctx) {
                                 <b>${escHtml(item.title)}</b>
                                 <div style="font-size:12px;color:var(--text-muted);">${escHtml(item.leader_name || "-")} &bull; ${escHtml(item.scheme_name || "-")}</div>
                               </td>
-                              <td>${escHtml(EXTERNAL_STATUS_LABELS[item.funding_status] || item.funding_status)}</td>
+                              <td>
+                                <div>${escHtml(EXTERNAL_STATUS_LABELS[item.funding_status] || item.funding_status)}</div>
+                                ${
+                                  item.reviewer_notes_dppm
+                                    ? `<span class="badge badge-gold" style="margin-top:4px;">Ada Catatan DPPM</span>`
+                                    : ""
+                                }
+                              </td>
                               <td><b>${comp.score}/5</b></td>
                               <td><span class="badge ${item.verification_status === "verified" ? "badge-green" : item.verification_status === "needs_update" ? "badge-gold" : "badge-slate"}">${escHtml(EXTERNAL_VERIFICATION_LABELS[item.verification_status] || item.verification_status)}</span></td>
                               <td>
                                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                                  ${
+                                    item.reviewer_notes_dppm || item.funding_status === "rejected"
+                                      ? `<button type="button" class="btn btn-gold btn-sm" data-adm-ext-dppm="${escHtml(item.external_key)}">${svgIcon("eye")} Catatan DPPM</button>`
+                                      : ""
+                                  }
                                   <button type="button" class="btn btn-primary btn-sm" data-adm-ext-verify="${escHtml(item.external_key)}" data-adm-ext-st="verified">Verifikasi</button>
                                   <button type="button" class="btn btn-outline btn-sm" data-adm-ext-verify="${escHtml(item.external_key)}" data-adm-ext-st="needs_update">Perlu Update</button>
                                 </div>
@@ -745,6 +757,29 @@ export function renderAdminPage(container, ctx) {
               </tbody>
             </table>
           </div>
+          ${(() => {
+            const activeDppm = state.admExtDppmKey ? campusExt.find((x) => x.external_key === state.admExtDppmKey) : null;
+            if (!activeDppm) return "";
+            return `
+              <div class="mira-modal-backdrop" id="adm-ext-dppm-backdrop">
+                <div class="mira-modal" role="dialog" aria-modal="true" aria-labelledby="adm-ext-dppm-title">
+                  <div class="mira-modal-header">
+                    <h3 class="mira-modal-title" id="adm-ext-dppm-title">Catatan Reviewer DPPM — Usulan BIMA</h3>
+                    <button type="button" class="mira-modal-close" id="btn-adm-ext-dppm-close" aria-label="Tutup dialog">${svgIcon("x")}</button>
+                  </div>
+                  <div class="mira-modal-body">
+                    <p style="margin:0 0 4px;font-weight:700;">${escHtml(activeDppm.title)} (${escHtml(activeDppm.fiscal_year)})</p>
+                    <p style="margin:0 0 10px;font-size:12.5px;color:var(--text-secondary);">Ketua: <b>${escHtml(activeDppm.leader_name || "-")}</b> &bull; Skema: <b>${escHtml(activeDppm.scheme_name || "-")}</b></p>
+                    <div class="alert alert-warn" style="margin-bottom:0;white-space:pre-line;">
+                      ${escHtml(activeDppm.reviewer_notes_dppm || "Catatan reviewer DPPM belum tersedia untuk usulan ini. Pastikan berkas Hasil Review DPPM sudah diimpor setelah Monitoring Usulan.")}
+                    </div>
+                  </div>
+                  <div class="mira-modal-footer">
+                    <button type="button" class="btn btn-primary btn-sm" id="btn-adm-ext-dppm-ok">Tutup</button>
+                  </div>
+                </div>
+              </div>`;
+          })()}
         </div>
       `;
     })()}
@@ -767,15 +802,32 @@ export function renderAdminPage(container, ctx) {
     container.querySelector("#btn-adm-open-push")?.focus();
   };
 
-  if (state.showGitPushModal && typeof document !== "undefined") {
+  const closeAdmDppmModal = () => {
+    state.admExtDppmKey = null;
+    if (state._admEscHandler && typeof document !== "undefined") {
+      document.removeEventListener("keydown", state._admEscHandler);
+      state._admEscHandler = null;
+    }
+    rerender();
+  };
+
+  if ((state.showGitPushModal || state.admExtDppmKey) && typeof document !== "undefined") {
     state._admEscHandler = (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        closePushModal();
+        if (state.admExtDppmKey) {
+          closeAdmDppmModal();
+        } else {
+          closePushModal();
+        }
       }
     };
     document.addEventListener("keydown", state._admEscHandler);
-    container.querySelector("#adm-commit-msg")?.focus();
+    if (state.showGitPushModal) {
+      container.querySelector("#adm-commit-msg")?.focus();
+    } else if (state.admExtDppmKey) {
+      container.querySelector("#btn-adm-ext-dppm-close")?.focus();
+    }
   }
 
   const pollJobUntilDone = () => {
@@ -1404,6 +1456,18 @@ export function renderAdminPage(container, ctx) {
       onToast(state.admBimaPreviewMsg, true);
       rerender();
     }
+  });
+
+  container.querySelectorAll("[data-adm-ext-dppm]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.admExtDppmKey = btn.getAttribute("data-adm-ext-dppm");
+      rerender();
+    });
+  });
+  container.querySelector("#btn-adm-ext-dppm-close")?.addEventListener("click", closeAdmDppmModal);
+  container.querySelector("#btn-adm-ext-dppm-ok")?.addEventListener("click", closeAdmDppmModal);
+  container.querySelector("#adm-ext-dppm-backdrop")?.addEventListener("click", (e) => {
+    if (e.target?.id === "adm-ext-dppm-backdrop") closeAdmDppmModal();
   });
 
   container.querySelectorAll("[data-adm-ext-verify]").forEach((btn) => {
