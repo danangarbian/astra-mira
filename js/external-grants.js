@@ -1,0 +1,985 @@
+/**
+ * MIRA Web External Grants Module (#/hibah-eksternal).
+ * Accommodates the 5-step BIMA workflow (Monitoring Usulan, PDF Proposal, Review DPPM Ditolak,
+ * Pelaksanaan 5-Dokumen, Monev Mandiri) plus Non-BIMA self-reporting (BRIN, Kedaireka, Pemda,
+ * Industri, Luar Negeri).
+ * Pure ESM, 0 CDN, WCAG 2.1 AA, 0 technical jargon in UI copy.
+ */
+
+import { escHtml, formatIdr, safeHref, svgIcon } from "./proposal-wizard.js";
+
+export const EXTERNAL_GRANTS_STORAGE_PREFIX = "mira_external_grants_v1:";
+export const EXTERNAL_ADMIN_OVERLAY_KEY = "mira_external_grants_admin_overlay_v1";
+
+export const EXTERNAL_SOURCE_LABELS = {
+  bima: "BIMA (Kemdiktisaintek)",
+  brin: "BRIN (RIIM / Eksternal)",
+  kedaireka: "Kedaireka / Matching Fund",
+  pemda: "Pemerintah Daerah (Pemda)",
+  industri: "Industri / Swasta",
+  luar_negeri: "Hibah Luar Negeri / Internasional",
+  lainnya: "Hibah Eksternal Lainnya",
+};
+
+export const EXTERNAL_STATUS_LABELS = {
+  submitted: "Dalam Seleksi",
+  funded: "Disetujui / Didanai",
+  ongoing: "Sedang Berjalan",
+  completed: "Selesai",
+  rejected: "Ditolak",
+};
+
+export const EXTERNAL_VERIFICATION_LABELS = {
+  pending: "Menunggu Verifikasi LP2M",
+  verified: "Terverifikasi LP2M",
+  needs_update: "Perlu Pembaruan Berkas",
+};
+
+export const GDRIVE_EXTERNAL_ARCHIVE_URL =
+  "https://drive.google.com/drive/folders/13z7docFmOj_ZXtPjY4JEKKGdIeOVeFjw";
+
+export function validateHttpsDocUrl(rawUrl) {
+  const clean = String(rawUrl ?? "").trim();
+  if (!clean) return { ok: true, url: "" };
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== "https:") {
+      return { ok: false, error: "Demi keamanan, tautan dokumen wajib menggunakan awalan https://." };
+    }
+    return { ok: true, url: parsed.href };
+  } catch {
+    return { ok: false, error: "Format tautan dokumen tidak valid." };
+  }
+}
+
+export function computeExternalCompletion(rec = {}) {
+  const items = [
+    { key: "proposal_pdf_url", label: "PDF Proposal Disetujui", value: String(rec.proposal_pdf_url || "").trim() },
+    { key: "reviewer_notes_execution", label: "Catatan Reviewer Pelaksanaan", value: String(rec.reviewer_notes_execution || "").trim() },
+    { key: "progress_report_pdf_url", label: "PDF Laporan Kemajuan", value: String(rec.progress_report_pdf_url || "").trim() },
+    { key: "monev_pdf_url", label: "PDF Monev Mandiri", value: String(rec.monev_pdf_url || "").trim() },
+    { key: "final_report_pdf_url", label: "PDF Laporan Akhir", value: String(rec.final_report_pdf_url || "").trim() },
+  ].map((it) => ({ ...it, filled: it.value.length > 0 }));
+
+  const score = items.filter((it) => it.filled).length;
+  return {
+    score,
+    total: 5,
+    percent: Math.round((score / 5) * 100),
+    checklist: items,
+  };
+}
+
+export function normalizeExternalRecord(raw = {}) {
+  const src = String(raw.source_type || "bima").toLowerCase();
+  const dom = String(raw.domain || "research").toLowerCase() === "pkm" ? "pkm" : "research";
+  const st = String(raw.funding_status || "submitted").toLowerCase();
+  const ver = String(raw.verification_status || "pending").toLowerCase();
+  const base = {
+    id: raw.id ?? null,
+    external_key: String(raw.external_key || raw.id || `ext_${src}_${Date.now().toString(36)}`),
+    source_type: EXTERNAL_SOURCE_LABELS[src] ? src : "lainnya",
+    domain: dom,
+    fiscal_year: Number(raw.fiscal_year || new Date().getFullYear()),
+    scheme_name: String(raw.scheme_name || "").trim(),
+    title: String(raw.title || "").trim(),
+    leader_key: String(raw.leader_key || "").trim(),
+    leader_name: String(raw.leader_name || raw.leader_name_snapshot || "").trim(),
+    members: Array.isArray(raw.members) ? raw.members : [],
+    funding_status: EXTERNAL_STATUS_LABELS[st] ? st : "submitted",
+    proposed_amount: Number(raw.proposed_amount || 0),
+    approved_amount: Number(raw.approved_amount || 0),
+    contract_number: String(raw.contract_number || "").trim(),
+    reviewer_notes_dppm: String(raw.reviewer_notes_dppm || "").trim(),
+    reviewer_notes_execution: String(raw.reviewer_notes_execution || "").trim(),
+    proposal_pdf_url: String(raw.proposal_pdf_url || "").trim(),
+    progress_report_pdf_url: String(raw.progress_report_pdf_url || "").trim(),
+    monev_pdf_url: String(raw.monev_pdf_url || "").trim(),
+    final_report_pdf_url: String(raw.final_report_pdf_url || "").trim(),
+    decree_or_contract_pdf_url: String(raw.decree_or_contract_pdf_url || "").trim(),
+    verification_status: EXTERNAL_VERIFICATION_LABELS[ver] ? ver : "pending",
+    verified_at: String(raw.verified_at || "").trim(),
+  };
+  const comp = computeExternalCompletion(base);
+  return {
+    ...base,
+    completion_score: comp.score,
+    completion_total: comp.total,
+  };
+}
+
+export function loadSavedExternalGrants(userHash, storage = globalThis.localStorage) {
+  if (!userHash || !storage) return [];
+  try {
+    const raw = storage.getItem(`${EXTERNAL_GRANTS_STORAGE_PREFIX}${userHash}`);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.map(normalizeExternalRecord) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLecturerExternalGrants(userHash, items, storage = globalThis.localStorage) {
+  if (!userHash || !storage) return;
+  try {
+    storage.setItem(`${EXTERNAL_GRANTS_STORAGE_PREFIX}${userHash}`, JSON.stringify(items || []));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function loadAdminExternalOverlay(storage = globalThis.localStorage) {
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(EXTERNAL_ADMIN_OVERLAY_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.map(normalizeExternalRecord) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveAdminExternalOverlay(items, storage = globalThis.localStorage) {
+  if (!storage) return;
+  try {
+    storage.setItem(EXTERNAL_ADMIN_OVERLAY_KEY, JSON.stringify(items || []));
+  } catch {
+    // ignore
+  }
+}
+
+export function getMergedExternalGrantsForLecturer(catalog, lecturer, userHash, storage = globalThis.localStorage) {
+  const lecKey = String(lecturer?.profile?.key || "").trim();
+  const fromLecturer = Array.isArray(lecturer?.external_grants) ? lecturer.external_grants : [];
+  const fromCatalog = Array.isArray(catalog?.external_grants)
+    ? catalog.external_grants.filter((g) => String(g.leader_key || "") === lecKey)
+    : [];
+  const fromOverlay = loadAdminExternalOverlay(storage).filter(
+    (g) => !lecKey || String(g.leader_key || "") === lecKey || String(g.leader_name || "").toLowerCase() === String(lecturer?.profile?.display_name || "").toLowerCase()
+  );
+  const fromUser = loadSavedExternalGrants(userHash, storage);
+
+  const byKey = new Map();
+  for (const item of [...fromCatalog, ...fromLecturer, ...fromOverlay, ...fromUser]) {
+    const norm = normalizeExternalRecord(item);
+    const existing = byKey.get(norm.external_key);
+    if (!existing) {
+      byKey.set(norm.external_key, norm);
+    } else {
+      byKey.set(norm.external_key, {
+        ...existing,
+        ...norm,
+        reviewer_notes_dppm: norm.reviewer_notes_dppm || existing.reviewer_notes_dppm,
+        reviewer_notes_execution: norm.reviewer_notes_execution || existing.reviewer_notes_execution,
+        proposal_pdf_url: norm.proposal_pdf_url || existing.proposal_pdf_url,
+        progress_report_pdf_url: norm.progress_report_pdf_url || existing.progress_report_pdf_url,
+        monev_pdf_url: norm.monev_pdf_url || existing.monev_pdf_url,
+        final_report_pdf_url: norm.final_report_pdf_url || existing.final_report_pdf_url,
+        decree_or_contract_pdf_url: norm.decree_or_contract_pdf_url || existing.decree_or_contract_pdf_url,
+      });
+    }
+  }
+  return Array.from(byKey.values()).sort((a, b) => Number(b.fiscal_year || 0) - Number(a.fiscal_year || 0));
+}
+
+export function buildExternalGrantReportPayload({ mode = "non_bima_report", record, lecturer }) {
+  const norm = normalizeExternalRecord(record);
+  const p = lecturer?.profile || {};
+  return {
+    schema_version: "1.0",
+    kind: "mira_external_grant_report",
+    mode: mode === "documents_update" ? "documents_update" : "non_bima_report",
+    exported_at: new Date().toISOString(),
+    lecturer: {
+      key: String(p.key || ""),
+      name: String(p.display_name || p.name || norm.leader_name || ""),
+      sinta_id: String(p.sinta_id || ""),
+    },
+    record: {
+      id: norm.id,
+      external_key: norm.external_key,
+      source_type: norm.source_type,
+      domain: norm.domain,
+      fiscal_year: norm.fiscal_year,
+      scheme_name: norm.scheme_name,
+      title: norm.title,
+      leader_name: norm.leader_name || String(p.display_name || p.name || ""),
+      members: norm.members,
+      funding_status: norm.funding_status,
+      proposed_amount: norm.proposed_amount,
+      approved_amount: norm.approved_amount,
+      contract_number: norm.contract_number,
+      reviewer_notes_execution: norm.reviewer_notes_execution,
+      proposal_pdf_url: norm.proposal_pdf_url,
+      progress_report_pdf_url: norm.progress_report_pdf_url,
+      monev_pdf_url: norm.monev_pdf_url,
+      final_report_pdf_url: norm.final_report_pdf_url,
+      decree_or_contract_pdf_url: norm.decree_or_contract_pdf_url,
+    },
+  };
+}
+
+function normHeaderToken(h) {
+  return String(h || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s/]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function parseCsvLine(line, delim) {
+  const out = [];
+  let cur = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delim && !inQuotes) {
+      out.push(cur.trim());
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+function parseCurrencyIdr(raw) {
+  if (typeof raw === "number") return Math.max(0, raw);
+  const s = String(raw || "").replace(/[^\d.,]/g, "").trim();
+  if (!s) return 0;
+  if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(s)) {
+    return Number(s.replace(/\./g, "").replace(",", ".")) || 0;
+  }
+  if (/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(s)) {
+    return Number(s.replace(/,/g, "")) || 0;
+  }
+  if (s.includes(".") && !s.includes(",") && s.split(".").length > 2) {
+    return Number(s.replace(/\./g, "")) || 0;
+  }
+  return Number(s.replace(",", ".")) || 0;
+}
+
+export function parseBimaDelimitedText(rawText, mode = "proposals", catalog = {}) {
+  const lines = String(rawText || "")
+    .replace(/^\uFEFF/, "")
+    .split(/\r\n|\n|\r/)
+    .filter((l) => l.trim().length > 0);
+  if (lines.length < 2) {
+    throw new Error("Berkas CSV kosong atau tidak memiliki baris data.");
+  }
+  const delim = lines[0].split(";").length > lines[0].split(",").length ? ";" : ",";
+  const grid = lines.map((l) => parseCsvLine(l, delim));
+  const markers = ["judul", "tahun", "ketua", "pengusul", "skema", "status", "komentar", "catatan"];
+  let headerIdx = 0;
+  for (let i = 0; i < Math.min(10, grid.length); i += 1) {
+    const hits = grid[i].filter((c) => markers.some((m) => String(c || "").toLowerCase().includes(m))).length;
+    if (hits >= 2) {
+      headerIdx = i;
+      break;
+    }
+  }
+  const headers = grid[headerIdx].map(normHeaderToken);
+  const dataRows = grid.slice(headerIdx + 1);
+
+  const findCol = (aliases) => {
+    for (const a of aliases) {
+      const exact = headers.findIndex((h) => h === a);
+      if (exact >= 0) return exact;
+    }
+    for (const a of aliases) {
+      const part = headers.findIndex((h) => h.includes(a));
+      if (part >= 0) return part;
+    }
+    return -1;
+  };
+
+  const dirs = catalog?.lecturers_directory || [];
+  const normName = (s) =>
+    String(s || "")
+      .toLowerCase()
+      .replace(/\b(prof|dr|ir|drs|dra|se|st|skom|spd|sh|mm|mkom|mt|msi|mpd|phd)\b\.?/g, "")
+      .replace(/[^a-z0-9]/g, "");
+
+  if (mode === "rejected-reviews") {
+    const cTitle = findCol(["judul usulan", "judul", "title"]);
+    const cYear = findCol(["tahun", "thn"]);
+    const cLeader = findCol(["nama ketua", "ketua", "pengusul"]);
+    const cScore = findCol(["skor", "nilai"]);
+    const cComment = findCol(["catatan reviewer", "komentar reviewer", "catatan", "komentar", "rekomendasi"]);
+    if (cTitle < 0 || cComment < 0) {
+      throw new Error("Kolom wajib Judul dan Catatan Reviewer tidak ditemukan pada berkas Hasil Review DPPM.");
+    }
+    const items = [];
+    for (const r of dataRows) {
+      const title = String(r[cTitle] || "").trim();
+      const comment = String(r[cComment] || "").trim();
+      if (!title || !comment) continue;
+      const score = cScore >= 0 ? String(r[cScore] || "").trim() : "";
+      items.push({
+        fiscal_year: cYear >= 0 ? Number(String(r[cYear] || "").replace(/\D/g, "")) || new Date().getFullYear() : new Date().getFullYear(),
+        title,
+        leader_name: cLeader >= 0 ? String(r[cLeader] || "").trim() : "",
+        reviewer_notes_dppm: score ? `[Skor DPPM: ${score}] ${comment}` : comment,
+      });
+    }
+    return { mode, total: items.length, items };
+  }
+
+  const cYear = findCol(["tahun pelaksanaan", "tahun usulan", "tahun", "thn"]);
+  const cLeader = findCol(["nama ketua", "ketua pengusul", "ketua", "pengusul"]);
+  const cTitle = findCol(["judul usulan", "judul penelitian", "judul pengabdian", "judul", "title"]);
+  const cScheme = findCol(["nama skema", "skema", "program"]);
+  const cDomain = findCol(["jenis kegiatan", "bidang", "kategori", "jenis"]);
+  const cStatus = findCol(["status usulan", "hasil seleksi", "status", "keterangan"]);
+  const cProposed = findCol(["dana usulan", "usulan dana"]);
+  const cApproved = findCol(["dana disetujui", "besaran dana", "dana"]);
+  const cContract = findCol(["nomor kontrak", "no kontrak", "no sk"]);
+  if (cTitle < 0) {
+    throw new Error("Kolom wajib Judul tidak ditemukan pada berkas Monitoring Usulan BIMA.");
+  }
+
+  const items = [];
+  for (const r of dataRows) {
+    const title = String(r[cTitle] || "").trim();
+    if (title.length < 4) continue;
+    const yrRaw = cYear >= 0 ? String(r[cYear] || "").replace(/\D/g, "") : "";
+    const fiscal_year = yrRaw ? Number(yrRaw) : new Date().getFullYear();
+    const leader_name = cLeader >= 0 ? String(r[cLeader] || "").trim() : "";
+    const matchedLec = dirs.find((d) => normName(d.name) === normName(leader_name));
+    const scheme_name = cScheme >= 0 ? String(r[cScheme] || "").trim() || "Hibah BIMA" : "Hibah BIMA";
+    const domHay = `${cDomain >= 0 ? r[cDomain] || "" : ""} ${scheme_name}`.toLowerCase();
+    const domain = domHay.includes("pengabdian") || /\bpkm\b/.test(domHay) ? "pkm" : "research";
+    const stRaw = (cStatus >= 0 ? String(r[cStatus] || "") : "").toLowerCase();
+    let funding_status = "submitted";
+    if (stRaw.includes("tolak") || stRaw.includes("tidak") || stRaw.includes("reject")) funding_status = "rejected";
+    else if (stRaw.includes("selesai")) funding_status = "completed";
+    else if (stRaw.includes("didanai") || stRaw.includes("setuju") || stRaw.includes("lolos")) funding_status = "funded";
+
+    items.push(
+      normalizeExternalRecord({
+        external_key: `ext_bima_${fiscal_year}_${domain}_${normName(title).slice(0, 24)}`,
+        source_type: "bima",
+        domain,
+        fiscal_year,
+        scheme_name,
+        title,
+        leader_key: matchedLec?.key || "",
+        leader_name: matchedLec?.name || leader_name,
+        funding_status,
+        proposed_amount: cProposed >= 0 ? parseCurrencyIdr(r[cProposed]) : 0,
+        approved_amount: cApproved >= 0 ? parseCurrencyIdr(r[cApproved]) : 0,
+        contract_number: cContract >= 0 ? String(r[cContract] || "").trim() : "",
+      })
+    );
+  }
+  return { mode, total: items.length, items };
+}
+
+export function renderExternalGrantsPage(container, ctx) {
+  const { authAdapter, catalog, lecturer, state, onToast, downloadJson } = ctx;
+  const userHash = authAdapter?.getSession()?.user_hash || lecturer?.profile?.user_hash || "guest";
+
+  const extState = (state.extGrants = state.extGrants || {
+    yearFilter: "all",
+    statusFilter: "all",
+    sourceFilter: "all",
+    search: "",
+    dppmModalKey: null,
+    docsModalKey: null,
+    form: {
+      source_type: "brin",
+      domain: "research",
+      fiscal_year: new Date().getFullYear(),
+      scheme_name: "",
+      title: "",
+      members_text: "",
+      funding_status: "funded",
+      approved_amount: "",
+      contract_number: "",
+      decree_or_contract_pdf_url: "",
+      proposal_pdf_url: "",
+      final_report_pdf_url: "",
+    },
+  });
+
+  const allRecords = getMergedExternalGrantsForLecturer(catalog, lecturer, userHash);
+  const years = Array.from(new Set(allRecords.map((r) => Number(r.fiscal_year || 0)).filter(Boolean))).sort((a, b) => b - a);
+  const filtered = allRecords.filter((r) => {
+    if (extState.yearFilter !== "all" && String(r.fiscal_year) !== String(extState.yearFilter)) return false;
+    if (extState.statusFilter !== "all" && r.funding_status !== extState.statusFilter) return false;
+    if (extState.sourceFilter !== "all" && r.source_type !== extState.sourceFilter) return false;
+    if (extState.search.trim()) {
+      const q = extState.search.trim().toLowerCase();
+      const hay = `${r.title} ${r.scheme_name} ${r.leader_name}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const fundedCnt = allRecords.filter((r) => ["funded", "ongoing", "completed"].includes(r.funding_status)).length;
+  const rejectedCnt = allRecords.filter((r) => r.funding_status === "rejected").length;
+  const nonBimaCnt = allRecords.filter((r) => r.source_type !== "bima").length;
+
+  const dppmRecord = extState.dppmModalKey ? allRecords.find((r) => r.external_key === extState.dppmModalKey) : null;
+  const docsRecord = extState.docsModalKey ? allRecords.find((r) => r.external_key === extState.docsModalKey) : null;
+
+  container.innerHTML = `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">${svgIcon("globe")} Modul Hibah Eksternal (BIMA · BRIN · Kedaireka · Industri · Luar Negeri)</h2>
+          <p class="card-subtitle">Pantau usulan BIMA (didanai maupun ditolak beserta catatan reviewer DPPM), lengkapi 5 berkas pelaksanaan per judul, dan laporkan hibah Non-BIMA tanpa proses Review/WR I.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a class="btn btn-outline btn-sm" href="${escHtml(GDRIVE_EXTERNAL_ARCHIVE_URL)}" target="_blank" rel="noopener noreferrer">${svgIcon("folder")} Arsip Drive Hibah Eksternal</a>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-bottom:16px;">
+        <div class="kpi-card green">
+          <div class="kpi-label">Hibah Disetujui / Didanai</div>
+          <div class="kpi-value">${escHtml(fundedCnt)}</div>
+          <div class="kpi-sub">Total tercatat atas nama Anda</div>
+        </div>
+        <div class="kpi-card gold">
+          <div class="kpi-label">Usulan BIMA Ditolak</div>
+          <div class="kpi-value">${escHtml(rejectedCnt)}</div>
+          <div class="kpi-sub">Tersedia catatan reviewer DPPM</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Hibah Non-BIMA Dilaporkan</div>
+          <div class="kpi-value">${escHtml(nonBimaCnt)}</div>
+          <div class="kpi-sub">BRIN, Kedaireka, Pemda, Industri, LN</div>
+        </div>
+      </div>
+
+      <h3 style="margin:0 0 10px;font-size:15px;color:var(--bima-navy);">1. Daftar Hibah Eksternal Saya (BIMA &amp; Non-BIMA)</h3>
+      <div class="grid-4" style="margin-bottom:14px;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="ext-filter-year">Filter Tahun</label>
+          <select class="form-select" id="ext-filter-year">
+            <option value="all">Semua Tahun</option>
+            ${years.map((y) => `<option value="${y}" ${String(extState.yearFilter) === String(y) ? "selected" : ""}>${y}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="ext-filter-status">Status Pendanaan</label>
+          <select class="form-select" id="ext-filter-status">
+            <option value="all" ${extState.statusFilter === "all" ? "selected" : ""}>Semua Status</option>
+            <option value="funded" ${extState.statusFilter === "funded" ? "selected" : ""}>Didanai / Disetujui</option>
+            <option value="ongoing" ${extState.statusFilter === "ongoing" ? "selected" : ""}>Sedang Berjalan</option>
+            <option value="completed" ${extState.statusFilter === "completed" ? "selected" : ""}>Selesai</option>
+            <option value="rejected" ${extState.statusFilter === "rejected" ? "selected" : ""}>Ditolak</option>
+            <option value="submitted" ${extState.statusFilter === "submitted" ? "selected" : ""}>Dalam Seleksi</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="ext-filter-source">Sumber Hibah</label>
+          <select class="form-select" id="ext-filter-source">
+            <option value="all">Semua Sumber</option>
+            ${Object.entries(EXTERNAL_SOURCE_LABELS)
+              .map(([k, lbl]) => `<option value="${escHtml(k)}" ${extState.sourceFilter === k ? "selected" : ""}>${escHtml(lbl)}</option>`)
+              .join("")}
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="ext-filter-search">Cari Judul / Skema</label>
+          <input type="search" class="form-control" id="ext-filter-search" value="${escHtml(extState.search)}" placeholder="Ketik kata kunci judul..." />
+        </div>
+      </div>
+
+      ${
+        filtered.length === 0
+          ? `<div class="empty-state-box">
+               <p>Belum ada data hibah eksternal yang cocok dengan filter saat ini. Anda dapat melaporkan hibah Non-BIMA melalui formulir di bawah atau meminta Admin LP2M mengimpor rekap BIMA tahun berjalan.</p>
+               ${
+                 extState.yearFilter !== "all" || extState.statusFilter !== "all" || extState.sourceFilter !== "all" || extState.search
+                   ? `<button type="button" class="btn btn-outline btn-sm" id="btn-ext-reset-filter">${svgIcon("refresh")} Reset Filter</button>`
+                   : ""
+               }
+             </div>`
+          : `<div style="display:flex;flex-direction:column;gap:12px;">
+               ${filtered
+                 .map((rec) => {
+                   const comp = computeExternalCompletion(rec);
+                   const stBadge =
+                     rec.funding_status === "rejected"
+                       ? "badge-red"
+                       : ["funded", "ongoing", "completed"].includes(rec.funding_status)
+                         ? "badge-green"
+                         : "badge-gold";
+                   return `
+                     <article class="ext-grant-card" data-ext-key="${escHtml(rec.external_key)}">
+                       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+                         <div>
+                           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+                             <span class="badge badge-blue">${escHtml(EXTERNAL_SOURCE_LABELS[rec.source_type] || rec.source_type)}</span>
+                             <span class="badge badge-slate">${rec.domain === "pkm" ? "PkM" : "Penelitian"} &bull; ${escHtml(rec.fiscal_year)}</span>
+                             <span class="badge ${stBadge}">${escHtml(EXTERNAL_STATUS_LABELS[rec.funding_status] || rec.funding_status)}</span>
+                           </div>
+                           <h4 style="margin:0 0 4px;font-size:14.5px;color:var(--bima-navy);">${escHtml(rec.title)}</h4>
+                           <div style="font-size:12.5px;color:var(--text-secondary);">
+                             Skema: <b>${escHtml(rec.scheme_name || "-")}</b> &bull; Ketua: <b>${escHtml(rec.leader_name || "-")}</b>
+                             ${rec.approved_amount > 0 ? ` &bull; Dana: <b>${escHtml(formatIdr(rec.approved_amount))}</b>` : rec.proposed_amount > 0 ? ` &bull; Usulan: <b>${escHtml(formatIdr(rec.proposed_amount))}</b>` : ""}
+                             ${rec.contract_number ? ` &bull; Kontrak: <code>${escHtml(rec.contract_number)}</code>` : ""}
+                           </div>
+                         </div>
+                         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                           ${
+                             rec.funding_status === "rejected" || rec.reviewer_notes_dppm
+                               ? `<button type="button" class="btn btn-gold btn-sm" data-ext-dppm="${escHtml(rec.external_key)}">${svgIcon("eye")} Lihat Catatan Reviewer DPPM</button>`
+                               : ""
+                           }
+                           <button type="button" class="btn btn-primary btn-sm" data-ext-docs="${escHtml(rec.external_key)}">${svgIcon("file-text")} Lengkapi 5 Berkas (${comp.score}/5)</button>
+                         </div>
+                       </div>
+
+                       ${
+                         rec.funding_status !== "rejected"
+                           ? `<div class="ext-progress-panel">
+                                <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px;">
+                                  <span>Kelengkapan 5 Berkas Pelaksanaan BIMA</span>
+                                  <span>${comp.score}/5 Berkas Lengkap (${comp.percent}%)</span>
+                                </div>
+                                <div class="ext-progress-track" role="progressbar" aria-valuenow="${comp.score}" aria-valuemin="0" aria-valuemax="5">
+                                  <div class="ext-progress-fill ${comp.score === 5 ? "is-complete" : ""}" style="width:${comp.percent}%;"></div>
+                                </div>
+                                <div class="ext-checklist-pills">
+                                  ${comp.checklist
+                                    .map(
+                                      (c) => `<span class="ext-chk-pill ${c.filled ? "is-ok" : ""}">${c.filled ? svgIcon("check-circle") : svgIcon("alert-triangle")} <span>${escHtml(c.label)}</span></span>`
+                                    )
+                                    .join("")}
+                                </div>
+                              </div>`
+                           : ""
+                       }
+                     </article>`;
+                 })
+                 .join("")}
+             </div>`
+      }
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">${svgIcon("plus")} 2. Formulir Lapor Hibah Eksternal Mandiri (BRIN · Kedaireka · Pemda · Industri · Luar Negeri)</h3>
+          <p class="card-subtitle">Laporkan perolehan hibah eksternal selain BIMA secara ringkas dalam satu halaman tanpa melalui proses Review/WR I internal.</p>
+        </div>
+        <span class="badge badge-teal">Pelaporan Mandiri Non-BIMA</span>
+      </div>
+
+      <form id="form-non-bima-grant" novalidate>
+        <div class="grid-3" style="margin-bottom:12px;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="nb-source-type">Sumber Dana Eksternal *</label>
+            <select class="form-select" id="nb-source-type">
+              <option value="brin" ${extState.form.source_type === "brin" ? "selected" : ""}>BRIN (RIIM / Eksternal)</option>
+              <option value="kedaireka" ${extState.form.source_type === "kedaireka" ? "selected" : ""}>Kedaireka / Matching Fund</option>
+              <option value="pemda" ${extState.form.source_type === "pemda" ? "selected" : ""}>Pemerintah Daerah (Pemda)</option>
+              <option value="industri" ${extState.form.source_type === "industri" ? "selected" : ""}>Industri / Swasta</option>
+              <option value="luar_negeri" ${extState.form.source_type === "luar_negeri" ? "selected" : ""}>Hibah Luar Negeri / Internasional</option>
+              <option value="lainnya" ${extState.form.source_type === "lainnya" ? "selected" : ""}>Hibah Eksternal Lainnya</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="nb-domain">Bidang Kegiatan *</label>
+            <select class="form-select" id="nb-domain">
+              <option value="research" ${extState.form.domain === "research" ? "selected" : ""}>Penelitian</option>
+              <option value="pkm" ${extState.form.domain === "pkm" ? "selected" : ""}>Pengabdian kepada Masyarakat (PkM)</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="nb-fiscal-year">Tahun Pelaksanaan *</label>
+            <input type="number" min="2000" max="2100" class="form-control" id="nb-fiscal-year" value="${escHtml(extState.form.fiscal_year)}" required />
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:12px;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="nb-scheme-name">Skema / Program Hibah *</label>
+            <input type="text" class="form-control" id="nb-scheme-name" value="${escHtml(extState.form.scheme_name)}" placeholder="Contoh: RIIM Kompetisi / Matching Fund / Riset Kerja Sama Industri" required />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="nb-funding-status">Status Pelaksanaan *</label>
+            <select class="form-select" id="nb-funding-status">
+              <option value="funded" ${extState.form.funding_status === "funded" ? "selected" : ""}>Disetujui / Didanai</option>
+              <option value="ongoing" ${extState.form.funding_status === "ongoing" ? "selected" : ""}>Sedang Berjalan</option>
+              <option value="completed" ${extState.form.funding_status === "completed" ? "selected" : ""}>Selesai</option>
+              <option value="submitted" ${extState.form.funding_status === "submitted" ? "selected" : ""}>Dalam Seleksi</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="nb-title">Judul Penelitian / Pengabdian Eksternal *</label>
+          <input type="text" class="form-control" id="nb-title" value="${escHtml(extState.form.title)}" placeholder="Tuliskan judul lengkap sesuai kontrak atau SK..." required />
+        </div>
+
+        <div class="grid-3" style="margin-bottom:12px;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="nb-members">Anggota Dosen &amp; Mahasiswa (pisahkan ;)</label>
+            <input type="text" class="form-control" id="nb-members" value="${escHtml(extState.form.members_text)}" placeholder="Contoh: Dr. Andi Wijaya; Rina (Mahasiswa)" />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="nb-amount">Nominal Dana Disetujui (Rp)</label>
+            <input type="text" class="form-control" id="nb-amount" value="${escHtml(extState.form.approved_amount)}" placeholder="Contoh: 120000000" />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="nb-contract-number">Nomor Kontrak / SK Penetapan</label>
+            <input type="text" class="form-control" id="nb-contract-number" value="${escHtml(extState.form.contract_number)}" placeholder="Contoh: 089/BRIN/2026" />
+          </div>
+        </div>
+
+        <div class="grid-3" style="margin-bottom:14px;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="nb-contract-url">Tautan SK / Kontrak PDF (https://)</label>
+            <input type="url" class="form-control" id="nb-contract-url" value="${escHtml(extState.form.decree_or_contract_pdf_url)}" placeholder="https://drive.google.com/..." />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="nb-proposal-url">Tautan Proposal PDF (https://)</label>
+            <input type="url" class="form-control" id="nb-proposal-url" value="${escHtml(extState.form.proposal_pdf_url)}" placeholder="https://drive.google.com/..." />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="nb-final-url">Tautan Laporan Akhir PDF (https://)</label>
+            <input type="url" class="form-control" id="nb-final-url" value="${escHtml(extState.form.final_report_pdf_url)}" placeholder="https://drive.google.com/..." />
+          </div>
+        </div>
+
+        <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;">
+          <button type="submit" class="btn btn-primary">${svgIcon("save")} Simpan ke Daftar Saya &amp; Kirim ke LP2M</button>
+          <button type="button" class="btn btn-gold" id="btn-nb-download-report">${svgIcon("download")} Unduh Berkas Laporan untuk LP2M</button>
+        </div>
+      </form>
+    </div>
+
+    ${
+      dppmRecord
+        ? `<div class="mira-modal-backdrop" id="ext-dppm-backdrop">
+             <div class="mira-modal" role="dialog" aria-modal="true" aria-labelledby="ext-dppm-title">
+               <div class="mira-modal-header">
+                 <h3 class="mira-modal-title" id="ext-dppm-title">Catatan Reviewer DPPM — Usulan BIMA</h3>
+                 <button type="button" class="mira-modal-close" id="btn-ext-dppm-close" aria-label="Tutup dialog">${svgIcon("x")}</button>
+               </div>
+               <div class="mira-modal-body">
+                 <p style="margin:0 0 8px;font-weight:700;">${escHtml(dppmRecord.title)} (${escHtml(dppmRecord.fiscal_year)})</p>
+                 <div class="alert alert-warn" style="margin-bottom:0;white-space:pre-line;">
+                   ${escHtml(dppmRecord.reviewer_notes_dppm || "Catatan reviewer DPPM belum tersedia untuk usulan ini.")}
+                 </div>
+               </div>
+               <div class="mira-modal-footer">
+                 <button type="button" class="btn btn-primary btn-sm" id="btn-ext-dppm-ok">Tutup</button>
+               </div>
+             </div>
+           </div>`
+        : ""
+    }
+
+    ${
+      docsRecord
+        ? `<div class="mira-modal-backdrop" id="ext-docs-backdrop">
+             <div class="mira-modal" role="dialog" aria-modal="true" aria-labelledby="ext-docs-title">
+               <div class="mira-modal-header">
+                 <h3 class="mira-modal-title" id="ext-docs-title">Lengkapi 5 Berkas Pelaksanaan Per Judul</h3>
+                 <button type="button" class="mira-modal-close" id="btn-ext-docs-close" aria-label="Tutup dialog">${svgIcon("x")}</button>
+               </div>
+               <form id="form-ext-five-docs">
+                 <div class="mira-modal-body" style="display:flex;flex-direction:column;gap:10px;">
+                   <div style="font-size:13px;font-weight:700;color:var(--bima-navy);">${escHtml(docsRecord.title)}</div>
+                   <div class="form-group" style="margin-bottom:0;">
+                     <label class="form-label" for="ext-doc-proposal">1. Tautan PDF Proposal Disetujui (https://)</label>
+                     <input type="url" class="form-control" id="ext-doc-proposal" value="${escHtml(docsRecord.proposal_pdf_url)}" placeholder="https://drive.google.com/..." />
+                   </div>
+                   <div class="form-group" style="margin-bottom:0;">
+                     <label class="form-label" for="ext-doc-exec-notes">2. Catatan Reviewer Pelaksanaan Kegiatan</label>
+                     <textarea class="form-textarea" id="ext-doc-exec-notes" rows="2" placeholder="Salin catatan atau masukan reviewer pelaksanaan dari BIMA...">${escHtml(docsRecord.reviewer_notes_execution)}</textarea>
+                   </div>
+                   <div class="form-group" style="margin-bottom:0;">
+                     <label class="form-label" for="ext-doc-progress">3. Tautan PDF Laporan Kemajuan (https://)</label>
+                     <input type="url" class="form-control" id="ext-doc-progress" value="${escHtml(docsRecord.progress_report_pdf_url)}" placeholder="https://drive.google.com/..." />
+                   </div>
+                   <div class="form-group" style="margin-bottom:0;">
+                     <label class="form-label" for="ext-doc-monev">4. Tautan PDF Monev Mandiri (https://)</label>
+                     <input type="url" class="form-control" id="ext-doc-monev" value="${escHtml(docsRecord.monev_pdf_url)}" placeholder="https://drive.google.com/..." />
+                   </div>
+                   <div class="form-group" style="margin-bottom:0;">
+                     <label class="form-label" for="ext-doc-final">5. Tautan PDF Laporan Akhir (https://)</label>
+                     <input type="url" class="form-control" id="ext-doc-final" value="${escHtml(docsRecord.final_report_pdf_url)}" placeholder="https://drive.google.com/..." />
+                   </div>
+                 </div>
+                 <div class="mira-modal-footer">
+                   <button type="button" class="btn btn-outline btn-sm" id="btn-ext-docs-cancel">Batal</button>
+                   <button type="button" class="btn btn-gold btn-sm" id="btn-ext-docs-download">${svgIcon("download")} Unduh Berkas Laporan</button>
+                   <button type="submit" class="btn btn-primary btn-sm">${svgIcon("save")} Simpan 5 Berkas</button>
+                 </div>
+               </form>
+             </div>
+           </div>`
+        : ""
+    }
+  `;
+
+  const rerender = () => renderExternalGrantsPage(container, ctx);
+
+  if (state._extEscHandler && typeof document !== "undefined") {
+    document.removeEventListener("keydown", state._extEscHandler);
+    state._extEscHandler = null;
+  }
+  if ((dppmRecord || docsRecord) && typeof document !== "undefined") {
+    state._extEscHandler = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        extState.dppmModalKey = null;
+        extState.docsModalKey = null;
+        document.removeEventListener("keydown", state._extEscHandler);
+        state._extEscHandler = null;
+        rerender();
+      }
+    };
+    document.addEventListener("keydown", state._extEscHandler);
+  }
+
+  container.querySelector("#ext-filter-year")?.addEventListener("change", (e) => {
+    extState.yearFilter = e.target.value;
+    rerender();
+  });
+  container.querySelector("#ext-filter-status")?.addEventListener("change", (e) => {
+    extState.statusFilter = e.target.value;
+    rerender();
+  });
+  container.querySelector("#ext-filter-source")?.addEventListener("change", (e) => {
+    extState.sourceFilter = e.target.value;
+    rerender();
+  });
+  container.querySelector("#ext-filter-search")?.addEventListener("input", (e) => {
+    extState.search = e.target.value;
+    rerender();
+    const inp = container.querySelector("#ext-filter-search");
+    if (inp) {
+      inp.focus();
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+    }
+  });
+  container.querySelector("#btn-ext-reset-filter")?.addEventListener("click", () => {
+    extState.yearFilter = "all";
+    extState.statusFilter = "all";
+    extState.sourceFilter = "all";
+    extState.search = "";
+    rerender();
+  });
+
+  container.querySelectorAll("[data-ext-dppm]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      extState.dppmModalKey = btn.getAttribute("data-ext-dppm");
+      rerender();
+      container.querySelector("#btn-ext-dppm-close")?.focus();
+    });
+  });
+  container.querySelectorAll("[data-ext-docs]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      extState.docsModalKey = btn.getAttribute("data-ext-docs");
+      rerender();
+      container.querySelector("#ext-doc-proposal")?.focus();
+    });
+  });
+
+  const closeModals = () => {
+    extState.dppmModalKey = null;
+    extState.docsModalKey = null;
+    rerender();
+  };
+  container.querySelector("#btn-ext-dppm-close")?.addEventListener("click", closeModals);
+  container.querySelector("#btn-ext-dppm-ok")?.addEventListener("click", closeModals);
+  container.querySelector("#ext-dppm-backdrop")?.addEventListener("click", (e) => {
+    if (e.target?.id === "ext-dppm-backdrop") closeModals();
+  });
+  container.querySelector("#btn-ext-docs-close")?.addEventListener("click", closeModals);
+  container.querySelector("#btn-ext-docs-cancel")?.addEventListener("click", closeModals);
+  container.querySelector("#ext-docs-backdrop")?.addEventListener("click", (e) => {
+    if (e.target?.id === "ext-docs-backdrop") closeModals();
+  });
+
+  const saveDocsFromModal = async (downloadToo = false) => {
+    if (!docsRecord) return;
+    const vals = {
+      proposal_pdf_url: container.querySelector("#ext-doc-proposal")?.value?.trim() || "",
+      reviewer_notes_execution: container.querySelector("#ext-doc-exec-notes")?.value?.trim() || "",
+      progress_report_pdf_url: container.querySelector("#ext-doc-progress")?.value?.trim() || "",
+      monev_pdf_url: container.querySelector("#ext-doc-monev")?.value?.trim() || "",
+      final_report_pdf_url: container.querySelector("#ext-doc-final")?.value?.trim() || "",
+    };
+    for (const urlKey of ["proposal_pdf_url", "progress_report_pdf_url", "monev_pdf_url", "final_report_pdf_url"]) {
+      const check = validateHttpsDocUrl(vals[urlKey]);
+      if (!check.ok) {
+        onToast(check.error, true);
+        return;
+      }
+      vals[urlKey] = check.url;
+    }
+
+    const updatedRec = normalizeExternalRecord({ ...docsRecord, ...vals });
+    const saved = loadSavedExternalGrants(userHash);
+    const nextList = [updatedRec, ...saved.filter((it) => it.external_key !== updatedRec.external_key)];
+    saveLecturerExternalGrants(userHash, nextList);
+
+    const reportPayload = buildExternalGrantReportPayload({
+      mode: "documents_update",
+      record: updatedRec,
+      lecturer,
+    });
+
+    try {
+      const resp = await fetch("/api/local/save-external-grant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ report: reportPayload }),
+      });
+      if (resp.ok) {
+        onToast("5 berkas pelaksanaan tersimpan & disinkronkan ke server lokal LP2M.");
+      } else {
+        onToast("5 berkas pelaksanaan tersimpan pada sesi perangkat ini.");
+      }
+    } catch {
+      onToast("5 berkas pelaksanaan tersimpan pada sesi perangkat ini.");
+    }
+
+    if (downloadToo && typeof downloadJson === "function") {
+      downloadJson(`mira_hibah_eksternal_${lecturer.profile.key}.json`, reportPayload);
+      onToast("Berkas laporan kelengkapan berhasil diunduh untuk Admin LP2M.");
+    }
+    extState.docsModalKey = null;
+    rerender();
+  };
+
+  container.querySelector("#form-ext-five-docs")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    saveDocsFromModal(false);
+  });
+  container.querySelector("#btn-ext-docs-download")?.addEventListener("click", () => {
+    saveDocsFromModal(true);
+  });
+
+  const syncNonBimaForm = () => {
+    extState.form = {
+      source_type: container.querySelector("#nb-source-type")?.value || "brin",
+      domain: container.querySelector("#nb-domain")?.value || "research",
+      fiscal_year: Number(container.querySelector("#nb-fiscal-year")?.value || new Date().getFullYear()),
+      scheme_name: container.querySelector("#nb-scheme-name")?.value?.trim() || "",
+      funding_status: container.querySelector("#nb-funding-status")?.value || "funded",
+      title: container.querySelector("#nb-title")?.value?.trim() || "",
+      members_text: container.querySelector("#nb-members")?.value?.trim() || "",
+      approved_amount: container.querySelector("#nb-amount")?.value?.trim() || "",
+      contract_number: container.querySelector("#nb-contract-number")?.value?.trim() || "",
+      decree_or_contract_pdf_url: container.querySelector("#nb-contract-url")?.value?.trim() || "",
+      proposal_pdf_url: container.querySelector("#nb-proposal-url")?.value?.trim() || "",
+      final_report_pdf_url: container.querySelector("#nb-final-url")?.value?.trim() || "",
+    };
+  };
+
+  const buildValidatedNonBimaRecord = () => {
+    syncNonBimaForm();
+    const f = extState.form;
+    if (f.title.length < 5) {
+      throw new Error("Judul hibah eksternal minimal 5 karakter.");
+    }
+    if (!f.scheme_name) {
+      throw new Error("Nama skema / program hibah wajib diisi.");
+    }
+    for (const uKey of ["decree_or_contract_pdf_url", "proposal_pdf_url", "final_report_pdf_url"]) {
+      const chk = validateHttpsDocUrl(f[uKey]);
+      if (!chk.ok) throw new Error(chk.error);
+      f[uKey] = chk.url;
+    }
+    const members = f.members_text
+      .split(/[;\r\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((name) => ({ name, role: "member" }));
+    const amount = parseCurrencyIdr(f.approved_amount);
+
+    return normalizeExternalRecord({
+      external_key: `ext_${f.source_type}_${f.fiscal_year}_${Date.now().toString(36)}`,
+      source_type: f.source_type,
+      domain: f.domain,
+      fiscal_year: f.fiscal_year,
+      scheme_name: f.scheme_name,
+      title: f.title,
+      leader_key: lecturer?.profile?.key || "",
+      leader_name: lecturer?.profile?.display_name || lecturer?.profile?.name || "",
+      members,
+      funding_status: f.funding_status,
+      proposed_amount: amount,
+      approved_amount: amount,
+      contract_number: f.contract_number,
+      decree_or_contract_pdf_url: f.decree_or_contract_pdf_url,
+      proposal_pdf_url: f.proposal_pdf_url,
+      final_report_pdf_url: f.final_report_pdf_url,
+      verification_status: "pending",
+    });
+  };
+
+  const handleNonBimaSave = async (downloadToo = false) => {
+    try {
+      const rec = buildValidatedNonBimaRecord();
+      const saved = loadSavedExternalGrants(userHash);
+      saveLecturerExternalGrants(userHash, [rec, ...saved]);
+      const reportPayload = buildExternalGrantReportPayload({
+        mode: "non_bima_report",
+        record: rec,
+        lecturer,
+      });
+
+      try {
+        const resp = await fetch("/api/local/save-external-grant", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ report: reportPayload }),
+        });
+        if (resp.ok) {
+          onToast("Laporan hibah Non-BIMA tersimpan & terkirim ke server lokal LP2M.");
+        } else {
+          onToast("Laporan hibah Non-BIMA tersimpan pada sesi perangkat ini.");
+        }
+      } catch {
+        onToast("Laporan hibah Non-BIMA tersimpan pada sesi perangkat ini.");
+      }
+
+      if (downloadToo && typeof downloadJson === "function") {
+        downloadJson(`mira_hibah_eksternal_${lecturer.profile.key}.json`, reportPayload);
+        onToast("Berkas laporan hibah Non-BIMA berhasil diunduh untuk Admin LP2M.");
+      }
+
+      extState.form = {
+        ...extState.form,
+        scheme_name: "",
+        title: "",
+        members_text: "",
+        approved_amount: "",
+        contract_number: "",
+        decree_or_contract_pdf_url: "",
+        proposal_pdf_url: "",
+        final_report_pdf_url: "",
+      };
+      rerender();
+    } catch (err) {
+      onToast(err.message, true);
+    }
+  };
+
+  container.querySelector("#form-non-bima-grant")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    handleNonBimaSave(false);
+  });
+  container.querySelector("#btn-nb-download-report")?.addEventListener("click", () => {
+    handleNonBimaSave(true);
+  });
+}

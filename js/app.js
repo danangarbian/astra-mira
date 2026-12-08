@@ -6,6 +6,7 @@
 
 import { renderAdminPage } from "./admin-panel.js";
 import { AstraAuthAdapter } from "./auth-adapter.js";
+import { renderExternalGrantsPage } from "./external-grants.js";
 import { loadCustomOutputLinks, renderOutputLinkerPage } from "./output-linker.js";
 import { renderPasswordManagerPage } from "./password-manager.js";
 import {
@@ -36,6 +37,7 @@ const HASH_TO_MENU = {
   "#/dashboard": "dashboard",
   "#/admin": "admin",
   "#/usulan": "proposal",
+  "#/hibah-eksternal": "external",
   "#/tautan-luaran": "linker",
   "#/pelaksanaan": "execution",
   "#/monev": "execution",
@@ -967,6 +969,7 @@ function renderActiveContent() {
     dashboard: "Beranda Dosen & Gelombang Hibah TA 2026/2027",
     admin: "Panel Admin LP2M — Penugasan Peran & Sinkronisasi GitHub",
     proposal: "Usulan Hibah Penelitian & PkM (Wizard 4-Langkah BIMA)",
+    external: "Hibah Eksternal (BIMA · BRIN · Kedaireka · Industri · Luar Negeri)",
     linker: "Tautan Penelitian / PkM ↔ Publikasi & HKI",
     execution: "Pelaksanaan, Monev & Laporan Termin",
     reviewer: "Penilaian Reviewer (Substansi, Konteks, Monev & Semhas)",
@@ -996,6 +999,8 @@ function renderActiveContent() {
     renderAdminPage(mainEl, ctx);
   } else if (appState.activeMenu === "proposal") {
     renderProposalPage(mainEl, ctx);
+  } else if (appState.activeMenu === "external") {
+    renderExternalGrantsPage(mainEl, ctx);
   } else if (appState.activeMenu === "linker") {
     renderOutputLinkerPage(mainEl, ctx);
   } else if (appState.activeMenu === "execution") {
@@ -1042,6 +1047,7 @@ function renderApp() {
     { id: "admin", icon: "sliders", label: "Panel Admin LP2M", visible: isAdmin },
     { id: "dashboard", icon: "home", label: "Beranda Dosen", visible: true },
     { id: "proposal", icon: "file-text", label: "Usulan Hibah (Riset & PkM)", visible: true },
+    { id: "external", icon: "globe", label: "Hibah Eksternal (BIMA / BRIN)", visible: true },
     { id: "linker", icon: "link", label: "Tautan Riset ↔ Publikasi", visible: true },
     { id: "execution", icon: "clipboard", label: "Pelaksanaan, Monev & Laporan", visible: true },
     { id: "reviewer", icon: "scale", label: "Penilaian Reviewer", visible: canReview },

@@ -9,6 +9,17 @@
 
 import { escHtml, svgIcon } from "./proposal-wizard.js";
 import {
+  computeExternalCompletion,
+  EXTERNAL_SOURCE_LABELS,
+  EXTERNAL_STATUS_LABELS,
+  EXTERNAL_VERIFICATION_LABELS,
+  GDRIVE_EXTERNAL_ARCHIVE_URL,
+  loadAdminExternalOverlay,
+  normalizeExternalRecord,
+  parseBimaDelimitedText,
+  saveAdminExternalOverlay,
+} from "./external-grants.js";
+import {
   clearBrowserRoleOverrides,
   convertProposalSubmissionToBlindPackage,
   DESK_EVAL_RESULT_KIND,
@@ -580,6 +591,100 @@ export function renderAdminPage(container, ctx) {
           : ""
       }
     </div>
+
+    ${(() => {
+      const catExt = Array.isArray(catalog?.external_grants) ? catalog.external_grants : [];
+      const ovExt = loadAdminExternalOverlay();
+      const mapExt = new Map();
+      for (const item of [...catExt, ...ovExt]) {
+        const norm = normalizeExternalRecord(item);
+        mapExt.set(norm.external_key, { ...(mapExt.get(norm.external_key) || {}), ...norm });
+      }
+      const campusExt = Array.from(mapExt.values()).sort((a, b) => Number(b.fiscal_year || 0) - Number(a.fiscal_year || 0));
+      const bimaImportMode = String(state.admBimaImportMode || "proposals");
+      return `
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">${svgIcon("globe")} 5. Impor Excel/CSV BIMA &amp; Rekap Hibah Eksternal Kampus</h3>
+              <p class="card-subtitle">Impor ekspor BIMA (<i>Monitoring Usulan</i> &amp; <i>Hasil Review DPPM</i> usulan ditolak), verifikasi laporan hibah Non-BIMA, dan pantau kelengkapan 5 berkas per judul.</p>
+            </div>
+            <a class="btn btn-outline btn-sm" href="${escHtml(GDRIVE_EXTERNAL_ARCHIVE_URL)}" target="_blank" rel="noopener noreferrer">${svgIcon("folder")} Arsip Google Drive: Hibah Eksternal</a>
+          </div>
+
+          <div class="alert alert-info" style="margin-bottom:12px;">
+            <b>Panduan Impor Excel BIMA (.xlsx / .xls / .csv) ke Server SQLite LP2M:</b>
+            Jalankan perintah <code>python scripts/import_bima_excel.py &lt;berkas_bima.xlsx&gt; --mode proposals --apply</code> untuk <i>Monitoring Usulan</i> dan <code>--mode rejected-reviews --apply</code> untuk menempelkan <i>Catatan Reviewer DPPM</i>, atau unggah berkas CSV di bawah untuk pratinjau langsung pada sesi ini.
+          </div>
+
+          <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-bottom:12px;">
+            <div class="form-group" style="margin-bottom:0;min-width:240px;">
+              <label class="form-label" for="adm-bima-mode">Jenis Berkas Ekspor BIMA</label>
+              <select class="form-select" id="adm-bima-mode">
+                <option value="proposals" ${bimaImportMode === "proposals" ? "selected" : ""}>1. Monitoring Usulan BIMA (Didanai &amp; Ditolak)</option>
+                <option value="rejected-reviews" ${bimaImportMode === "rejected-reviews" ? "selected" : ""}>2. Hasil Review DPPM (Catatan Penolakan)</option>
+              </select>
+            </div>
+            <label class="btn btn-primary btn-sm" for="adm-inp-bima-csv" style="cursor:pointer;">
+              ${svgIcon("upload")} Unggah &amp; Pratinjau CSV BIMA
+              <input type="file" accept=".csv,text/csv" id="adm-inp-bima-csv" class="sr-only" />
+            </label>
+          </div>
+
+          ${
+            state.admBimaPreviewMsg
+              ? `<div class="alert ${state.admBimaPreviewOk ? "alert-success" : "alert-danger"}" role="status" style="margin-bottom:12px;">${escHtml(state.admBimaPreviewMsg)}</div>`
+              : ""
+          }
+
+          <div class="table-wrap" style="max-height:360px;overflow-y:auto;">
+            <table class="mira-table">
+              <thead>
+                <tr>
+                  <th>Sumber &amp; Tahun</th>
+                  <th>Judul &amp; Ketua</th>
+                  <th>Status</th>
+                  <th>Kelengkapan 5 Berkas</th>
+                  <th>Verifikasi LP2M</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${
+                  campusExt.length === 0
+                    ? `<tr><td colspan="6"><div class="empty-state-box"><p>Belum ada data hibah eksternal kampus yang dimuat. Unggah berkas CSV BIMA di atas atau jalankan skrip impor Excel BIMA.</p></div></td></tr>`
+                    : campusExt
+                        .map((item) => {
+                          const comp = computeExternalCompletion(item);
+                          return `
+                            <tr>
+                              <td>
+                                <b>${escHtml(EXTERNAL_SOURCE_LABELS[item.source_type] || item.source_type)}</b>
+                                <div style="font-size:12px;color:var(--text-muted);">${escHtml(item.fiscal_year)} &bull; ${item.domain === "pkm" ? "PkM" : "Penelitian"}</div>
+                              </td>
+                              <td>
+                                <b>${escHtml(item.title)}</b>
+                                <div style="font-size:12px;color:var(--text-muted);">${escHtml(item.leader_name || "-")} &bull; ${escHtml(item.scheme_name || "-")}</div>
+                              </td>
+                              <td>${escHtml(EXTERNAL_STATUS_LABELS[item.funding_status] || item.funding_status)}</td>
+                              <td><b>${comp.score}/5</b></td>
+                              <td><span class="badge ${item.verification_status === "verified" ? "badge-green" : item.verification_status === "needs_update" ? "badge-gold" : "badge-slate"}">${escHtml(EXTERNAL_VERIFICATION_LABELS[item.verification_status] || item.verification_status)}</span></td>
+                              <td>
+                                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                                  <button type="button" class="btn btn-primary btn-sm" data-adm-ext-verify="${escHtml(item.external_key)}" data-adm-ext-st="verified">Verifikasi</button>
+                                  <button type="button" class="btn btn-outline btn-sm" data-adm-ext-verify="${escHtml(item.external_key)}" data-adm-ext-st="needs_update">Perlu Update</button>
+                                </div>
+                              </td>
+                            </tr>`;
+                        })
+                        .join("")
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    })()}
   `;
 
   const rerender = () => renderAdminPage(container, ctx);
@@ -1005,5 +1110,81 @@ export function renderAdminPage(container, ctx) {
       onToast(err.message, true);
       rerender();
     }
+  });
+
+  container.querySelector("#adm-bima-mode")?.addEventListener("change", (e) => {
+    state.admBimaImportMode = e.target.value;
+  });
+
+  container.querySelector("#adm-inp-bima-csv")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const mode = container.querySelector("#adm-bima-mode")?.value || state.admBimaImportMode || "proposals";
+      const parsed = parseBimaDelimitedText(text, mode, catalog);
+      const currentOverlay = loadAdminExternalOverlay();
+      const map = new Map();
+      for (const it of [...(catalog?.external_grants || []), ...currentOverlay]) {
+        const n = normalizeExternalRecord(it);
+        map.set(n.external_key, n);
+      }
+
+      let updatedCount = 0;
+      if (mode === "proposals") {
+        for (const it of parsed.items) {
+          const prev = map.get(it.external_key);
+          map.set(it.external_key, normalizeExternalRecord({ ...(prev || {}), ...it }));
+          updatedCount += 1;
+        }
+      } else {
+        const normT = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        const values = Array.from(map.values());
+        for (const rev of parsed.items) {
+          const match = values.find(
+            (v) => v.source_type === "bima" && normT(v.title) === normT(rev.title) && Number(v.fiscal_year) === Number(rev.fiscal_year)
+          );
+          if (match) {
+            match.reviewer_notes_dppm = rev.reviewer_notes_dppm;
+            if (match.funding_status === "submitted") match.funding_status = "rejected";
+            map.set(match.external_key, normalizeExternalRecord(match));
+            updatedCount += 1;
+          }
+        }
+      }
+
+      saveAdminExternalOverlay(Array.from(map.values()));
+      state.admBimaPreviewOk = true;
+      state.admBimaPreviewMsg =
+        mode === "proposals"
+          ? `Pratinjau CSV Monitoring Usulan BIMA berhasil: ${parsed.total} baris dimuat ke rekap sesi browser.`
+          : `Pratinjau CSV Hasil Review DPPM berhasil: ${updatedCount} dari ${parsed.total} catatan reviewer ditempelkan ke usulan ditolak.`;
+      onToast(state.admBimaPreviewMsg);
+      rerender();
+    } catch (err) {
+      state.admBimaPreviewOk = false;
+      state.admBimaPreviewMsg = `Gagal memproses berkas BIMA: ${err.message}`;
+      onToast(state.admBimaPreviewMsg, true);
+      rerender();
+    }
+  });
+
+  container.querySelectorAll("[data-adm-ext-verify]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const extKey = btn.getAttribute("data-adm-ext-verify");
+      const nextSt = btn.getAttribute("data-adm-ext-st");
+      const overlay = loadAdminExternalOverlay();
+      const all = [...(catalog?.external_grants || []), ...overlay];
+      const map = new Map(all.map((it) => [normalizeExternalRecord(it).external_key, normalizeExternalRecord(it)]));
+      const target = map.get(extKey);
+      if (target) {
+        target.verification_status = nextSt;
+        target.verified_at = new Date().toISOString();
+        map.set(extKey, target);
+        saveAdminExternalOverlay(Array.from(map.values()));
+        onToast(`Status verifikasi diperbarui menjadi ${EXTERNAL_VERIFICATION_LABELS[nextSt] || nextSt}.`);
+        rerender();
+      }
+    });
   });
 }

@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-07T09:35:13Z",
+  "generated_at": "2026-12-08T06:02:14Z",
   "institution": {
     "name": "Institut Teknologi dan Bisnis Asia Malang",
     "code": "072023",
@@ -959,6 +959,7 @@
   },
   "review_assignments": [],
   "validator_queue": [],
+  "external_grants": [],
   "lecturers_directory": [
     {
       "key": "258950",
@@ -2238,6 +2239,9 @@
     "assigned_reviewers": 0,
     "assigned_validators": 1,
     "active_review_assignments": 0,
-    "validator_queue_items": 0
+    "validator_queue_items": 0,
+    "total_external_grants": 0,
+    "external_grants_funded": 0,
+    "external_grants_rejected": 0
   }
 }
