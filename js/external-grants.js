@@ -333,6 +333,61 @@ export function parseBimaDelimitedText(rawText, mode = "proposals", catalog = {}
     return { mode, total: items.length, items };
   }
 
+  if (mode === "execution-docs") {
+    const cExtKey = findCol(["external key", "external_key", "kode eksternal", "kode"]);
+    const cYear = findCol(["tahun pelaksanaan", "tahun usulan", "tahun", "thn"]);
+    const cLeader = findCol(["nama ketua", "ketua pengusul", "ketua", "pengusul"]);
+    const cTitle = findCol(["judul usulan", "judul penelitian", "judul pengabdian", "judul", "title"]);
+    const cProp = findCol(["tautan pdf proposal disetujui", "pdf proposal disetujui", "pdf proposal", "tautan proposal", "proposal_pdf_url"]);
+    const cNotes = findCol(["catatan reviewer pelaksanaan", "catatan pelaksanaan", "reviewer_notes_execution", "catatan reviewer"]);
+    const cProg = findCol(["tautan pdf laporan kemajuan", "pdf laporan kemajuan", "laporan kemajuan", "progress_report_pdf_url"]);
+    const cMonev = findCol(["tautan pdf monev mandiri", "pdf monev mandiri", "monev mandiri", "monev", "monev_pdf_url"]);
+    const cFinal = findCol(["tautan pdf laporan akhir", "pdf laporan akhir", "laporan akhir", "final_report_pdf_url"]);
+
+    if (cExtKey < 0 && cTitle < 0) {
+      throw new Error("Kolom kunci external_key atau Judul wajib ada pada berkas Rekap 5 Berkas BIMA.");
+    }
+
+    const items = [];
+    const invalidUrls = [];
+    for (let rIdx = 0; rIdx < dataRows.length; rIdx += 1) {
+      const r = dataRows[rIdx];
+      const extKey = cExtKey >= 0 ? String(r[cExtKey] || "").trim() : "";
+      const title = cTitle >= 0 ? String(r[cTitle] || "").trim() : "";
+      if (!extKey && !title) continue;
+      const yrRaw = cYear >= 0 ? String(r[cYear] || "").replace(/\D/g, "") : "";
+      const fiscal_year = yrRaw ? Number(yrRaw) : null;
+      const leader_name = cLeader >= 0 ? String(r[cLeader] || "").trim() : "";
+
+      const docPatch = {};
+      const urlCols = [
+        ["proposal_pdf_url", cProp],
+        ["progress_report_pdf_url", cProg],
+        ["monev_pdf_url", cMonev],
+        ["final_report_pdf_url", cFinal],
+      ];
+      for (const [fld, ci] of urlCols) {
+        if (ci < 0) continue;
+        const val = String(r[ci] || "").trim();
+        if (!val || val === "-") continue;
+        const chk = validateHttpsDocUrl(val);
+        if (!chk.ok) {
+          invalidUrls.push({ row: rIdx + headerIdx + 2, field: fld, error: chk.error });
+        } else if (chk.url) {
+          docPatch[fld] = chk.url;
+        }
+      }
+      if (cNotes >= 0) {
+        const noteVal = String(r[cNotes] || "").trim();
+        if (noteVal && noteVal !== "-") {
+          docPatch.reviewer_notes_execution = noteVal;
+        }
+      }
+      items.push({ external_key: extKey, fiscal_year, leader_name, title, changes: docPatch });
+    }
+    return { mode, total: items.length, items, invalidUrls };
+  }
+
   const cYear = findCol(["tahun pelaksanaan", "tahun usulan", "tahun", "thn"]);
   const cLeader = findCol(["nama ketua", "ketua pengusul", "ketua", "pengusul"]);
   const cTitle = findCol(["judul usulan", "judul penelitian", "judul pengabdian", "judul", "title"]);
@@ -381,6 +436,81 @@ export function parseBimaDelimitedText(rawText, mode = "proposals", catalog = {}
     );
   }
   return { mode, total: items.length, items };
+}
+
+function escapeXmlStr(val) {
+  return String(val ?? "")
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function sanitizeSheetCell(val) {
+  const s = String(val ?? "");
+  if (s && ["=", "+", "-", "@", "\t", "\r"].includes(s[0])) {
+    return `'${s}`;
+  }
+  return s;
+}
+
+export function buildExecutionDocsTemplateExcelXml(catalog = {}) {
+  const headers = [
+    "external_key",
+    "Tahun",
+    "Skema",
+    "Ketua",
+    "Judul",
+    "Tautan PDF Proposal Disetujui",
+    "Catatan Reviewer Pelaksanaan",
+    "Tautan PDF Laporan Kemajuan",
+    "Tautan PDF Monev Mandiri",
+    "Tautan PDF Laporan Akhir",
+  ];
+
+  const catExt = Array.isArray(catalog?.external_grants) ? catalog.external_grants : [];
+  const approved = catExt
+    .map(normalizeExternalRecord)
+    .filter((r) => r.source_type === "bima" && ["funded", "ongoing", "completed"].includes(r.funding_status));
+
+  const rows = approved.map((r) => [
+    r.external_key,
+    String(r.fiscal_year || ""),
+    r.scheme_name || "",
+    r.leader_name || "",
+    r.title || "",
+    r.proposal_pdf_url || "",
+    r.reviewer_notes_execution || "",
+    r.progress_report_pdf_url || "",
+    r.monev_pdf_url || "",
+    r.final_report_pdf_url || "",
+  ]);
+
+  if (rows.length === 0) {
+    rows.push([
+      "ext_bima_2026_contoh_judul",
+      "2026",
+      "Penelitian Fundamental Reguler",
+      "Nama Dosen Ketua",
+      "Contoh Judul Proposal BIMA Disetujui (Impor Monitoring Usulan terlebih dahulu agar terisi otomatis)",
+      "https://drive.google.com/file/d/.../view",
+      "Ringkasan masukan reviewer pelaksanaan dari BIMA",
+      "https://drive.google.com/file/d/.../view",
+      "https://drive.google.com/file/d/.../view",
+      "https://drive.google.com/file/d/.../view",
+    ]);
+  }
+
+  const xmlCell = (val, styleId = "") => {
+    const attr = styleId ? ` ss:StyleID="${styleId}"` : "";
+    return `<Cell${attr}><Data ss:Type="String">${escapeXmlStr(sanitizeSheetCell(val))}</Data></Cell>`;
+  };
+  const headerXml = headers.map((h) => xmlCell(h, "Header")).join("");
+  const rowsXml = rows.map((r) => `<Row>${r.map((c) => xmlCell(c)).join("")}</Row>`).join("");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<?mso-application progid="Excel.Sheet"?>\n<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Styles><Style ss:ID="Default" ss:Name="Normal"><Alignment ss:Vertical="Top" ss:WrapText="1"/></Style><Style ss:ID="Header"><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#1E3A8A" ss:Pattern="Solid"/></Style></Styles><Worksheet ss:Name="Rekap_5_Berkas_BIMA"><Table><Row>${headerXml}</Row>${rowsXml}</Table></Worksheet></Workbook>`;
 }
 
 export function renderExternalGrantsPage(container, ctx) {

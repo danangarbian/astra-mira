@@ -9,6 +9,7 @@
 
 import { escHtml, svgIcon } from "./proposal-wizard.js";
 import {
+  buildExecutionDocsTemplateExcelXml,
   computeExternalCompletion,
   EXTERNAL_SOURCE_LABELS,
   EXTERNAL_STATUS_LABELS,
@@ -613,27 +614,89 @@ export function renderAdminPage(container, ctx) {
           </div>
 
           <div class="alert alert-info" style="margin-bottom:12px;">
-            <b>Panduan Impor Excel BIMA (.xlsx / .xls / .csv) ke Server SQLite LP2M:</b>
-            Jalankan perintah <code>python scripts/import_bima_excel.py &lt;berkas_bima.xlsx&gt; --mode proposals --apply</code> untuk <i>Monitoring Usulan</i> dan <code>--mode rejected-reviews --apply</code> untuk menempelkan <i>Catatan Reviewer DPPM</i>, atau unggah berkas CSV di bawah untuk pratinjau langsung pada sesi ini.
+            ${
+              localActive
+                ? `<b>Server Kontrol Lokal Aktif:</b> Unggah langsung berkas Excel (<code>.xlsx</code> / <code>.xls</code>) atau <code>.csv</code> BIMA untuk pratinjau otomatis dan simpan permanen ke database dalam 1 klik.`
+                : `<b>Mode Web Statis:</b> Mendukung pratinjau langsung berkas <code>.csv</code> di browser untuk ketiga mode. Untuk impor berkas Excel (<code>.xlsx</code> / <code>.xls</code>) langsung ke database, jalankan <code>BUKA_MIRA_WEB.bat</code> atau buka Back-Office Laravel (<code>/nova/external-grants</code>).`
+            }
           </div>
 
           <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-bottom:12px;">
-            <div class="form-group" style="margin-bottom:0;min-width:240px;">
+            <div class="form-group" style="margin-bottom:0;min-width:280px;flex:1 1 280px;">
               <label class="form-label" for="adm-bima-mode">Jenis Berkas Ekspor BIMA</label>
               <select class="form-select" id="adm-bima-mode">
-                <option value="proposals" ${bimaImportMode === "proposals" ? "selected" : ""}>1. Monitoring Usulan BIMA (Didanai &amp; Ditolak)</option>
-                <option value="rejected-reviews" ${bimaImportMode === "rejected-reviews" ? "selected" : ""}>2. Hasil Review DPPM (Catatan Penolakan)</option>
+                <option value="proposals" ${bimaImportMode === "proposals" ? "selected" : ""}>1. Monitoring Usulan BIMA (Alur #1 — Didanai &amp; Ditolak)</option>
+                <option value="rejected-reviews" ${bimaImportMode === "rejected-reviews" ? "selected" : ""}>2. Hasil Review DPPM (Alur #3 — Catatan Penolakan)</option>
+                <option value="execution-docs" ${bimaImportMode === "execution-docs" ? "selected" : ""}>3. Rekap 5 Berkas &amp; Catatan Pelaksanaan (Alur #2, #4, #5)</option>
               </select>
             </div>
-            <label class="btn btn-primary btn-sm" for="adm-inp-bima-csv" style="cursor:pointer;">
-              ${svgIcon("upload")} Unggah &amp; Pratinjau CSV BIMA
-              <input type="file" accept=".csv,text/csv" id="adm-inp-bima-csv" class="sr-only" />
+            <label class="btn btn-primary btn-sm" for="adm-inp-bima-file" style="cursor:pointer;">
+              ${svgIcon("upload")} Unggah &amp; Pratinjau Excel / CSV BIMA
+              <input type="file" accept=".xlsx,.xls,.csv" id="adm-inp-bima-file" class="sr-only" />
             </label>
+            <button type="button" class="btn btn-gold btn-sm" id="btn-adm-dl-exec-template">
+              ${svgIcon("download")} Unduh Template Excel 5 Berkas BIMA (.xls)
+            </button>
           </div>
 
           ${
             state.admBimaPreviewMsg
               ? `<div class="alert ${state.admBimaPreviewOk ? "alert-success" : "alert-danger"}" role="status" style="margin-bottom:12px;">${escHtml(state.admBimaPreviewMsg)}</div>`
+              : ""
+          }
+
+          ${
+            state.admBimaLocalPreview
+              ? (() => {
+                  const lp = state.admBimaLocalPreview;
+                  const s = lp.summary || {};
+                  const rows = Array.isArray(s.preview) ? s.preview : [];
+                  return `
+                    <div class="mira-dossier-box" style="margin-bottom:14px;">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+                        <div>
+                          <b>Pratinjau Impor (${escHtml(lp.filename || "-")})</b>
+                          <div style="font-size:12px;color:var(--text-secondary);">
+                            ${
+                              lp.mode === "proposals"
+                                ? `Total: ${s.total_rows || 0} baris &bull; Baru: ${s.created_count || 0} &bull; Pembaruan: ${s.updated_count || 0} &bull; Dosen Cocok: ${s.matched_lecturers_count || 0}`
+                                : lp.mode === "rejected-reviews"
+                                  ? `Cocok: ${s.matched_count || 0} &bull; Diperbarui: ${s.updated_count || 0} &bull; Belum Cocok: ${s.unmatched_count || 0}`
+                                  : `Cocok: ${s.matched_count || 0} &bull; Diperbarui: ${s.updated_count || 0} &bull; Belum Cocok: ${s.unmatched_count || 0} &bull; Tautan Tidak Valid: ${s.invalid_url_count || 0}`
+                            }
+                          </div>
+                        </div>
+                        ${
+                          localActive && lp.content_base64
+                            ? `<button type="button" class="btn btn-primary btn-sm" id="btn-adm-bima-apply-local">${svgIcon("zap")} Simpan Permanen ke Database &amp; Rebuild MIRA</button>`
+                            : ""
+                        }
+                      </div>
+                      ${
+                        rows.length > 0
+                          ? `<div class="table-wrap" style="max-height:220px;overflow-y:auto;">
+                               <table class="mira-table">
+                                 <thead><tr><th>Aksi</th><th>Tahun</th><th>Judul</th><th>Ketua / Rincian</th></tr></thead>
+                                 <tbody>
+                                   ${rows
+                                     .slice(0, 20)
+                                     .map(
+                                       (pr) => `
+                                     <tr>
+                                       <td><span class="badge badge-blue">${escHtml(pr.action || "ok")}</span></td>
+                                       <td>${escHtml(pr.fiscal_year || "-")}</td>
+                                       <td>${escHtml(pr.title || "-")}</td>
+                                       <td>${escHtml(pr.leader_name || (Array.isArray(pr.updated_fields) ? pr.updated_fields.join(", ") : "") || pr.note_excerpt || "-")}</td>
+                                     </tr>`
+                                     )
+                                     .join("")}
+                                 </tbody>
+                               </table>
+                             </div>`
+                          : ""
+                      }
+                    </div>`;
+                })()
               : ""
           }
 
@@ -1116,12 +1179,78 @@ export function renderAdminPage(container, ctx) {
     state.admBimaImportMode = e.target.value;
   });
 
-  container.querySelector("#adm-inp-bima-csv")?.addEventListener("change", async (e) => {
+  container.querySelector("#btn-adm-dl-exec-template")?.addEventListener("click", () => {
+    const overlayMap = new Map();
+    for (const it of [...(catalog?.external_grants || []), ...loadAdminExternalOverlay()]) {
+      const n = normalizeExternalRecord(it);
+      overlayMap.set(n.external_key, n);
+    }
+    const xml = buildExecutionDocsTemplateExcelXml({ external_grants: Array.from(overlayMap.values()) });
+    const blob = new Blob([xml], { type: "application/vnd.ms-excel;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Template_Rekap_5_Berkas_BIMA_${new Date().toISOString().slice(0, 10).replace(/-/g, "")}.xls`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    onToast("Template Excel 5 Berkas BIMA berhasil diunduh.");
+  });
+
+  const fileToBase64 = (file) =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = String(reader.result || "");
+        const idx = res.indexOf(",");
+        resolve(idx >= 0 ? res.slice(idx + 1) : res);
+      };
+      reader.onerror = () => reject(new Error("Gagal membaca isi berkas."));
+      reader.readAsDataURL(file);
+    });
+
+  container.querySelector("#adm-inp-bima-file")?.addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const mode = container.querySelector("#adm-bima-mode")?.value || state.admBimaImportMode || "proposals";
+    const ext = `.${String(file.name.split(".").pop() || "").toLowerCase()}`;
+
     try {
+      if (localActive) {
+        const content_base64 = await fileToBase64(file);
+        const res = await fetchLocalApiJson("/api/local/import-bima-excel", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode, filename: file.name, content_base64, apply: false }),
+        });
+        if (!res.ok) {
+          throw new Error(res.data?.error || "Pratinjau impor Excel BIMA gagal.");
+        }
+        state.admBimaLocalPreview = {
+          mode,
+          filename: file.name,
+          content_base64,
+          summary: res.data.summary || {},
+        };
+        state.admBimaPreviewOk = true;
+        state.admBimaPreviewMsg = `Pratinjau berkas "${file.name}" siap. Klik Simpan Permanen ke Database & Rebuild MIRA untuk menerapkan.`;
+        onToast("Pratinjau Excel BIMA siap!");
+        rerender();
+        return;
+      }
+
+      if (ext === ".xlsx" || ext === ".xls") {
+        state.admBimaLocalPreview = null;
+        state.admBimaPreviewOk = false;
+        state.admBimaPreviewMsg =
+          "Untuk impor file Excel .xlsx/.xls langsung ke database, jalankan BUKA_MIRA_WEB.bat atau buka Back-Office Laravel (/nova/external-grants).";
+        onToast(state.admBimaPreviewMsg, true);
+        rerender();
+        return;
+      }
+
       const text = await file.text();
-      const mode = container.querySelector("#adm-bima-mode")?.value || state.admBimaImportMode || "proposals";
       const parsed = parseBimaDelimitedText(text, mode, catalog);
       const currentOverlay = loadAdminExternalOverlay();
       const map = new Map();
@@ -1131,13 +1260,20 @@ export function renderAdminPage(container, ctx) {
       }
 
       let updatedCount = 0;
+      const previewRows = [];
       if (mode === "proposals") {
         for (const it of parsed.items) {
           const prev = map.get(it.external_key);
           map.set(it.external_key, normalizeExternalRecord({ ...(prev || {}), ...it }));
           updatedCount += 1;
+          previewRows.push({
+            action: prev ? "update" : "create",
+            fiscal_year: it.fiscal_year,
+            title: it.title,
+            leader_name: it.leader_name,
+          });
         }
-      } else {
+      } else if (mode === "rejected-reviews") {
         const normT = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
         const values = Array.from(map.values());
         for (const rev of parsed.items) {
@@ -1149,21 +1285,103 @@ export function renderAdminPage(container, ctx) {
             if (match.funding_status === "submitted") match.funding_status = "rejected";
             map.set(match.external_key, normalizeExternalRecord(match));
             updatedCount += 1;
+            previewRows.push({
+              action: "attach_note",
+              fiscal_year: match.fiscal_year,
+              title: match.title,
+              note_excerpt: rev.reviewer_notes_dppm.slice(0, 90),
+            });
+          }
+        }
+      } else {
+        const normT = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        const values = Array.from(map.values());
+        for (const row of parsed.items) {
+          let match = row.external_key ? map.get(row.external_key) : null;
+          if (!match && row.title) {
+            match = values.find(
+              (v) => normT(v.title) === normT(row.title) && (!row.fiscal_year || Number(v.fiscal_year) === Number(row.fiscal_year))
+            );
+          }
+          if (match && Object.keys(row.changes || {}).length > 0) {
+            const updated = normalizeExternalRecord({ ...match, ...row.changes });
+            map.set(updated.external_key, updated);
+            updatedCount += 1;
+            previewRows.push({
+              action: "update_docs",
+              fiscal_year: updated.fiscal_year,
+              title: updated.title,
+              updated_fields: Object.keys(row.changes),
+            });
           }
         }
       }
 
       saveAdminExternalOverlay(Array.from(map.values()));
+      state.admBimaLocalPreview = {
+        mode,
+        filename: file.name,
+        content_base64: "",
+        summary: {
+          total_rows: parsed.total,
+          created_count: updatedCount,
+          updated_count: updatedCount,
+          matched_count: updatedCount,
+          unmatched_count: Math.max(0, parsed.total - updatedCount),
+          invalid_url_count: (parsed.invalidUrls || []).length,
+          preview: previewRows,
+        },
+      };
       state.admBimaPreviewOk = true;
       state.admBimaPreviewMsg =
         mode === "proposals"
-          ? `Pratinjau CSV Monitoring Usulan BIMA berhasil: ${parsed.total} baris dimuat ke rekap sesi browser.`
-          : `Pratinjau CSV Hasil Review DPPM berhasil: ${updatedCount} dari ${parsed.total} catatan reviewer ditempelkan ke usulan ditolak.`;
+          ? `Pratinjau CSV Monitoring Usulan BIMA berhasil: ${parsed.total} baris dimuat ke rekap sesi perangkat ini.`
+          : mode === "rejected-reviews"
+            ? `Pratinjau CSV Hasil Review DPPM berhasil: ${updatedCount} dari ${parsed.total} catatan reviewer ditempelkan.`
+            : `Pratinjau CSV Rekap 5 Berkas berhasil: ${updatedCount} judul diperbarui (${(parsed.invalidUrls || []).length} tautan tidak valid dilewati).`;
       onToast(state.admBimaPreviewMsg);
       rerender();
     } catch (err) {
       state.admBimaPreviewOk = false;
       state.admBimaPreviewMsg = `Gagal memproses berkas BIMA: ${err.message}`;
+      onToast(state.admBimaPreviewMsg, true);
+      rerender();
+    }
+  });
+
+  container.querySelector("#btn-adm-bima-apply-local")?.addEventListener("click", async () => {
+    const lp = state.admBimaLocalPreview;
+    if (!lp || !lp.content_base64) return;
+    const btn = container.querySelector("#btn-adm-bima-apply-local");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Menyimpan & Rebuild MIRA...";
+    }
+    try {
+      const res = await fetchLocalApiJson("/api/local/import-bima-excel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: lp.mode,
+          filename: lp.filename,
+          content_base64: lp.content_base64,
+          apply: true,
+        }),
+      });
+      if (!res.ok) {
+        throw new Error(res.data?.error || "Gagal menyimpan impor BIMA ke database.");
+      }
+      state.admBimaLocalPreview = { ...lp, content_base64: "", summary: res.data.summary || lp.summary };
+      state.admBimaPreviewOk = true;
+      state.admBimaPreviewMsg = `Impor "${lp.filename}" berhasil disimpan permanen ke database & paket MIRA diperbarui.`;
+      if (typeof onRefreshCatalog === "function") {
+        await onRefreshCatalog();
+      }
+      onToast("Data BIMA tersimpan ke database & MIRA diperbarui!");
+      rerender();
+    } catch (err) {
+      state.admBimaPreviewOk = false;
+      state.admBimaPreviewMsg = `Gagal menyimpan permanen: ${err.message}`;
       onToast(state.admBimaPreviewMsg, true);
       rerender();
     }
