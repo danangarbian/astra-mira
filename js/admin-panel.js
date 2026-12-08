@@ -291,7 +291,7 @@ export function renderAdminPage(container, ctx) {
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn btn-outline btn-sm" id="btn-adm-refresh-status">${svgIcon("refresh")} Cek Server Lokal</button>
           <button type="button" class="btn btn-gold btn-sm" id="btn-adm-save-browser">${svgIcon("save")} Simpan Sesi Browser (Pratinjau Perangkat Ini)</button>
-          <button type="button" class="btn btn-outline btn-sm" id="btn-adm-dl-roles">${svgIcon("download")} Unduh role_assignments.json</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-adm-dl-roles">${svgIcon("download")} Unduh Daftar Penugasan</button>
           <button type="button" class="btn btn-primary btn-sm" id="btn-adm-save-roles" ${localActive && !jobState.running ? "" : "disabled"}>${svgIcon("zap")} Simpan Permanen &amp; Rebuild Cepat</button>
         </div>
       </div>
@@ -299,7 +299,7 @@ export function renderAdminPage(container, ctx) {
       ${
         browserOverride
           ? `<div class="alert alert-info" role="status" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-               <span><b>Mode Pratinjau Browser Aktif:</b> Penugasan Reviewer (${browserOverride.reviewers.length}) &amp; Validator (${browserOverride.validators.length}) berlaku seketika saat dosen login pada <b>perangkat/browser ini</b>. Untuk berlaku lintas perangkat &amp; GitHub Pages, klik <b>Simpan Permanen &amp; Rebuild Cepat</b> lewat <code>BUKA_MIRA_WEB.bat</code> (port <code>8099</code>) atau unduh &amp; push <code>role_assignments.json</code>.</span>
+               <span><b>Mode Pratinjau Browser Aktif:</b> Penugasan Reviewer (${browserOverride.reviewers.length}) &amp; Validator (${browserOverride.validators.length}) berlaku seketika saat dosen login pada <b>browser ini</b>. Untuk menerbitkan ke seluruh pengguna, jalankan server lokal melalui <code>BUKA_MIRA_WEB.bat</code> lalu klik <b>Simpan Permanen &amp; Rebuild Cepat</b>.</span>
                <button type="button" class="btn btn-outline btn-sm" id="btn-adm-clear-browser">Reset Pratinjau Browser</button>
              </div>`
           : ""
@@ -399,7 +399,7 @@ export function renderAdminPage(container, ctx) {
       <div class="card-header">
         <div>
           <h3 class="card-title">${svgIcon("zap")} 2. Pusat Kontrol 1-Klik Sinkronisasi &amp; Push GitHub (<code>astra-mira</code>)</h3>
-          <p class="card-subtitle">Sinkronkan paket <code>SIAP_UPLOAD_GITHUB/1_UNTUK_GITHUB_PAGES_LIVE_WEB/</code> ke folder repositori GitHub lokal dan push dengan konfirmasi eksplisit.</p>
+          <p class="card-subtitle">Sinkronkan pembaruan portal web ke repositori lokal <code>astra-mira</code> dan terbitkan ke GitHub Pages dengan konfirmasi eksplisit.</p>
         </div>
         <span class="badge ${localActive ? "badge-green" : "badge-slate"}">
           ${localActive ? `Server Lokal Aktif (Port ${escHtml(localStatus?.port || 8099)})` : "Mode Web Statis (GitHub Pages)"}
@@ -468,7 +468,7 @@ export function renderAdminPage(container, ctx) {
           : `
         <div class="alert alert-info" style="margin-bottom:0;">
           <b>Mode Web Statis (GitHub Pages):</b> Server kontrol lokal tidak aktif pada origin ini.
-          Gunakan tombol <b>Simpan Sesi Browser (Pratinjau Perangkat Ini)</b> untuk langsung menguji akun Reviewer/Validator pada browser ini, atau klik <b>Unduh role_assignments.json</b> dan jalankan <b><code>BUKA_MIRA_WEB.bat</code></b> (<code>http://127.0.0.1:8099</code>) untuk <b>Simpan Permanen &amp; Push GitHub</b>.
+          Gunakan tombol <b>Simpan Sesi Browser (Pratinjau Perangkat Ini)</b> untuk langsung menguji akun Reviewer/Validator pada browser ini, atau unduh daftar penugasan dan jalankan <b><code>BUKA_MIRA_WEB.bat</code></b> (<code>http://127.0.0.1:8099</code>) untuk <b>Simpan Permanen &amp; Push GitHub</b>.
         </div>`
       }
     </div>
@@ -477,7 +477,7 @@ export function renderAdminPage(container, ctx) {
       <div class="card-header">
         <div>
           <h3 class="card-title">${svgIcon("scale")} 3. Cek Kelengkapan Admin LP2M (7 Hari), Ploting Klaster &amp; Paket Blind Review</h3>
-          <p class="card-subtitle">Unggah berkas <code>mira_usulan_*.json</code> (<code>mira_proposal_submission</code>) untuk verifikasi kelengkapan (termasuk Ethical Clearance), kembalikan ke Draft +7 hari jika kurang, atau ploting 2 Reviewer serumpun &amp; buat paket anonim.</p>
+          <p class="card-subtitle">Unggah berkas usulan dosen untuk verifikasi kelengkapan administrasi (termasuk Ethical Clearance), kembalikan ke Draf (+7 hari) jika kurang, atau tetapkan 2 Reviewer serumpun &amp; buat paket penilaian anonim.</p>
         </div>
       </div>
       <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-bottom:12px;">
@@ -490,7 +490,7 @@ export function renderAdminPage(container, ctx) {
           </select>
         </div>
         <label class="btn btn-primary btn-sm" for="adm-inp-blind-src" style="cursor:pointer;">
-          ${svgIcon("upload")} Pilih Usulan Dosen (.json) &amp; Cek Kelengkapan
+          ${svgIcon("upload")} Unggah Usulan Dosen &amp; Cek Kelengkapan
           <input type="file" accept=".json,application/json" id="adm-inp-blind-src" class="sr-only" />
         </label>
       </div>
@@ -547,7 +547,7 @@ export function renderAdminPage(container, ctx) {
                  <button type="button" class="btn btn-danger btn-sm" id="btn-adm-reject-admin">${svgIcon("x")} Tolak Administrasi</button>
                  <button type="button" class="btn btn-gold btn-sm" id="btn-adm-return-7d">${svgIcon("refresh")} Kembalikan ke Draft (7 Hari)</button>
                  <button type="button" class="btn btn-outline btn-sm" id="btn-adm-queue-blind">${svgIcon("plus")} Masukkan ke Antrean Reviewer Lokal</button>
-                 <button type="button" class="btn btn-primary btn-sm" id="btn-adm-dl-blind">${svgIcon("download")} Lolos &amp; Unduh Paket Blind (.json)</button>
+                 <button type="button" class="btn btn-primary btn-sm" id="btn-adm-dl-blind">${svgIcon("download")} Lolos &amp; Unduh Paket Penilaian Anonim</button>
                </div>
              </div>`
           : `<div style="font-size:12.5px;color:var(--text-muted);">Belum ada berkas usulan yang diunggah pada sesi ini.</div>`
@@ -557,20 +557,20 @@ export function renderAdminPage(container, ctx) {
     <div class="card">
       <div class="card-header">
         <div>
-          <h3 class="card-title">${svgIcon("key")} 4. Utilitas Terapkan Token Ubah Kata Sandi Dosen (<code>.json</code>)</h3>
-          <p class="card-subtitle">Unggah berkas <code>mira_password_change_*.json</code> atau <code>nova_password_change_*.json</code> dari dosen untuk disinkronkan ke <b>MIRA + LYRA + VEGA</b> (0 kata sandi mentah).</p>
+          <h3 class="card-title">${svgIcon("key")} 4. Terapkan Pembaruan Kata Sandi Dosen</h3>
+          <p class="card-subtitle">Unggah berkas permintaan ubah kata sandi dari dosen untuk disinkronkan ke <b>MIRA, LYRA, dan VEGA</b> secara aman (tanpa kata sandi asli).</p>
         </div>
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
         <label class="btn btn-outline btn-sm" for="adm-inp-pwd-token" style="cursor:pointer;">
-          ${svgIcon("upload")} Pilih &amp; Terapkan Token Hash (.json)
+          ${svgIcon("upload")} Unggah &amp; Terapkan Berkas Kata Sandi
           <input type="file" accept=".json,application/json" id="adm-inp-pwd-token" class="sr-only" />
         </label>
         <span style="font-size:12.5px;color:var(--text-muted);">
           ${
             localActive
-              ? "Server lokal aktif — token akan langsung diterapkan ke MIRA + LYRA + VEGA + paket GitHub."
-              : "Mode statis — unggah untuk memvalidasi token dan tampilkan perintah CLI manage_ecosystem_passwords.py."
+              ? "Server lokal aktif — pembaruan sandi akan langsung disinkronkan ke MIRA, LYRA, dan VEGA."
+              : "Mode web statis — unggah berkas untuk memvalidasi integritas sebelum diterapkan di server lokal."
           }
         </span>
       </div>
@@ -712,7 +712,7 @@ export function renderAdminPage(container, ctx) {
     if (typeof openConfirmModal === "function") {
       openConfirmModal({
         title: "Konfirmasi Reset Pratinjau Browser",
-        message: "Kembalikan daftar Reviewer & Validator pada browser ini ke konfigurasi resmi katalog (mira_catalog.json)?",
+        message: "Kembalikan daftar Reviewer & Validator pada browser ini ke konfigurasi resmi LP2M?",
         confirmLabel: "Ya, Reset Pratinjau",
         confirmVariant: "danger",
         triggerEl: e.currentTarget,
@@ -726,7 +726,7 @@ export function renderAdminPage(container, ctx) {
   container.querySelector("#btn-adm-dl-roles")?.addEventListener("click", () => {
     const payload = buildRoleAssignmentsPayload(draft, lecturersDir);
     downloadJson("role_assignments.json", payload);
-    onToast("role_assignments.json berhasil diunduh.");
+    onToast("Daftar penugasan Reviewer & Validator berhasil diunduh.");
   });
 
   container.querySelector("#btn-adm-refresh-status")?.addEventListener("click", async () => {
@@ -751,7 +751,7 @@ export function renderAdminPage(container, ctx) {
     }
     state.localJobState = res.data.job || { running: true, step: "starting" };
     if (state.localStatus) state.localStatus.job = state.localJobState;
-    state.adminFeedback = { ok: true, message: "Menyimpan role_assignments.json & menjalankan rebuild cepat..." };
+    state.adminFeedback = { ok: true, message: "Menyimpan penugasan peran & menjalankan pembaruan cepat..." };
     rerender();
     if (state.localJobState.running) {
       pollJobUntilDone();
@@ -981,7 +981,7 @@ export function renderAdminPage(container, ctx) {
       if (!localActive) {
         state.adminTokenFeedback = {
           ok: false,
-          message: `Token ${file.name} valid (0 plaintext). Jalankan secara lokal: python scripts/manage_ecosystem_passwords.py --apply-request "${file.name}"`,
+          message: `Berkas ${file.name} valid dan aman (terenkripsi). Jalankan portal lokal melalui BUKA_MIRA_WEB.bat untuk menerapkan sinkronisasi.`,
         };
         rerender();
         return;

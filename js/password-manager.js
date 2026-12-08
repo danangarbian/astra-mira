@@ -200,7 +200,7 @@ export function renderPasswordManagerPage(container, ctx) {
         <div class="card-header">
           <div>
             <h2 class="card-title">${svgIcon("key")} Ubah Kata Sandi Mandiri</h2>
-            <p class="card-subtitle">Hash PBKDF2-SHA256 (100.000 iterasi) dihitung langsung di browser Anda &mdash; <b>0 kata sandi mentah disimpan</b>.</p>
+            <p class="card-subtitle">Kata sandi Anda dienkripsi langsung di browser dengan standar keamanan tinggi &mdash; <b>kata sandi asli tidak pernah disimpan</b>.</p>
           </div>
         </div>
 
@@ -230,7 +230,7 @@ export function renderPasswordManagerPage(container, ctx) {
               <button type="button" class="toggle-pwd-btn" data-toggle-pwd="pwd-confirm" aria-label="Tampilkan atau sembunyikan konfirmasi kata sandi baru">Lihat</button>
             </div>
           </div>
-          <button type="submit" class="btn btn-primary btn-block" id="btn-submit-pwd">${svgIcon("lock")} Hitung Hash &amp; Perbarui Kata Sandi</button>
+          <button type="submit" class="btn btn-primary btn-block" id="btn-submit-pwd">${svgIcon("lock")} Perbarui Kata Sandi</button>
         </form>
       </div>
 
@@ -238,7 +238,7 @@ export function renderPasswordManagerPage(container, ctx) {
         <div class="card-header">
           <div>
             <h2 class="card-title">${svgIcon("refresh")} Status Sinkronisasi Ekosistem (LYRA + VEGA + MIRA)</h2>
-            <p class="card-subtitle">Kelola penggantian sandi browser lokal &amp; ekspor token hash untuk Admin LP2M.</p>
+            <p class="card-subtitle">Pantau status pembaruan kata sandi akun Anda di seluruh portal (LYRA, VEGA, dan MIRA).</p>
           </div>
         </div>
 
@@ -247,30 +247,30 @@ export function renderPasswordManagerPage(container, ctx) {
           ${
             activeOverride
               ? activeOverride.synced_to_server
-                ? "Kata sandi baru sudah tersinkron ke server lokal (MIRA + LYRA + VEGA)."
-                : "Penggantian kata sandi baru aktif di browser ini, namun belum disinkronkan ke berkas server GitHub Pages (LYRA + VEGA + MIRA)."
-              : "Menggunakan kata sandi terverifikasi dari server direktori ekosistem ASTRA."
+                ? "Kata sandi baru sudah tersinkron di seluruh portal (MIRA, LYRA, dan VEGA)."
+                : "Kata sandi baru sudah aktif di perangkat ini, namun belum disinkronkan oleh Admin LP2M ke portal pusat (LYRA, VEGA, dan MIRA)."
+              : "Menggunakan kata sandi terverifikasi dari akun Ekosistem ASTRA."
           }
         </div>
 
         ${
           lastRequest
             ? `<div class="alert alert-info">
-                <strong>Token Hash Perubahan Kata Sandi Siap:</strong>
-                <div style="font-size:12px;margin-top:4px;">Dibuat: ${escHtml(lastRequest.created_at)} &bull; 0 kata sandi mentah.</div>
+                <strong>Berkas Pembaruan Kata Sandi Siap:</strong>
+                <div style="font-size:12px;margin-top:4px;">Dibuat: ${escHtml(lastRequest.created_at)} &bull; Terenkripsi aman (tanpa kata sandi asli).</div>
                 <div style="margin-top:10px;">
-                  <button type="button" class="btn btn-gold btn-sm" id="btn-download-pwd-token">${svgIcon("download")} Unduh Token Hash Ubah Kata Sandi (.json)</button>
+                  <button type="button" class="btn btn-gold btn-sm" id="btn-download-pwd-token">${svgIcon("download")} Unduh Berkas Ubah Kata Sandi</button>
                 </div>
               </div>`
-            : `<p style="font-size:12.5px;color:var(--text-secondary);">Jika Anda mengakses MIRA melalui GitHub Pages (statis), setelah mengubah kata sandi pada formulir di samping, unduh berkas token hash <code>.json</code> lalu kirimkan ke Admin LP2M agar disinkronkan ke LYRA, VEGA, dan MIRA.</p>`
+            : `<p style="font-size:12.5px;color:var(--text-secondary);">Setelah mengubah kata sandi pada formulir di samping, unduh berkas pembaruan kata sandi lalu kirimkan ke Admin LP2M agar disinkronkan ke LYRA, VEGA, dan MIRA.</p>`
         }
 
         <div style="border-top:1px solid var(--border-subtle);padding-top:14px;margin-top:14px;">
           <button type="button" class="btn btn-outline btn-sm" id="btn-clear-pwd-override" ${activeOverride ? "" : "disabled"}>
-            ${svgIcon("refresh")} Kembali ke Sandi Bawaan Server (Hapus Penggantian Lokal)
+            ${svgIcon("refresh")} Kembali ke Kata Sandi Sebelumnya (Reset Lokal)
           </button>
           <div class="alert alert-info" style="margin-top:12px;margin-bottom:0;">
-            <b>Lupa kata sandi?</b> Hubungi <b>Admin LP2M ITB Asia Malang</b> untuk melakukan Reset Bawaan lintas ekosistem melalui skrip <code>manage_ecosystem_passwords.py --reset-default</code>.
+            <b>Lupa kata sandi?</b> Hubungi <b>Admin LP2M ITB Asia Malang</b> untuk permintaan reset kata sandi akun Ekosistem ASTRA.
           </div>
         </div>
       </div>
@@ -298,7 +298,7 @@ export function renderPasswordManagerPage(container, ctx) {
 
     if (btn) {
       btn.disabled = true;
-      btn.textContent = "Menghitung PBKDF2-SHA256...";
+      btn.textContent = "Memproses pembaruan kata sandi...";
     }
     try {
       const directory = await authAdapter.loadDirectory(true);
@@ -320,14 +320,14 @@ export function renderPasswordManagerPage(container, ctx) {
         authAdapter.invalidateDirectoryCache();
         onToast("Kata sandi berhasil diperbarui & tersinkron ke MIRA + LYRA + VEGA!");
       } else {
-        onToast("Kata sandi baru tersimpan di browser. Unduh token hash .json untuk sinkron ke Admin LP2M.");
+        onToast("Kata sandi baru tersimpan di perangkat ini. Unduh berkas pembaruan untuk dikirim ke Admin LP2M.");
       }
       rerender();
     } catch (err) {
       onToast(err.message, true);
       if (btn) {
         btn.disabled = false;
-        btn.innerHTML = `${svgIcon("lock")} Hitung Hash &amp; Perbarui Kata Sandi`;
+        btn.innerHTML = `${svgIcon("lock")} Perbarui Kata Sandi`;
       }
     }
   });
@@ -335,7 +335,7 @@ export function renderPasswordManagerPage(container, ctx) {
   container.querySelector("#btn-download-pwd-token")?.addEventListener("click", () => {
     if (!state.lastPasswordRequest) return;
     downloadJson(`mira_password_change_${lecturer.profile.key}.json`, state.lastPasswordRequest);
-    onToast("Token hash ubah kata sandi (.json) berhasil diunduh.");
+    onToast("Berkas pembaruan kata sandi berhasil diunduh.");
   });
 
   container.querySelector("#btn-clear-pwd-override")?.addEventListener("click", (e) => {

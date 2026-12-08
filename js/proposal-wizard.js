@@ -489,7 +489,7 @@ export function validateProposalDraft(draft, grantCall, lyraResultOverride = nul
   if (lyraRes?.discontinued || String(lyraRes?.scopus_status || "").toLowerCase() === "discontinued") {
     addErr(4, "lyra", "DISCONTINUED_BLOCK — DIBLOKIR LYRA GATE: Jurnal target berstatus Scopus DISCONTINUED. Pilih jurnal lain yang aktif.");
   } else if (!lyraRes?.checked && String(draft?.target_journal_title || draft?.target_journal_issn || "").trim()) {
-    warnings.push("Disarankan menjalankan 'Cek Mutu di LYRA' sebelum ekspor final.");
+    warnings.push("Disarankan menjalankan 'Cek Mutu di LYRA' sebelum mengirim usulan.");
   }
 
   if (!safeHref(draft?.proposal_pdf_url)) {
@@ -987,7 +987,7 @@ export function renderProposalPage(container, ctx) {
 
       ${
         valRes.ok
-          ? `<div class="alert alert-success" role="status">${svgIcon("check-circle")} Seluruh syarat usulan terpenuhi (termasuk pagu RAB, jumlah mahasiswa, dan LYRA Gate). Usulan siap diekspor ke JSON LP2M.</div>`
+          ? `<div class="alert alert-success" role="status">${svgIcon("check-circle")} Seluruh syarat usulan terpenuhi (termasuk pagu RAB, jumlah mahasiswa, dan LYRA Gate). Usulan siap dikirim ke LP2M.</div>`
           : visibleErrors.length > 0
             ? `<div class="alert alert-warn" role="alert"><b>Checklist Kelayakan Usulan (${visibleErrors.length} catatan perlu dilengkapi):</b><ul style="margin:6px 0 0 18px;">${visibleErrors.map((e) => `<li>${escHtml(e)}</li>`).join("")}</ul></div>`
             : `<div class="alert alert-info">Isi formulir usulan pada setiap langkah. Validasi per kolom akan muncul setelah kolom diisi atau saat Anda menekan tombol <b>Lanjut Langkah</b>.</div>`
@@ -1150,7 +1150,7 @@ export function renderProposalPage(container, ctx) {
             <button type="button" class="btn btn-outline btn-sm" id="btn-add-rab">${svgIcon("plus")} Tambah Item RAB</button>
           </div>
           <div class="budget-bar-bg"><div class="budget-bar-fill ${overBudget ? "over" : ""}" style="width:${pct}%"></div></div>
-          ${overBudget ? `<div class="alert alert-danger" role="alert" style="margin:8px 0 0;">Total RAB melebihi pagu maksimal ${escHtml(formatIdr(maxBudget))}. Tombol ekspor JSON diblokir sampai total RAB disesuaikan.</div>` : ""}
+          ${overBudget ? `<div class="alert alert-danger" role="alert" style="margin:8px 0 0;">Total RAB melebihi pagu maksimal ${escHtml(formatIdr(maxBudget))}. Pengiriman usulan ditahan sampai total RAB disesuaikan.</div>` : ""}
           ${!overBudget && rabErr ? `<div class="field-error" role="alert">${escHtml(rabErr)}</div>` : ""}
         </div>
         <div class="table-wrap">
@@ -1242,7 +1242,7 @@ export function renderProposalPage(container, ctx) {
           ${
             draft.step < 4
               ? `<button type="button" class="btn btn-primary" id="btn-wiz-next">Lanjut Langkah ${Math.min(4, draft.step + 1)} &rarr;</button>`
-              : `<button type="button" class="btn btn-primary" id="btn-export-proposal" ${revStatus.isOverdue ? "disabled" : ""}>${svgIcon("download")} ${revStatus.isReturned ? (revStatus.isOverdue ? "Tenggat 7 Hari Terlewat (Terkunci)" : "Perbaiki & Kirim Ulang (Unduh JSON Revisi)") : "Unduh JSON Usulan untuk LP2M"}</button>`
+              : `<button type="button" class="btn btn-primary" id="btn-export-proposal" ${revStatus.isOverdue ? "disabled" : ""}>${svgIcon("download")} ${revStatus.isReturned ? (revStatus.isOverdue ? "Tenggat 7 Hari Terlewat (Terkunci)" : "Kirim & Unduh Revisi Usulan") : "Kirim & Unduh Berkas Usulan"}</button>`
           }
         </div>
       </div>
@@ -1256,7 +1256,7 @@ export function renderProposalPage(container, ctx) {
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <label class="btn btn-outline btn-sm" for="inp-rapor-json" style="cursor:pointer;">
-            ${svgIcon("upload")} Muat Berkas Hasil Seleksi (.json)
+            ${svgIcon("upload")} Muat Berkas Hasil Seleksi
             <input type="file" accept=".json,application/json" id="inp-rapor-json" class="sr-only" multiple />
           </label>
           ${
@@ -1294,7 +1294,7 @@ export function renderProposalPage(container, ctx) {
                             </div>`
                           )
                           .join("")}`
-                     : `<div style="font-size:12px;color:var(--text-muted);">Belum ada hasil penilaian <code>mira_review_result.json</code> yang dimuat.</div>`
+                     : `<div style="font-size:12px;color:var(--text-muted);">Belum ada hasil penilaian reviewer yang dimuat.</div>`
                  }
                </div>
                <div class="mira-dossier-box">
@@ -1305,7 +1305,7 @@ export function renderProposalPage(container, ctx) {
                  ${reportData.validator.decision_note ? `<div style="font-size:12px;margin-top:4px;">Catatan WR I: ${escHtml(reportData.validator.decision_note)}</div>` : ""}
                </div>
              </div>`
-          : `<div style="font-size:12.5px;color:var(--text-muted);">Unggah berkas <code>mira_usulan_*.json</code>, <code>mira_desk_eval_*.json</code>, <code>mira_review_result_*.json</code>, atau <code>mira_validator_*.json</code> untuk melihat Rapor Hasil Seleksi lengkap Anda (identitas Reviewer tetap tersembunyi 100%).</div>`
+          : `<div style="font-size:12.5px;color:var(--text-muted);">Unggah berkas usulan atau hasil seleksi dari LP2M untuk melihat Rapor Hasil Seleksi lengkap Anda (identitas Reviewer tetap tersembunyi 100%).</div>`
       }
     </div>
 
@@ -1435,7 +1435,7 @@ export function renderProposalPage(container, ctx) {
     if (hasUnsavedWizardInput(draft) && typeof openConfirmModal === "function") {
       openConfirmModal({
         title: "Konfirmasi Buat Draf Baru",
-        message: "Formulir usulan saat ini memiliki isian yang belum diekspor. Apakah Anda yakin ingin mengosongkan formulir dan membuat draf baru?",
+        message: "Formulir usulan saat ini memiliki isian yang belum dikirim. Apakah Anda yakin ingin mengosongkan formulir dan membuat draf baru?",
         confirmLabel: "Ya, Buat Draf Baru",
         confirmVariant: "primary",
         triggerEl: e.currentTarget,
@@ -1473,7 +1473,7 @@ export function renderProposalPage(container, ctx) {
       draft.step = firstBadStep;
       rerender();
       focusFirstErrorOnStep(firstBadStep, check);
-      onToast(check.errors[0] || "Lengkapi seluruh persyaratan usulan sebelum ekspor JSON.", true);
+      onToast(check.errors[0] || "Lengkapi seluruh persyaratan usulan sebelum mengirim usulan.", true);
       return;
     }
     try {
@@ -1481,7 +1481,7 @@ export function renderProposalPage(container, ctx) {
       downloadJson(`mira_usulan_${draft.submission_id}.json`, payload);
       draft.workflow_state = "submitted";
       upsertProposalDraft(userHash, draft);
-      onToast("JSON Usulan berhasil diunduh untuk diimpor LP2M. Kuota pengusulan diperbarui.");
+      onToast("Berkas usulan berhasil diunduh untuk diserahkan ke LP2M. Kuota pengusulan diperbarui.");
       rerender();
     } catch (err) {
       onToast(err.message, true);
@@ -1821,10 +1821,10 @@ export function renderProposalPage(container, ctx) {
           state.proposerReportState.validatorDecision = parsed;
         }
       }
-      onToast("Rapor Hasil Seleksi diperbarui dari berkas JSON yang dimuat.");
+      onToast("Rapor Hasil Seleksi berhasil diperbarui.");
       rerender();
     } catch (err) {
-      onToast(`Gagal membaca JSON hasil seleksi: ${err.message}`, true);
+      onToast(`Gagal membaca berkas hasil seleksi: ${err.message}`, true);
     }
   });
   container.querySelector("#btn-clone-rejected-draft")?.addEventListener("click", () => {
@@ -1863,7 +1863,7 @@ export function renderProposalPage(container, ctx) {
       } else if (res.needs_disambiguation) {
         onToast("Ditemukan beberapa kandidat jurnal di LYRA; pilih salah satu dari daftar saran.");
       } else {
-        onToast("Jurnal belum ditemukan pada cache LYRA.", true);
+        onToast("Jurnal belum ditemukan pada direktori LYRA.", true);
       }
       rerender("btn-check-lyra-live");
     } catch (err) {

@@ -190,7 +190,7 @@ export function renderRoleBlockedCardHtml(moduleType = "reviewer") {
         <h2>${svgIcon(iconName)} ${escHtml(title)}</h2>
         <p>${escHtml(msg)}</p>
         <div style="font-size:12.5px;color:var(--text-secondary);">
-          Status penunjukan resmi diatur oleh Admin LP2M melalui sistem ASTRA (<code>database.sqlite</code> / <code>data/role_assignments.json</code> / Panel Admin <code>#/admin</code>).
+          Status penunjukan resmi diatur oleh Admin LP2M melalui sistem ASTRA.
         </div>
       </div>
     </div>
@@ -473,7 +473,7 @@ export function saveReviewResultToSession(resultPayload, storage = globalThis.lo
 
 export function buildReviewResultPayload(reviewState, lecturerProfile, criteria = []) {
   if (!reviewState?.conflict_declared_clear) {
-    throw new Error("Deklarasi Bebas Konflik Kepentingan wajib dicentang sebelum mengekspor hasil penilaian.");
+    throw new Error("Deklarasi Bebas Konflik Kepentingan wajib dicentang sebelum menyimpan hasil penilaian.");
   }
   const calc = calculateWeightedScores(criteria, reviewState.scores || {});
   const recVal = String(reviewState.recommendation || (calc.weighted_score_100 >= 70 ? "layak" : "layak_revisi"));
@@ -600,11 +600,11 @@ export function renderReviewerPage(container, ctx) {
             <h2 class="card-title">${svgIcon("scale")} Portal Penilaian Reviewer (True Double-Blind BIMA)</h2>
             <span class="badge badge-green">${svgIcon("check-circle")} Ditunjuk ${escHtml(assignedBy)}</span>
           </div>
-          <p class="card-subtitle">Tinjau konteks, isi substansi, target luaran LYRA, serta kewajaran RAB; lalu nilai pada tahap Proposal, Monev, atau Seminar Hasil.</p>
+          <p class="card-subtitle">Tinjau konteks, isi substansi, target luaran LYRA, serta kewajaran RAB; lalu nilai pada tahap Proposal, Monev, atau Seminar Hasil. Identitas pengusul otomatis disamarkan (double-blind).</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <label class="btn btn-primary btn-sm" for="inp-load-blind-pkg" style="cursor:pointer;">
-            ${svgIcon("upload")} Muat Usulan / Paket Review (.json)
+          <label class="btn btn-primary btn-sm" for="inp-load-blind-pkg" style="cursor:pointer;" title="Muat berkas penilaian dari LP2M atau berkas usulan dosen (identitas pengusul otomatis disamarkan)">
+            ${svgIcon("upload")} Muat Berkas Penilaian
             <input type="file" accept=".json,application/json" id="inp-load-blind-pkg" class="sr-only" />
           </label>
           <button type="button" class="btn btn-outline btn-sm" id="btn-sim-review">${svgIcon("beaker")} Muat Sampel Simulasi</button>
@@ -620,7 +620,7 @@ export function renderReviewerPage(container, ctx) {
         <div class="kpi-card green">
           <div class="kpi-label">Selesai Dinilai (Sesi Ini)</div>
           <div class="kpi-value">${escHtml(completedCount)}</div>
-          <div class="kpi-sub">Tersimpan di browser &amp; siap ekspor LP2M</div>
+          <div class="kpi-sub">Tersimpan sementara &amp; siap dikirim ke LP2M</div>
         </div>
         <div class="kpi-card gold">
           <div class="kpi-label">Nilai Tertimbang Aktif</div>
@@ -656,9 +656,6 @@ export function renderReviewerPage(container, ctx) {
                 </button>`;
               })
               .join("")}
-          </div>
-          <div class="alert alert-info" style="margin-top:12px;margin-bottom:0;font-size:12.5px;">
-            Mendukung berkas <code>mira_blind_review_*.json</code> maupun <code>mira_usulan_*.json</code> dari dosen (identitas pengusul otomatis disamarkan saat dimuat).
           </div>
         </div>
 
@@ -845,7 +842,7 @@ export function renderReviewerPage(container, ctx) {
           </div>
 
           <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-primary" id="btn-export-review" ${rs.conflict_declared_clear ? "" : "disabled"}>${svgIcon("download")} Simpan &amp; Unduh JSON Hasil Penilaian</button>
+            <button type="button" class="btn btn-primary" id="btn-export-review" ${rs.conflict_declared_clear ? "" : "disabled"}>${svgIcon("download")} Simpan &amp; Unduh Hasil Penilaian</button>
           </div>
         </div>
       </div>
@@ -902,7 +899,7 @@ export function renderReviewerPage(container, ctx) {
       onToast(`Usulan berhasil dimuat ke mode Blind Review (${blindPkg.blind_code}).`);
       rerender();
     } catch (err) {
-      onToast(`Gagal membaca JSON paket review: ${err.message}`, true);
+      onToast(`Gagal membaca berkas penilaian: ${err.message}`, true);
     }
   });
 
@@ -971,7 +968,7 @@ export function renderReviewerPage(container, ctx) {
       saveReviewResultToSession(payload);
       await postLocalApi("/api/local/save-review", payload);
       downloadJson(`mira_review_result_${payload.blind_code}.json`, payload);
-      onToast(`Penilaian ${payload.blind_code} disimpan & JSON hasil review diunduh.`);
+      onToast(`Penilaian ${payload.blind_code} berhasil disimpan dan diunduh.`);
       rerender();
     } catch (err) {
       onToast(err.message, true);
@@ -1248,6 +1245,39 @@ export function computeValidatorTotals(entry) {
   };
 }
 
+const WORKFLOW_STATE_LABELS = {
+  draft: "Draf",
+  submitted: "Terkirim",
+  desk_eval: "Cek Kelengkapan LP2M",
+  returned_for_revision: "Perbaikan (7 Hari)",
+  blind_review: "Penilaian Reviewer",
+  review_completed: "Siap Validasi WR I",
+  funded: "Didanai",
+  rejected: "Tidak Didanai",
+  monev: "Monev Kemajuan",
+  semhas: "Seminar Hasil",
+  final_report: "Laporan Akhir",
+  output_verified: "Luaran Terverifikasi",
+  closed: "Selesai",
+};
+
+const DISBURSEMENT_STATUS_LABELS = {
+  scheduled: "Terjadwal",
+  ready: "Siap Cair",
+  approved: "Disetujui",
+  disbursed: "Dicairkan",
+};
+
+function formatWorkflowLabel(wf) {
+  const k = String(wf || "").trim().toLowerCase();
+  return WORKFLOW_STATE_LABELS[k] || String(wf || "-");
+}
+
+function formatDisbStatusLabel(st) {
+  const k = String(st || "").trim().toLowerCase();
+  return DISBURSEMENT_STATUS_LABELS[k] || String(st || "-");
+}
+
 export function canApproveTerminDisbursement(entry, sequence) {
   const state = String(entry?.workflow_state || "blind_review");
   if (Number(sequence) === 1) {
@@ -1259,7 +1289,7 @@ export function canApproveTerminDisbursement(entry, sequence) {
   if (!["final_report", "output_verified", "closed"].includes(state)) {
     return {
       ok: false,
-      reason: `TERKUNCI: Termin 2 (30%) hanya dapat disetujui setelah proyek mencapai tahap Laporan Akhir atau Luaran Terverifikasi (saat ini: ${state}).`,
+      reason: `TERKUNCI: Termin 2 (30%) hanya dapat disetujui setelah proyek mencapai tahap Laporan Akhir atau Luaran Terverifikasi (saat ini: ${formatWorkflowLabel(state)}).`,
     };
   }
   return { ok: true, reason: "" };
@@ -1479,12 +1509,12 @@ export function renderValidatorPage(container, ctx) {
           <p class="card-subtitle">Validasi kewajaran RAB per item, sesuaikan pagu dana disetujui, tetapkan pendanaan (SK/Kontrak), dan setujui pencairan Termin 70% / 30%. <i>(Desk Eval awal ditangani Admin LP2M.)</i></p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <label class="btn btn-primary btn-sm" for="inp-load-val-prop" style="cursor:pointer;">
-            ${svgIcon("upload")} Muat Usulan Dosen (.json)
+          <label class="btn btn-primary btn-sm" for="inp-load-val-prop" style="cursor:pointer;" title="Unggah berkas usulan dosen untuk validasi RAB &amp; pendanaan">
+            ${svgIcon("upload")} Unggah Berkas Usulan
             <input type="file" accept=".json,application/json" id="inp-load-val-prop" class="sr-only" />
           </label>
-          <label class="btn btn-outline btn-sm" for="inp-load-val-review" style="cursor:pointer;">
-            ${svgIcon("scale")} Gabungkan Skor Reviewer (.json)
+          <label class="btn btn-outline btn-sm" for="inp-load-val-review" style="cursor:pointer;" title="Gabungkan berkas hasil penilaian dari Reviewer 1 / Reviewer 2">
+            ${svgIcon("scale")} Muat Hasil Penilaian Reviewer
             <input type="file" accept=".json,application/json" id="inp-load-val-review" class="sr-only" />
           </label>
         </div>
@@ -1539,7 +1569,7 @@ export function renderValidatorPage(container, ctx) {
                 return `
                 <button type="button" class="mira-queue-item ${isAct ? "active" : ""}" data-val-pick="${escHtml(it.submission_id)}" aria-pressed="${isAct ? "true" : "false"}">
                   <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;">
-                    <span class="badge ${it.workflow_state === "funded" || it.workflow_state === "final_report" || it.workflow_state === "output_verified" ? "badge-green" : it.workflow_state === "rejected" ? "badge-red" : itM.ready_for_decision ? "badge-blue" : "badge-gold"}">${itM.ready_for_decision ? escHtml(it.workflow_state) : `Menunggu R2 (${itM.completed_reviews_count}/2)`}</span>
+                    <span class="badge ${it.workflow_state === "funded" || it.workflow_state === "final_report" || it.workflow_state === "output_verified" ? "badge-green" : it.workflow_state === "rejected" ? "badge-red" : itM.ready_for_decision ? "badge-blue" : "badge-gold"}">${itM.ready_for_decision ? escHtml(formatWorkflowLabel(it.workflow_state)) : `Menunggu R2 (${itM.completed_reviews_count}/2)`}</span>
                     ${itM.avg_bima != null ? `<span class="badge ${itM.above_passing ? "badge-green" : "badge-gold"}">BIMA: ${escHtml(itM.avg_bima)}</span>` : ""}
                   </div>
                   <div class="mira-queue-item-title">${escHtml(it.title)}</div>
@@ -1557,7 +1587,7 @@ export function renderValidatorPage(container, ctx) {
                 <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
                   <span class="badge badge-blue">${escHtml(active.submission_id)}</span>
                   <span class="badge ${lyraDisc ? "badge-red" : "badge-green"}">${escHtml(active.target_journal_lyra_status || "Belum dicek")}</span>
-                  <span class="badge badge-slate">Status: ${escHtml(active.workflow_state)}</span>
+                  <span class="badge badge-slate">Status: ${escHtml(formatWorkflowLabel(active.workflow_state))}</span>
                 </div>
                 <h3 style="margin:0;font-size:16px;color:var(--bima-navy);">${escHtml(active.title)}</h3>
                 <div style="font-size:12.5px;color:var(--text-secondary);margin-top:4px;">Ketua: <b>${escHtml(active.leader_name)}</b> &bull; Skema: ${escHtml(active.scheme_name)}</div>
@@ -1660,7 +1690,7 @@ export function renderValidatorPage(container, ctx) {
 
           ${
             !activeMetrics.ready_for_decision
-              ? `<div class="alert alert-warn" role="alert" id="val-gate-22-alert"><b>Gerbang Keras 2/2 Reviewer:</b> Usulan baru memiliki <b>${escHtml(activeMetrics.completed_reviews_count)}/2</b> hasil penilaian (Menunggu Reviewer ke-2). Gabungkan berkas <code>mira_review_result.json</code> ke-2 sebelum WR I mengetok palu akhir.</div>`
+              ? `<div class="alert alert-warn" role="alert" id="val-gate-22-alert"><b>Syarat Kelengkapan 2/2 Reviewer:</b> Usulan baru memiliki <b>${escHtml(activeMetrics.completed_reviews_count)}/2</b> hasil penilaian (Menunggu Reviewer ke-2). Muat hasil penilaian Reviewer ke-2 sebelum penetapan akhir WR I.</div>`
               : ""
           }
 
@@ -1675,7 +1705,7 @@ export function renderValidatorPage(container, ctx) {
               <label for="val-stage-sim" style="font-size:12px;font-weight:700;color:var(--text-muted);">Tahap Proyek:</label>
               <select class="form-select" style="width:auto;padding:5px 10px;font-size:12.5px;" id="val-stage-sim">
                 ${["blind_review", "funded", "monev", "semhas", "final_report", "output_verified"]
-                  .map((st) => `<option value="${st}" ${active.workflow_state === st ? "selected" : ""}>${escHtml(st)}</option>`)
+                  .map((st) => `<option value="${st}" ${active.workflow_state === st ? "selected" : ""}>${escHtml(formatWorkflowLabel(st))}</option>`)
                   .join("")}
               </select>
             </div>
@@ -1693,7 +1723,7 @@ export function renderValidatorPage(container, ctx) {
                     <tr>
                       <td><b>${escHtml(d.stage_label)}</b><div style="font-size:12px;color:var(--text-muted);">${escHtml(d.condition_notes || "")}</div></td>
                       <td><b>${escHtml(formatIdr(d.amount))}</b></td>
-                      <td><span class="badge ${isDone ? "badge-green" : gate.ok ? "badge-blue" : "badge-gold"}">${escHtml(d.status)}</span></td>
+                      <td><span class="badge ${isDone ? "badge-green" : gate.ok ? "badge-blue" : "badge-gold"}">${escHtml(formatDisbStatusLabel(d.status))}</span></td>
                       <td>
                         <input
                           type="text"
@@ -1722,7 +1752,7 @@ export function renderValidatorPage(container, ctx) {
           </div>
 
           <div style="display:flex;justify-content:flex-end;gap:10px;">
-            <button type="button" class="btn btn-outline" id="btn-export-validator-decision">${svgIcon("download")} Unduh JSON Keputusan WR I</button>
+            <button type="button" class="btn btn-outline" id="btn-export-validator-decision">${svgIcon("download")} Simpan &amp; Unduh Keputusan WR I</button>
           </div>
         </div>
       </div>
@@ -1762,7 +1792,7 @@ export function renderValidatorPage(container, ctx) {
       onToast(`Usulan ${entry.submission_id} dimuat ke antrean Validasi WR I.`);
       rerender();
     } catch (err) {
-      onToast(`Gagal membaca JSON usulan: ${err.message}`, true);
+      onToast(`Gagal membaca berkas usulan: ${err.message}`, true);
     }
   });
 
@@ -1772,7 +1802,7 @@ export function renderValidatorPage(container, ctx) {
     try {
       const parsed = JSON.parse(await file.text());
       if (parsed?.kind !== REVIEW_RESULT_KIND) {
-        throw new Error("Berkas bukan mira_review_result yang valid.");
+        throw new Error("Berkas bukan hasil penilaian reviewer yang valid.");
       }
       const updated = mergeReviewResultIntoValidatorEntry(active, parsed);
       persistEntry(updated);
@@ -1926,7 +1956,7 @@ export function renderValidatorPage(container, ctx) {
       const payload = buildValidatorDecisionPayload(active, lecturer.profile, dec);
       await postLocalApi("/api/local/save-validator-decision", payload);
       downloadJson(`mira_validator_${active.submission_id}.json`, payload);
-      onToast("JSON Keputusan Validator (WR I) berhasil diunduh.");
+      onToast("Berkas Keputusan Validator (WR I) berhasil diunduh.");
     } catch (err) {
       onToast(err.message, true);
     }

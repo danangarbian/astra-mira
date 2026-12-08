@@ -250,8 +250,8 @@ export function renderOutputLinkerPage(container, ctx) {
           <p class="card-subtitle">Tautkan kegiatan Penelitian/PkM (${allProjects.length}) dengan publikasi/HKI Anda (${allOutputs.length}) untuk pemenuhan luaran &amp; LKPS Akreditasi.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-gold btn-sm" id="btn-run-jaccard">${svgIcon("zap")} Rekomendasi Otomatis (Jaccard)</button>
-          <button type="button" class="btn btn-primary btn-sm" id="btn-export-links" ${customLinks.length === 0 ? "disabled" : ""}>${svgIcon("download")} Unduh JSON Tautan Luaran (${customLinks.length})</button>
+          <button type="button" class="btn btn-gold btn-sm" id="btn-run-jaccard">${svgIcon("zap")} Rekomendasi Otomatis</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-export-links" ${customLinks.length === 0 ? "disabled" : ""}>${svgIcon("download")} Simpan &amp; Unduh Tautan Luaran (${customLinks.length})</button>
         </div>
       </div>
 
@@ -301,7 +301,7 @@ export function renderOutputLinkerPage(container, ctx) {
                 ${
                   showRecs && recs.length > 0
                     ? `<div style="margin-top:10px;padding:8px 10px;background:var(--mira-gold-soft);border:1px solid #f59e0b;border-radius:var(--radius-sm);font-size:12.5px;">
-                        <b>Rekomendasi Kemiripan Judul (Jaccard):</b>
+                        <b>Rekomendasi Kemiripan Judul:</b>
                         ${recs
                           .map(
                             (r, idx) => `
@@ -341,7 +341,7 @@ export function renderOutputLinkerPage(container, ctx) {
 
   container.querySelector("#btn-run-jaccard")?.addEventListener("click", () => {
     state.linkerShowRecs = true;
-    onToast("Rekomendasi Jaccard dihitung untuk seluruh penelitian & PkM Anda.");
+    onToast("Rekomendasi kemiripan judul dihitung untuk seluruh penelitian & PkM Anda.");
     rerender();
   });
 
@@ -369,7 +369,7 @@ export function renderOutputLinkerPage(container, ctx) {
       const rec = match?.recs?.[Number(idxStr)];
       if (match && rec) {
         addCustomOutputLink(userHash, match.proj, rec, `jaccard:${rec.similarity}`);
-        onToast("Luaran berhasil ditautkan (1-klik Jaccard)!");
+        onToast("Luaran berhasil ditautkan!");
         rerender();
       }
     });
@@ -415,6 +415,6 @@ export function renderOutputLinkerPage(container, ctx) {
   container.querySelector("#btn-export-links")?.addEventListener("click", () => {
     const payload = buildOutputLinkSubmissionPayload(lecturer.profile, loadCustomOutputLinks(userHash));
     downloadJson(`mira_tautan_luaran_${lecturer.profile.key}.json`, payload);
-    onToast("JSON Tautan Luaran berhasil diunduh untuk LP2M.");
+    onToast("Berkas tautan luaran berhasil diunduh untuk LP2M.");
   });
 }

@@ -143,7 +143,7 @@ export async function fetchLyraReferenceCache(url = LYRA_REFERENCE_CACHE_URL, fo
     }
     const data = await resp.json();
     if (!data || typeof data.by_issn !== "object") {
-      throw new Error("Format LYRA reference-cache.json tidak valid.");
+      throw new Error("Data referensi jurnal LYRA tidak valid.");
     }
     memoryCache = data;
     await writeIdbCache(data);
@@ -423,7 +423,7 @@ export function checkJournalQuality({ issn = "", title = "" } = {}, cacheData = 
       url: "",
       badges: [],
       candidates: [],
-      message: "Cache LYRA belum dimuat.",
+      message: "Data referensi jurnal LYRA belum dimuat.",
     };
   }
 

@@ -355,7 +355,7 @@ function renderLoginScreen(root, errorMsg = "") {
             <img src="assets/mira-emblem.png" alt="Logo MIRA" width="72" height="72" class="mira-emblem-img" />
             <h1>Masuk Portal Hibah MIRA</h1>
             <p>Management of Institutional Research &amp; Academic-grants<br/>LP2M Institut Teknologi dan Bisnis Asia Malang</p>
-            <span class="login-pill">SSO Hash Ekosistem ASTRA (LYRA &bull; VEGA &bull; MIRA)</span>
+            <span class="login-pill">Akun Terpadu Ekosistem ASTRA (LYRA &bull; VEGA &bull; MIRA)</span>
           </div>
 
           ${errorMsg ? `<div class="alert alert-danger" role="alert">${escHtml(errorMsg)}</div>` : ""}
@@ -739,7 +739,7 @@ function renderExecutionPage(container) {
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn btn-outline btn-sm no-print" id="btn-print-exec">${svgIcon("printer")} Cetak Rekap</button>
-          <button type="button" class="btn btn-primary btn-sm no-print" id="btn-export-exec">${svgIcon("download")} Unduh JSON Pelaksanaan</button>
+          <button type="button" class="btn btn-primary btn-sm no-print" id="btn-export-exec">${svgIcon("download")} Unduh Laporan Pelaksanaan</button>
         </div>
       </div>
 
@@ -915,7 +915,7 @@ function renderExecutionPage(container) {
       lecturer: { key: lecturer.profile.key, name: lecturer.profile.display_name },
       reports: loadExecutionReports(userHash),
     });
-    showToast("JSON Pelaksanaan berhasil diunduh.");
+    showToast("Berkas laporan pelaksanaan berhasil diunduh.");
   });
 }
 
@@ -1014,7 +1014,7 @@ function renderActiveContent() {
           </div>
           <div class="alert alert-info" style="margin-bottom:0;">
             Akun <code>admin_lp2m</code> menggunakan kredensial sinkron dengan <b>VEGA Web</b>.
-            Untuk menerapkan berkas token ubah kata sandi dosen (<code>.json</code>), gunakan menu <b>Panel Admin LP2M</b>.
+            Untuk menerapkan berkas pembaruan kata sandi dosen, gunakan menu <b>Panel Admin LP2M</b>.
           </div>
         </div>`;
     } else {
