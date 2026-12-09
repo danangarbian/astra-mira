@@ -8,6 +8,12 @@
  */
 
 import { computeRabTotal, escHtml, formatIdr, safeHref, svgIcon } from "./proposal-wizard.js";
+import {
+  applyReviewToSubmission,
+  applyValidatorDecisionToSubmission,
+  loadWorkflowSubmissions,
+  syncWorkflowToLocalServer,
+} from "./workflow-store.js";
 
 export const REVIEW_RESULT_SCHEMA_VERSION = "1.0";
 export const REVIEW_RESULT_KIND = "mira_review_result";
@@ -287,12 +293,16 @@ export function createSimulationReviewPackage(catalog = {}, grantCallId = 1, sta
     (catalog?.grant_calls || []).find((g) => Number(g.id) === Number(grantCallId)) ||
     (catalog?.grant_calls || [])[0] || {
       id: 1,
-      code: "NOVA-RES-2026-1",
+      code: "MIRA-RES-2026-1",
       domain: "research",
       scheme_name: "Penelitian Dosen Internal",
       max_budget_idr: 7000000,
       title: "Hibah Internal Penelitian Dosen ITB Asia Malang TA 2026/2027",
     };
+  const rawGcCode = String(gc.code || "").trim();
+  const cleanGcCode = rawGcCode.toUpperCase().startsWith("NOVA-")
+    ? `MIRA-${rawGcCode.slice(5)}`
+    : rawGcCode || (gc.domain === "pkm" ? "MIRA-PKM-2026-1" : "MIRA-RES-2026-1");
 
   const isPkm = gc.domain === "pkm";
   const rabItems = isPkm
@@ -315,7 +325,7 @@ export function createSimulationReviewPackage(catalog = {}, grantCallId = 1, sta
     blind_code: `BLIND-SIM-${isPkm ? "PKM" : "RES"}-001`,
     submission_id: `SIM-${isPkm ? "PKM" : "RES"}-001`,
     grant_call_id: Number(gc.id),
-    grant_call_code: gc.code || "NOVA-RES-2026-1",
+    grant_call_code: cleanGcCode,
     scheme_name: gc.scheme_name || (isPkm ? "PkM Kemitraan Internal" : "Penelitian Dosen Internal"),
     domain: gc.domain || "research",
     stage,
@@ -389,6 +399,11 @@ export function convertProposalSubmissionToBlindPackage(rawPayload, { blindCode 
     prop.blind_code ||
     `BLIND-${domain === "pkm" ? "PKM" : "RES"}-${subId.replace(/[^a-zA-Z0-9]/g, "").slice(-6).toUpperCase() || "001"}`;
 
+  const rawCode = String(prop.grant_call_code || gc.code || "").trim();
+  const cleanCallCode = rawCode.toUpperCase().startsWith("NOVA-")
+    ? `MIRA-${rawCode.slice(5)}`
+    : rawCode || (domain === "pkm" ? "MIRA-PKM-2026-1" : "MIRA-RES-2026-1");
+
   // Strictly strip leader, co_lecturers, students PII, and commitment_pdf_url (which names the leader)
   return {
     schema_version: "1.0",
@@ -397,7 +412,7 @@ export function convertProposalSubmissionToBlindPackage(rawPayload, { blindCode 
     blind_code: generatedCode,
     submission_id: subId,
     grant_call_id: Number(prop.grant_call_id || gc.id || (domain === "pkm" ? 2 : 1)),
-    grant_call_code: prop.grant_call_code || gc.code || (domain === "pkm" ? "NOVA-PKM-2026-1" : "NOVA-RES-2026-1"),
+    grant_call_code: cleanCallCode,
     scheme_name: prop.scheme_name || gc.scheme_name || (domain === "pkm" ? "PkM Kemitraan Internal" : "Penelitian Dosen Internal"),
     domain,
     stage: prop.stage || stage || "proposal",
@@ -521,8 +536,73 @@ async function postLocalApi(path, body) {
   }
 }
 
+function buildPendingReviewerPackages(catalog = {}, lecturer = {}, savedResultsMap = {}) {
+  const myKey = String(lecturer?.profile?.key || "").trim();
+  const wfSubs = loadWorkflowSubmissions(catalog);
+  const fromWorkflow = [];
+
+  for (const sub of wfSubs) {
+    const wf = String(sub.workflow_state || "").toLowerCase();
+    let stage = "";
+    if (wf === "blind_review") stage = "proposal";
+    else if (wf === "monev" || wf === "progress_report") stage = "monev";
+    else if (wf === "semhas") stage = "semhas";
+    if (!stage) continue;
+
+    // Anti-COI guard: leader or team member cannot review own proposal
+    const leaderKey = String(sub.leader?.key || "").trim();
+    const isTeamMember =
+      (myKey && leaderKey === myKey) ||
+      (sub.co_lecturers || []).some((m) => String(m?.key || m?.lecturer_key || "").trim() === myKey);
+    if (isTeamMember) continue;
+
+    // Assignment match (assigned to this reviewer or unassigned queue)
+    const assigned = Array.isArray(sub.assigned_reviewers) ? sub.assigned_reviewers.filter(Boolean) : [];
+    if (assigned.length > 0 && myKey && !assigned.includes(myKey)) continue;
+
+    // Skip if this reviewer already submitted for this active stage
+    const alreadySubmitted = (sub.reviews || []).some(
+      (r) => String(r?.reviewer_key || "").trim() === myKey && String(r?.stage || "proposal").toLowerCase() === stage
+    );
+    if (alreadySubmitted) continue;
+
+    const pkg = convertProposalSubmissionToBlindPackage(sub, {
+      blindCode: sub.blind_code,
+      stage,
+      catalog,
+    });
+    pkg._from_workflow = true;
+    fromWorkflow.push(pkg);
+  }
+
+  const queueItems = loadReviewQueue(catalog).filter((it) => !it?.is_simulation && !savedResultsMap[it?.blind_code]);
+  const merged = [];
+  const seen = new Set();
+  for (const item of [...fromWorkflow, ...queueItems]) {
+    const code = String(item?.blind_code || item?.submission_id || "").trim();
+    if (!code || seen.has(code)) continue;
+    seen.add(code);
+    merged.push(item);
+  }
+  return { wfSubs, pendingPackages: merged };
+}
+
+function getLockedSchemeLabel(pkg = {}) {
+  const isPkm = String(pkg?.domain || "").toLowerCase() === "pkm" || Number(pkg?.grant_call_id) === 2;
+  const code = isPkm ? "MIRA-PKM-2026-1" : "MIRA-RES-2026-1";
+  const domLabel = isPkm ? "PkM" : "Penelitian";
+  return `${code} — ${domLabel}`;
+}
+
+function getLockedStageLabel(stage = "proposal") {
+  const st = String(stage || "proposal").toLowerCase();
+  if (st === "monev") return "Monev (3 Kriteria: 40% / 30% / 30%)";
+  if (st === "semhas") return "Seminar Hasil / Semhas (3 Kriteria: 40% / 30% / 30%)";
+  return "Proposal (5 Kriteria MIRA)";
+}
+
 export function renderReviewerPage(container, ctx) {
-  const { catalog, lecturer, state, onToast, downloadJson } = ctx;
+  const { catalog, lecturer, state, onToast } = ctx;
 
   // Strict Reviewer Gate
   if (!isLecturerReviewer(lecturer)) {
@@ -532,60 +612,96 @@ export function renderReviewerPage(container, ctx) {
 
   const assignedBy = getRoleAssignedBy(lecturer);
   const rubrics = catalog?.rubrics || [];
-  const grantCalls = catalog?.grant_calls || [];
-
-  const queueItems = loadReviewQueue(catalog);
-  const simPkg = createSimulationReviewPackage(catalog, 1, "proposal");
-  const allPackages = queueItems.length > 0 ? [...queueItems, simPkg] : [simPkg];
   const savedResultsMap = loadReviewResultsMap();
+  const { wfSubs, pendingPackages } = buildPendingReviewerPackages(catalog, lecturer, savedResultsMap);
+
+  const isSimMode = Boolean(state.reviewState?.isSimulationActive && state.reviewState?.pkg?.is_simulation);
+  const allPackages = isSimMode ? [state.reviewState.pkg, ...pendingPackages] : [...pendingPackages];
 
   if (!state.reviewState) {
-    const initialPkg = allPackages[0];
-    state.reviewState = {
-      pkg: initialPkg,
-      stage: initialPkg.stage || "proposal",
-      conflict_declared_clear: false,
-      scores: {},
-      recommendation: "layak",
-      comment: "",
-    };
+    if (allPackages.length > 0) {
+      const initialPkg = allPackages[0];
+      state.reviewState = {
+        pkg: initialPkg,
+        stage: initialPkg.stage || "proposal",
+        isSimulationActive: Boolean(initialPkg.is_simulation),
+        conflict_declared_clear: false,
+        scores: {},
+        recommendation: "layak",
+        comment: "",
+      };
+    } else {
+      state.reviewState = {
+        pkg: null,
+        stage: "proposal",
+        isSimulationActive: false,
+        conflict_declared_clear: false,
+        scores: {},
+        recommendation: "layak",
+        comment: "",
+      };
+    }
+  } else if (state.reviewState.pkg && !state.reviewState.pkg.is_simulation) {
+    const stillPending = pendingPackages.find((p) => p.blind_code === state.reviewState.pkg.blind_code);
+    if (stillPending) {
+      state.reviewState.pkg = stillPending;
+      state.reviewState.stage = stillPending.stage || "proposal";
+    } else if (pendingPackages.length > 0) {
+      state.reviewState.pkg = pendingPackages[0];
+      state.reviewState.stage = pendingPackages[0].stage || "proposal";
+      state.reviewState.conflict_declared_clear = false;
+      state.reviewState.scores = {};
+      state.reviewState.recommendation = "layak";
+      state.reviewState.comment = "";
+    } else {
+      state.reviewState.pkg = null;
+    }
+  } else if (!state.reviewState.pkg && pendingPackages.length > 0 && !isSimMode) {
+    state.reviewState.pkg = pendingPackages[0];
+    state.reviewState.stage = pendingPackages[0].stage || "proposal";
   }
 
   const rs = state.reviewState;
-  const criteria = selectRubricCriteria(rubrics, rs.pkg.grant_call_id, rs.stage);
+  const activePkg = rs.pkg;
+  const activeStage = activePkg ? String(activePkg.stage || rs.stage || "proposal").toLowerCase() : "proposal";
+  if (activePkg) rs.stage = activeStage;
+
+  const criteria = activePkg ? selectRubricCriteria(rubrics, activePkg.grant_call_id, activeStage, activePkg.domain) : [];
   for (const c of criteria) {
     if (!(c.criterion_code in rs.scores)) {
       rs.scores[c.criterion_code] = 5;
     }
   }
   const calc = calculateWeightedScores(criteria, rs.scores);
-  const rabItems = Array.isArray(rs.pkg.rab_items) ? rs.pkg.rab_items : [];
-  const totalRab = Number(rs.pkg.total_rab_idr || computeRabTotal(rabItems));
-  const maxBudget = Number(rs.pkg.max_budget_idr || 7000000);
+  const rabItems = Array.isArray(activePkg?.rab_items) ? activePkg.rab_items : [];
+  const totalRab = Number(activePkg?.total_rab_idr || computeRabTotal(rabItems));
+  const maxBudget = Number(activePkg?.max_budget_idr || 7000000);
   const lyraDisc =
-    Boolean(rs.pkg.target_journal_discontinued) ||
-    String(rs.pkg.target_journal_lyra_status || "").toLowerCase().includes("discontinued");
+    Boolean(activePkg?.target_journal_discontinued) ||
+    String(activePkg?.target_journal_lyra_status || "").toLowerCase().includes("discontinued");
 
   const docLinks = [];
-  if (safeHref(rs.pkg.proposal_pdf_url)) {
-    docLinks.push({ label: "Buka PDF Proposal", url: safeHref(rs.pkg.proposal_pdf_url) });
-  }
-  if (safeHref(rs.pkg.progress_report_url)) {
-    docLinks.push({ label: "Buka Laporan Kemajuan (Monev)", url: safeHref(rs.pkg.progress_report_url) });
-  }
-  if (safeHref(rs.pkg.semhas_material_url)) {
-    docLinks.push({ label: "Buka Materi Seminar Hasil", url: safeHref(rs.pkg.semhas_material_url) });
-  }
-  if (safeHref(rs.pkg.ethical_clearance_pdf_url)) {
-    docLinks.push({ label: "Buka PDF Ethical Clearance", url: safeHref(rs.pkg.ethical_clearance_pdf_url) });
-  }
-  for (const d of rs.pkg.documents || []) {
-    if (safeHref(d?.web_url) && !docLinks.some((x) => x.url === safeHref(d.web_url))) {
-      docLinks.push({ label: d.title || "Dokumen Usulan", url: safeHref(d.web_url) });
+  if (activePkg) {
+    if (safeHref(activePkg.proposal_pdf_url)) {
+      docLinks.push({ label: "Buka PDF Proposal", url: safeHref(activePkg.proposal_pdf_url) });
+    }
+    if (safeHref(activePkg.progress_report_url)) {
+      docLinks.push({ label: "Buka Laporan Kemajuan (Monev)", url: safeHref(activePkg.progress_report_url) });
+    }
+    if (safeHref(activePkg.semhas_material_url)) {
+      docLinks.push({ label: "Buka Materi Seminar Hasil", url: safeHref(activePkg.semhas_material_url) });
+    }
+    if (safeHref(activePkg.ethical_clearance_pdf_url)) {
+      docLinks.push({ label: "Buka PDF Ethical Clearance", url: safeHref(activePkg.ethical_clearance_pdf_url) });
+    }
+    for (const d of activePkg.documents || []) {
+      if (safeHref(d?.web_url) && !docLinks.some((x) => x.url === safeHref(d.web_url))) {
+        docLinks.push({ label: d.title || "Dokumen Usulan", url: safeHref(d.web_url) });
+      }
     }
   }
 
-  const completedCount = allPackages.filter((p) => Boolean(savedResultsMap[p.blind_code])).length;
+  const completedCount = Object.keys(savedResultsMap).length;
   const stageCounts = {
     proposal: allPackages.filter((p) => (p.stage || "proposal") === "proposal").length,
     monev: allPackages.filter((p) => p.stage === "monev").length,
@@ -597,61 +713,59 @@ export function renderReviewerPage(container, ctx) {
       <div class="card-header">
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-            <h2 class="card-title">${svgIcon("scale")} Portal Penilaian Reviewer (True Double-Blind BIMA)</h2>
+            <h2 class="card-title">${svgIcon("scale")} Portal Penilaian Reviewer (True Double-Blind MIRA)</h2>
             <span class="badge badge-green">${svgIcon("check-circle")} Ditunjuk ${escHtml(assignedBy)}</span>
           </div>
-          <p class="card-subtitle">Tinjau konteks, isi substansi, target luaran LYRA, serta kewajaran RAB; lalu nilai pada tahap Proposal, Monev, atau Seminar Hasil. Identitas pengusul otomatis disamarkan (double-blind).</p>
+          <p class="card-subtitle">Tinjau konteks, isi substansi, target luaran LYRA, serta kewajaran RAB; lalu nilai pada tahap Proposal, Monev, atau Seminar Hasil. Identitas pengusul disamarkan otomatis (double-blind).</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <label class="btn btn-primary btn-sm" for="inp-load-blind-pkg" style="cursor:pointer;" title="Muat berkas penilaian dari LP2M atau berkas usulan dosen (identitas pengusul otomatis disamarkan)">
-            ${svgIcon("upload")} Muat Berkas Penilaian
-            <input type="file" accept=".json,application/json" id="inp-load-blind-pkg" class="sr-only" />
-          </label>
           <button type="button" class="btn btn-outline btn-sm" id="btn-sim-review">${svgIcon("beaker")} Muat Sampel Simulasi</button>
         </div>
       </div>
 
       <div class="grid-3" style="margin-bottom:16px;">
         <div class="kpi-card">
-          <div class="kpi-label">Antrean Penilaian</div>
+          <div class="kpi-label">Antrean Penugasan Aktif</div>
           <div class="kpi-value">${escHtml(allPackages.length)}</div>
           <div class="kpi-sub">Proposal: ${stageCounts.proposal} &bull; Monev: ${stageCounts.monev} &bull; Semhas: ${stageCounts.semhas}</div>
         </div>
         <div class="kpi-card green">
           <div class="kpi-label">Selesai Dinilai (Sesi Ini)</div>
           <div class="kpi-value">${escHtml(completedCount)}</div>
-          <div class="kpi-sub">Tersimpan sementara &amp; siap dikirim ke LP2M</div>
+          <div class="kpi-sub">Otomatis tersinkron ke Validator WR I &amp; LP2M</div>
         </div>
         <div class="kpi-card gold">
           <div class="kpi-label">Nilai Tertimbang Aktif</div>
-          <div class="kpi-value">${escHtml(calc.weighted_score_100)} <span style="font-size:13px;color:var(--text-muted);">/ 100 (Skala 7: ${escHtml(calc.weighted_score_7)})</span></div>
-          <div class="kpi-sub">${escHtml(calc.recommended_status)}</div>
+          <div class="kpi-value">${activePkg ? escHtml(calc.weighted_score_100) : "-"} <span style="font-size:13px;color:var(--text-muted);">/ 100 ${activePkg ? `(Skala 700: ${escHtml(calc.bima_score_700)})` : ""}</span></div>
+          <div class="kpi-sub">${activePkg ? escHtml(calc.recommended_status) : "Tidak ada usulan terbuka"}</div>
         </div>
       </div>
 
+      ${
+        !activePkg
+          ? `<div class="empty-state-box" id="rev-all-done-box" style="padding:28px 20px;">
+               <div style="display:flex;justify-content:center;margin-bottom:8px;color:var(--ok-green);">${svgIcon("check-circle")}</div>
+               <h3 style="margin:0 0 6px;color:var(--bima-navy);">Semua Penugasan Penilaian Selesai</h3>
+               <p style="margin:0 0 14px;">Belum ada paket usulan yang menunggu penilaian Anda saat ini. Seluruh nilai yang telah dikirim otomatis diteruskan ke alur Validasi WR I.</p>
+               <button type="button" class="btn btn-primary btn-sm" id="btn-sim-review-empty">${svgIcon("beaker")} Muat Sampel Simulasi Rubrik MIRA</button>
+             </div>`
+          : `
       <div class="mira-split-grid">
         <div>
-          <h3 class="mira-section-heading">${svgIcon("clipboard")} Daftar Usulan / Penugasan (${allPackages.length})</h3>
+          <h3 class="mira-section-heading">${svgIcon("clipboard")} Antrean Penugasan (${allPackages.length})</h3>
           <div class="mira-queue-list" role="list">
             ${allPackages
               .map((item) => {
-                const isActive = item.blind_code === rs.pkg.blind_code;
-                const saved = savedResultsMap[item.blind_code];
+                const isActive = item.blind_code === activePkg.blind_code;
                 return `
                 <button type="button" class="mira-queue-item ${isActive ? "active" : ""}" data-rev-pick="${escHtml(item.blind_code)}" aria-pressed="${isActive ? "true" : "false"}">
                   <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;">
                     <span class="badge badge-blue">${escHtml(item.blind_code)}</span>
-                    ${
-                      saved
-                        ? `<span class="badge badge-green">Skor ${escHtml(saved.weighted_score_100)}</span>`
-                        : item.is_simulation
-                          ? `<span class="badge badge-gold">Simulasi</span>`
-                          : `<span class="badge badge-slate">Menunggu</span>`
-                    }
+                    ${item.is_simulation ? `<span class="badge badge-gold">Simulasi</span>` : `<span class="badge badge-slate">Menunggu Penilaian</span>`}
                   </div>
                   <div class="mira-queue-item-title">${escHtml(item.title)}</div>
                   <div class="mira-queue-item-meta">
-                    ${escHtml(String(item.domain || "research").toUpperCase())} &bull; Tahap ${escHtml(String(item.stage || "proposal").toUpperCase())} &bull; ${escHtml(formatIdr(item.total_rab_idr || 0))}
+                    ${escHtml(item.domain === "pkm" ? "PkM" : "Penelitian")} &bull; Tahap ${escHtml(String(item.stage || "proposal").toUpperCase())} &bull; ${escHtml(formatIdr(item.total_rab_idr || 0))}
                   </div>
                 </button>`;
               })
@@ -664,11 +778,11 @@ export function renderReviewerPage(container, ctx) {
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;">
               <div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
-                  <span class="badge badge-blue">${escHtml(rs.pkg.blind_code)}</span>
-                  <span class="badge ${rs.pkg.domain === "pkm" ? "badge-gold" : "badge-blue"}">${escHtml(rs.pkg.domain === "pkm" ? "PkM" : "Penelitian")}</span>
-                  ${rs.pkg.is_simulation ? `<span class="badge badge-gold">Sampel Simulasi</span>` : `<span class="badge badge-green">Usulan Nyata</span>`}
+                  <span class="badge badge-blue">${escHtml(activePkg.blind_code)}</span>
+                  <span class="badge ${activePkg.domain === "pkm" ? "badge-gold" : "badge-blue"}">${escHtml(activePkg.domain === "pkm" ? "PkM" : "Penelitian")}</span>
+                  ${activePkg.is_simulation ? `<span class="badge badge-gold">Sampel Simulasi</span>` : `<span class="badge badge-green">Usulan Nyata (Double-Blind)</span>`}
                 </div>
-                <h3 style="margin:0;font-size:16px;color:var(--bima-navy);">${escHtml(rs.pkg.title)}</h3>
+                <h3 style="margin:0;font-size:16px;color:var(--bima-navy);">${escHtml(activePkg.title)}</h3>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 ${
@@ -687,25 +801,25 @@ export function renderReviewerPage(container, ctx) {
             <div class="mira-meta-grid">
               <div class="mira-meta-cell">
                 <div class="mira-meta-label">Skema &amp; Tahun</div>
-                <div class="mira-meta-val">${escHtml(rs.pkg.scheme_name || rs.pkg.grant_call_code || "-")} (${escHtml(rs.pkg.implementation_year || rs.pkg.proposal_year || 2026)})</div>
+                <div class="mira-meta-val">${escHtml(activePkg.scheme_name || activePkg.grant_call_code || "-")} (${escHtml(activePkg.implementation_year || activePkg.proposal_year || 2026)})</div>
               </div>
               <div class="mira-meta-cell">
                 <div class="mira-meta-label">Taksonomi &amp; TKT / SDG</div>
-                <div class="mira-meta-val">${escHtml(rs.pkg.science_taxonomy_label || "-")} &bull; TKT ${escHtml(rs.pkg.tkt_level ?? "-")}</div>
+                <div class="mira-meta-val">${escHtml(activePkg.science_taxonomy_label || "-")} &bull; TKT ${escHtml(activePkg.tkt_level ?? "-")}</div>
               </div>
               <div class="mira-meta-cell">
                 <div class="mira-meta-label">Keterlibatan Mahasiswa &amp; Mitra</div>
-                <div class="mira-meta-val">${escHtml(rs.pkg.student_count ?? 0)} Mahasiswa &bull; ${rs.pkg.has_partner ? "Ada Mitra" : "Tanpa Mitra"}</div>
+                <div class="mira-meta-val">${escHtml(activePkg.student_count ?? 0)} Mahasiswa &bull; ${activePkg.has_partner ? "Ada Mitra" : "Tanpa Mitra"}</div>
                 <div style="margin-top:4px;font-size:12px;">
-                  Ethical Clearance: <b>${rs.pkg.requires_ethical_clearance ? "Diperlukan" : "N/A (Tidak Diperlukan)"}</b>
+                  Ethical Clearance: <b>${activePkg.requires_ethical_clearance ? "Diperlukan" : "N/A (Tidak Diperlukan)"}</b>
                 </div>
               </div>
               <div class="mira-meta-cell">
                 <div class="mira-meta-label">Target Luaran &amp; LYRA Gate</div>
                 <div class="mira-meta-val">
-                  ${escHtml(rs.pkg.target_output_type || "-")}
+                  ${escHtml(activePkg.target_output_type || "-")}
                   <div style="margin-top:4px;">
-                    <span class="badge ${lyraDisc ? "badge-red" : "badge-green"}">${escHtml(rs.pkg.target_journal_lyra_status || "Belum dicek")}</span>
+                    <span class="badge ${lyraDisc ? "badge-red" : "badge-green"}">${escHtml(activePkg.target_journal_lyra_status || "Belum dicek")}</span>
                   </div>
                 </div>
               </div>
@@ -713,10 +827,10 @@ export function renderReviewerPage(container, ctx) {
 
             <div style="margin-bottom:12px;">
               <div class="mira-meta-label" style="margin-bottom:4px;">Abstrak &amp; Ringkasan Metodologi</div>
-              <p style="margin:0;font-size:13px;color:var(--text-primary);line-height:1.55;">${escHtml(rs.pkg.abstract_text || "Tidak ada abstrak pada paket ini.")}</p>
+              <p style="margin:0;font-size:13px;color:var(--text-primary);line-height:1.55;">${escHtml(activePkg.abstract_text || "Tidak ada abstrak pada paket ini.")}</p>
               ${
-                rs.pkg.keywords
-                  ? `<div style="margin-top:6px;font-size:12px;color:var(--text-muted);"><b>Kata Kunci:</b> ${escHtml(rs.pkg.keywords)} &bull; <b>Jurnal Target:</b> ${escHtml(rs.pkg.target_journal_title || "-")} (${escHtml(rs.pkg.target_journal_issn || "-")})</div>`
+                activePkg.keywords
+                  ? `<div style="margin-top:6px;font-size:12px;color:var(--text-muted);"><b>Kata Kunci:</b> ${escHtml(activePkg.keywords)} &bull; <b>Jurnal Target:</b> ${escHtml(activePkg.target_journal_title || "-")} (${escHtml(activePkg.target_journal_issn || "-")})</div>`
                   : ""
               }
             </div>
@@ -750,58 +864,53 @@ export function renderReviewerPage(container, ctx) {
             </div>
           </div>
 
-          <div class="mira-stage-tabs" role="tablist" aria-label="Pilih Tahap Penilaian Reviewer">
-            <button type="button" class="mira-stage-tab ${rs.stage === "proposal" ? "active" : ""}" data-rev-stage-tab="proposal" role="tab" aria-selected="${rs.stage === "proposal" ? "true" : "false"}">
+          <div class="mira-stage-tabs" aria-label="Tahap Penilaian MIRA">
+            <div class="mira-stage-tab ${activeStage === "proposal" ? "active" : ""}" data-rev-stage-indicator="proposal">
               <strong>1. Tahap Proposal</strong>
-              <span>5 Kriteria BIMA (Total 100%)</span>
-            </button>
-            <button type="button" class="mira-stage-tab ${rs.stage === "monev" ? "active" : ""}" data-rev-stage-tab="monev" role="tab" aria-selected="${rs.stage === "monev" ? "true" : "false"}">
+              <span>5 Kriteria MIRA (Total 100%)</span>
+            </div>
+            <div class="mira-stage-tab ${activeStage === "monev" ? "active" : ""}" data-rev-stage-indicator="monev">
               <strong>2. Tahap Monev</strong>
-              <span>3 Kriteria (40% · 30% · 30%)</span>
-            </button>
-            <button type="button" class="mira-stage-tab ${rs.stage === "semhas" ? "active" : ""}" data-rev-stage-tab="semhas" role="tab" aria-selected="${rs.stage === "semhas" ? "true" : "false"}">
+              <span>3 Kriteria (40% &middot; 30% &middot; 30%)</span>
+            </div>
+            <div class="mira-stage-tab ${activeStage === "semhas" ? "active" : ""}" data-rev-stage-indicator="semhas">
               <strong>3. Seminar Hasil (Semhas)</strong>
-              <span>3 Kriteria (40% · 30% · 30%)</span>
-            </button>
+              <span>3 Kriteria (40% &middot; 30% &middot; 30%)</span>
+            </div>
           </div>
 
-          <div class="grid-2" style="margin-bottom:14px;">
-            <div class="form-group" style="margin-bottom:0;">
-              <label class="form-label" for="rev-grant-call">Skema Rubrik Penilaian</label>
-              <select class="form-select" id="rev-grant-call">
-                ${grantCalls
-                  .map(
-                    (g) =>
-                      `<option value="${g.id}" ${Number(g.id) === Number(rs.pkg.grant_call_id) ? "selected" : ""}>${escHtml(g.code)} (${escHtml(g.domain === "pkm" ? "PKM" : "PENELITIAN")})</option>`
-                  )
-                  .join("")}
-              </select>
+          <div class="mira-meta-grid" style="margin-bottom:14px;">
+            <div class="mira-meta-cell" id="rev-scheme-locked">
+              <div class="mira-meta-label">Skema Rubrik Penilaian (Terkunci Otomatis)</div>
+              <div class="mira-meta-val" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span>${svgIcon("lock")} <b>${escHtml(getLockedSchemeLabel(activePkg))}</b></span>
+                <span class="badge badge-slate">Otomatis dari Bidang</span>
+              </div>
             </div>
-            <div class="form-group" style="margin-bottom:0;">
-              <label class="form-label" for="rev-stage">Tahap Penilaian Aktif</label>
-              <select class="form-select" id="rev-stage">
-                <option value="proposal" ${rs.stage === "proposal" ? "selected" : ""}>Proposal (5 Kriteria BIMA)</option>
-                <option value="monev" ${rs.stage === "monev" ? "selected" : ""}>Monev (3 Kriteria: 40% / 30% / 30%)</option>
-                <option value="semhas" ${rs.stage === "semhas" ? "selected" : ""}>Seminar Hasil / Semhas (3 Kriteria: 40% / 30% / 30%)</option>
-              </select>
+            <div class="mira-meta-cell" id="rev-stage-locked">
+              <div class="mira-meta-label">Tahap Penilaian Aktif (Terkunci Otomatis)</div>
+              <div class="mira-meta-val" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span>${svgIcon("lock")} <b>${escHtml(getLockedStageLabel(activeStage))}</b></span>
+                <span class="badge badge-blue">Tahap Aktif</span>
+              </div>
             </div>
           </div>
 
           <div class="mira-coi-box">
             <label for="chk-coi-clear">
               <input type="checkbox" id="chk-coi-clear" ${rs.conflict_declared_clear ? "checked" : ""} style="margin-top:3px;" />
-              <span>Deklarasi Bebas Konflik Kepentingan (COI): Saya menyatakan tidak memiliki konflik kepentingan keluarga, pembimbingan, kepenulisan bersama, maupun finansial terhadap usulan berkode <code>${escHtml(rs.pkg.blind_code)}</code> dan akan menilai secara objektif.</span>
+              <span>Deklarasi Bebas Konflik Kepentingan (COI): Saya menyatakan tidak memiliki konflik kepentingan keluarga, pembimbingan, kepenulisan bersama, maupun finansial terhadap usulan berkode <code>${escHtml(activePkg.blind_code)}</code> dan akan menilai secara objektif.</span>
             </label>
           </div>
 
           <div class="table-wrap" style="margin-bottom:14px;">
             <table class="mira-table">
-              <thead><tr><th>Kode</th><th>Kriteria Penilaian (${escHtml(rs.stage.toUpperCase())})</th><th width="75">Bobot</th><th width="200">Skor (1–7)</th><th width="95">Nilai (100)</th></tr></thead>
+              <thead><tr><th>Kode</th><th>Kriteria Penilaian (${escHtml(activeStage.toUpperCase())})</th><th width="75">Bobot</th><th width="200">Skor (1–7)</th><th width="95">Nilai (100)</th></tr></thead>
               <tbody>
                 ${criteria
                   .map((c) => {
                     const rowCalc = calc.rows.find((r) => r.criterion_code === c.criterion_code);
-                    const scoreLabels = getScoreOptionLabels(rs.stage, c.criterion_code);
+                    const scoreLabels = getScoreOptionLabels(activeStage, c.criterion_code);
                     return `
                       <tr>
                         <td><span class="badge badge-blue">${escHtml(c.criterion_code)}</span></td>
@@ -842,104 +951,50 @@ export function renderReviewerPage(container, ctx) {
           </div>
 
           <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-primary" id="btn-export-review" ${rs.conflict_declared_clear ? "" : "disabled"}>${svgIcon("download")} Simpan &amp; Unduh Hasil Penilaian</button>
+            <button type="button" class="btn btn-primary" id="btn-submit-review" ${rs.conflict_declared_clear ? "" : "disabled"}>${svgIcon("send")} Simpan &amp; Kirim Penilaian</button>
           </div>
         </div>
-      </div>
+      </div>`
+      }
     </div>
   `;
 
   const rerender = () => renderReviewerPage(container, ctx);
 
-  container.querySelectorAll("[data-rev-pick]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const code = btn.getAttribute("data-rev-pick");
-      const found = allPackages.find((p) => p.blind_code === code);
-      if (found) {
-        const prev = savedResultsMap[found.blind_code];
-        const nextScores = {};
-        for (const r of prev?.criteria_scores || []) {
-          nextScores[r.criterion_code] = Number(r.raw_score || 5);
-        }
-        state.reviewState = {
-          pkg: found,
-          stage: prev?.stage || found.stage || "proposal",
-          conflict_declared_clear: false,
-          scores: nextScores,
-          recommendation: prev?.recommendation || "layak",
-          comment: prev?.overall_comment || "",
-        };
-        rerender();
-      }
-    });
-  });
-
-  container.querySelector("#inp-load-blind-pkg")?.addEventListener("change", async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const parsed = JSON.parse(await file.text());
-      const blindPkg =
-        parsed?.kind === "mira_proposal_submission" || parsed?.kind === "nova_proposal_submission" || parsed?.proposal
-          ? convertProposalSubmissionToBlindPackage(parsed, { catalog })
-          : convertProposalSubmissionToBlindPackage({ ...parsed, is_simulation: false }, { blindCode: parsed.blind_code, stage: parsed.stage, catalog });
-
-      const currentQueue = loadReviewQueue(catalog);
-      const nextQueue = [blindPkg, ...currentQueue.filter((q) => q.blind_code !== blindPkg.blind_code)];
-      saveReviewQueue(nextQueue);
-
-      state.reviewState = {
-        pkg: blindPkg,
-        stage: blindPkg.stage === "monev" ? "monev" : blindPkg.stage === "semhas" ? "semhas" : "proposal",
-        conflict_declared_clear: false,
-        scores: {},
-        recommendation: "layak",
-        comment: "",
-      };
-      onToast(`Usulan berhasil dimuat ke mode Blind Review (${blindPkg.blind_code}).`);
-      rerender();
-    } catch (err) {
-      onToast(`Gagal membaca berkas penilaian: ${err.message}`, true);
-    }
-  });
-
-  container.querySelector("#btn-sim-review")?.addEventListener("click", () => {
+  const loadSimulation = () => {
+    const simPkg = createSimulationReviewPackage(catalog, 1, "proposal");
     state.reviewState = {
-      pkg: createSimulationReviewPackage(catalog, rs.pkg.grant_call_id, rs.stage),
-      stage: rs.stage,
+      pkg: simPkg,
+      stage: "proposal",
+      isSimulationActive: true,
       conflict_declared_clear: false,
       scores: {},
       recommendation: "layak",
       comment: "",
     };
     rerender();
-  });
+  };
 
-  container.querySelector("#rev-grant-call")?.addEventListener("change", (e) => {
-    const gcId = Number(e.target.value);
-    if (rs.pkg.is_simulation) {
-      rs.pkg = createSimulationReviewPackage(catalog, gcId, rs.stage);
-    } else {
-      rs.pkg.grant_call_id = gcId;
-    }
-    rs.scores = {};
-    rerender();
-  });
+  container.querySelector("#btn-sim-review")?.addEventListener("click", loadSimulation);
+  container.querySelector("#btn-sim-review-empty")?.addEventListener("click", loadSimulation);
 
-  container.querySelectorAll("[data-rev-stage-tab]").forEach((btn) => {
+  container.querySelectorAll("[data-rev-pick]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      rs.stage = btn.getAttribute("data-rev-stage-tab") || "proposal";
-      rs.pkg.stage = rs.stage;
-      rs.scores = {};
-      rerender();
+      const code = btn.getAttribute("data-rev-pick");
+      const found = allPackages.find((p) => p.blind_code === code);
+      if (found) {
+        state.reviewState = {
+          pkg: found,
+          stage: found.stage || "proposal",
+          isSimulationActive: Boolean(found.is_simulation),
+          conflict_declared_clear: false,
+          scores: {},
+          recommendation: "layak",
+          comment: "",
+        };
+        rerender();
+      }
     });
-  });
-
-  container.querySelector("#rev-stage")?.addEventListener("change", (e) => {
-    rs.stage = e.target.value;
-    rs.pkg.stage = rs.stage;
-    rs.scores = {};
-    rerender();
   });
 
   container.querySelector("#chk-coi-clear")?.addEventListener("change", (e) => {
@@ -962,13 +1017,62 @@ export function renderReviewerPage(container, ctx) {
     rs.comment = e.target.value;
   });
 
-  container.querySelector("#btn-export-review")?.addEventListener("click", async () => {
+  container.querySelector("#btn-submit-review")?.addEventListener("click", async () => {
+    if (!activePkg) return;
     try {
       const payload = buildReviewResultPayload(rs, lecturer.profile, criteria);
       saveReviewResultToSession(payload);
-      await postLocalApi("/api/local/save-review", payload);
-      downloadJson(`mira_review_result_${payload.blind_code}.json`, payload);
-      onToast(`Penilaian ${payload.blind_code} berhasil disimpan dan diunduh.`);
+
+      let statusNotice = `Penilaian ${payload.blind_code} tersimpan.`;
+      const inWorkflow = wfSubs.some(
+        (s) => s.submission_id === activePkg.submission_id || s.blind_code === activePkg.blind_code
+      );
+
+      if (!activePkg.is_simulation && inWorkflow) {
+        const updatedSub = applyReviewToSubmission(activePkg.submission_id || activePkg.blind_code, payload, catalog);
+        await syncWorkflowToLocalServer("/api/local/save-review", payload);
+        if (activeStage === "proposal") {
+          const revCount = Number(updatedSub?.completed_reviews_count || 0);
+          if (revCount >= 2 || updatedSub?.workflow_state === "review_completed") {
+            statusNotice = `Penilaian ${payload.blind_code} tersimpan & diteruskan ke Validator WR I (2/2 reviewer selesai).`;
+          } else {
+            statusNotice = `Penilaian ${payload.blind_code} tersimpan — menunggu Reviewer ke-2.`;
+          }
+        } else {
+          statusNotice = `Penilaian tahap ${activeStage === "monev" ? "Monev" : "Seminar Hasil"} (${payload.blind_code}) tersimpan.`;
+        }
+      } else if (!activePkg.is_simulation) {
+        await syncWorkflowToLocalServer("/api/local/save-review", payload);
+        statusNotice = `Penilaian ${payload.blind_code} tersimpan & diteruskan ke arsip LP2M.`;
+      } else {
+        statusNotice = `Penilaian sampel simulasi (${payload.blind_code}) tersimpan pada sesi ini.`;
+      }
+
+      // Reset form completely & auto-load next pending assignment
+      const { pendingPackages: remaining } = buildPendingReviewerPackages(catalog, lecturer, loadReviewResultsMap());
+      if (remaining.length > 0) {
+        state.reviewState = {
+          pkg: remaining[0],
+          stage: remaining[0].stage || "proposal",
+          isSimulationActive: false,
+          conflict_declared_clear: false,
+          scores: {},
+          recommendation: "layak",
+          comment: "",
+        };
+      } else {
+        state.reviewState = {
+          pkg: null,
+          stage: "proposal",
+          isSimulationActive: false,
+          conflict_declared_clear: false,
+          scores: {},
+          recommendation: "layak",
+          comment: "",
+        };
+      }
+
+      onToast(statusNotice);
       rerender();
     } catch (err) {
       onToast(err.message, true);
@@ -1022,13 +1126,15 @@ export function evaluateProposalDeskEval(proposalPayload, catalog = {}) {
 export function createSimulationValidatorEntry(catalog = {}) {
   const gc = (catalog?.grant_calls || [])[0] || {
     id: 1,
-    code: "NOVA-RES-2026-1",
+    code: "MIRA-RES-2026-1",
     domain: "research",
     scheme_name: "Penelitian Dosen Internal",
     max_budget_idr: 7000000,
     termin_1_percent: 70,
     termin_2_percent: 30,
   };
+  const rawCode = String(gc.code || "").trim();
+  const cleanCode = rawCode.toUpperCase().startsWith("NOVA-") ? `MIRA-${rawCode.slice(5)}` : rawCode || "MIRA-RES-2026-1";
   const rabItems = [
     {
       sequence: 1,
@@ -1067,7 +1173,7 @@ export function createSimulationValidatorEntry(catalog = {}) {
     submission_id: "VAL-SIM-2026-001",
     blind_code: "BLIND-SIM-RES-001",
     grant_call_id: Number(gc.id || 1),
-    grant_call_code: gc.code || "NOVA-RES-2026-1",
+    grant_call_code: cleanCode,
     scheme_name: gc.scheme_name || "Penelitian Dosen Internal",
     domain: gc.domain || "research",
     title: "[Simulasi WR I] Model Prediktif Ketahanan UMKM Melalui Literasi Keuangan Digital",
@@ -1121,14 +1227,18 @@ export function normalizeValidatorEntry(rawPayload, catalog = {}) {
   const gc =
     (catalog?.grant_calls || []).find((g) => Number(g.id) === Number(prop.grant_call_id)) ||
     (catalog?.grant_calls || []).find((g) => g.domain === domain) ||
-    { id: 1, code: "NOVA-RES-2026-1", max_budget_idr: 7000000, termin_1_percent: 70, termin_2_percent: 30 };
+    { id: 1, code: domain === "pkm" ? "MIRA-PKM-2026-1" : "MIRA-RES-2026-1", max_budget_idr: 7000000, termin_1_percent: 70, termin_2_percent: 30 };
 
+  const rabAdjustments = Array.isArray(prop.rab_adjustments) ? prop.rab_adjustments : [];
   const rabItems = Array.isArray(prop.rab_items)
     ? prop.rab_items.map((it, idx) => {
         const vol = Number(it.volume || 1);
         const price = Number(it.unit_price_idr || 0);
         const reqSub = Math.round(Number(it.requested_subtotal_idr ?? it.subtotal_idr ?? vol * price));
-        const appSub = Math.round(Number(it.approved_subtotal_idr ?? reqSub));
+        const adjMatch = rabAdjustments.find(
+          (a) => Number(a?.sequence || 0) === Number(it.sequence || idx + 1) || String(a?.item_name || "") === String(it.item_name || "")
+        );
+        const appSub = Math.round(Number(it.approved_subtotal_idr ?? adjMatch?.approved_subtotal_idr ?? reqSub));
         return {
           id: it.id ?? null,
           sequence: Number(it.sequence || idx + 1),
@@ -1147,9 +1257,10 @@ export function normalizeValidatorEntry(rawPayload, catalog = {}) {
     Number(prop.requested_total_idr ?? prop.total_rab_idr ?? rabItems.reduce((a, b) => a + b.requested_subtotal_idr, 0))
   );
   const maxBudget = Number(prop.max_budget_idr || gc.max_budget_idr || 7000000);
+  const rawAppFromSub = prop.approved_total_idr ?? (prop.workflow_state === "funded" ? prop.approved_budget_idr : undefined);
   const appTotal = Math.round(
     Number(
-      prop.approved_total_idr ??
+      rawAppFromSub ??
         (rabItems.length > 0 ? rabItems.reduce((a, b) => a + b.approved_subtotal_idr, 0) : Math.min(reqTotal, maxBudget))
     )
   );
@@ -1158,13 +1269,34 @@ export function normalizeValidatorEntry(rawPayload, catalog = {}) {
   const t1Amt = Math.round(appTotal * (t1Pct / 100));
   const t2Amt = Math.max(0, appTotal - t1Amt);
 
+  // Extract proposal-stage reviews if coming from workflow_submissions
+  const propReviews = Array.isArray(prop.reviews)
+    ? prop.reviews.filter((r) => !r.stage || String(r.stage).toLowerCase() === "proposal")
+    : [];
+  const revRecs = Array.isArray(prop.reviewer_recommendations) && prop.reviewer_recommendations.length > 0
+    ? prop.reviewer_recommendations
+    : propReviews.map((r) => r.recommendation).filter(Boolean);
+  const revNotes =
+    prop.reviewer_notes ||
+    propReviews
+      .map((r, i) => (r.overall_comment ? `[Reviewer ${i + 1}]: ${r.overall_comment}` : ""))
+      .filter(Boolean)
+      .join(" | ");
+
+  const rawCode = String(prop.grant_call_code || gc.code || "").trim();
+  const cleanCode = rawCode.toUpperCase().startsWith("NOVA-")
+    ? `MIRA-${rawCode.slice(5)}`
+    : rawCode || (domain === "pkm" ? "MIRA-PKM-2026-1" : "MIRA-RES-2026-1");
+
   const subId = String(prop.submission_id || prop.id || `VAL-${Date.now().toString(36).toUpperCase()}`);
   return {
     is_simulation: Boolean(prop.is_simulation),
+    _from_workflow: Boolean(prop._from_workflow),
+    _updated_at: String(prop.updated_at || ""),
     submission_id: subId,
     blind_code: String(prop.blind_code || `BLIND-${subId.slice(-6).toUpperCase()}`),
     grant_call_id: Number(prop.grant_call_id || gc.id || 1),
-    grant_call_code: prop.grant_call_code || gc.code || "NOVA-RES-2026-1",
+    grant_call_code: cleanCode,
     scheme_name: prop.scheme_name || gc.scheme_name || (domain === "pkm" ? "PkM Kemitraan Internal" : "Penelitian Dosen Internal"),
     domain,
     title: String(prop.title || "(Usulan Tanpa Judul)"),
@@ -1178,19 +1310,21 @@ export function normalizeValidatorEntry(rawPayload, catalog = {}) {
     r3_score: prop.r3_score ?? null,
     completed_reviews_count: Number(
       prop.completed_reviews_count ??
-        [prop.r1_score, prop.r2_score, prop.r3_score].filter((v) => v != null && Number.isFinite(Number(v))).length
+        (propReviews.length > 0
+          ? propReviews.length
+          : [prop.r1_score, prop.r2_score, prop.r3_score].filter((v) => v != null && Number.isFinite(Number(v))).length)
     ),
     passing_score: Number(prop.passing_score || gc.passing_score || 450),
     average_score: prop.average_score ?? null,
-    reviewer_recommendation: prop.reviewer_recommendation || "",
-    reviewer_recommendations: Array.isArray(prop.reviewer_recommendations) ? prop.reviewer_recommendations : (prop.reviewer_recommendation ? [prop.reviewer_recommendation] : []),
-    reviewer_notes: prop.reviewer_notes || "",
+    reviewer_recommendation: prop.reviewer_recommendation || revRecs[0] || "",
+    reviewer_recommendations: revRecs,
+    reviewer_notes: revNotes,
     max_budget_idr: maxBudget,
     termin_1_percent: t1Pct,
     termin_2_percent: t2Pct,
     workflow_state: String(prop.workflow_state || "blind_review"),
-    contract_number: String(prop.contract_number || ""),
-    decision_note: String(prop.decision_note || ""),
+    contract_number: String(prop.contract_number || prop.sk_number || ""),
+    decision_note: String(prop.decision_note || prop.decision_reason || prop.decision_notes || ""),
     rab_items: rabItems,
     requested_total_idr: reqTotal,
     approved_total_idr: appTotal,
@@ -1403,7 +1537,15 @@ export function buildValidatorDecisionPayload(entry, validatorProfile, decision 
     decision_note: String(entry.decision_note || "").trim(),
     requested_total_idr: totals.requested_total_idr,
     approved_total_idr: decision === "rejected" ? 0 : totals.approved_total_idr,
+    reason: String(entry.decision_note || "").trim(),
     budget_adjustments: (entry.rab_items || []).map((it) => ({
+      sequence: it.sequence,
+      category: it.category,
+      item_name: it.item_name,
+      requested_subtotal_idr: Number(it.requested_subtotal_idr || 0),
+      approved_subtotal_idr: decision === "rejected" ? 0 : Number(it.approved_subtotal_idr ?? it.requested_subtotal_idr ?? 0),
+    })),
+    rab_adjustments: (entry.rab_items || []).map((it) => ({
       sequence: it.sequence,
       category: it.category,
       item_name: it.item_name,
@@ -1442,8 +1584,10 @@ export function saveValidatorQueue(queueItems = [], storage = globalThis.localSt
   return writeJsonStorage(VALIDATOR_QUEUE_STORAGE_KEY, clean, storage);
 }
 
+const VALIDATOR_ELIGIBLE_STATES = new Set(["blind_review", "review_completed", "funded", "rejected"]);
+
 export function renderValidatorPage(container, ctx) {
-  const { catalog, lecturer, state, onToast, downloadJson, openConfirmModal } = ctx;
+  const { catalog, lecturer, state, onToast, openConfirmModal } = ctx;
 
   // Strict Validator Gate
   if (!isLecturerValidator(lecturer)) {
@@ -1452,32 +1596,60 @@ export function renderValidatorPage(container, ctx) {
   }
 
   const assignedBy = getRoleAssignedBy(lecturer);
-  const queueItems = loadValidatorQueue(catalog);
-  const simEntry = createSimulationValidatorEntry(catalog);
-  const allEntries = queueItems.length > 0 ? [...queueItems, simEntry] : [simEntry];
+  const wfSubs = loadWorkflowSubmissions(catalog);
+  const fromWorkflow = wfSubs
+    .filter((s) => VALIDATOR_ELIGIBLE_STATES.has(String(s.workflow_state || "").toLowerCase()))
+    .map((s) => normalizeValidatorEntry({ ...s, _from_workflow: true }, catalog));
 
-  if (!state.validatorState || !state.validatorState.selectedId) {
+  const legacyQueue = loadValidatorQueue(catalog);
+  const realMerged = [];
+  const seenIds = new Set();
+  for (const item of [...fromWorkflow, ...legacyQueue]) {
+    if (!item || item.is_simulation) continue;
+    const id = String(item.submission_id || "").trim();
+    if (!id || seenIds.has(id)) continue;
+    seenIds.add(id);
+    realMerged.push(item);
+  }
+
+  const simEntry = createSimulationValidatorEntry(catalog);
+  const allEntries = realMerged.length > 0 ? realMerged : [simEntry];
+
+  if (!state.validatorState) {
     state.validatorState = {
       selectedId: allEntries[0].submission_id,
       filter: "all",
       entriesById: Object.fromEntries(allEntries.map((e) => [e.submission_id, e])),
     };
   } else {
+    const nextMap = {};
     for (const e of allEntries) {
-      if (!state.validatorState.entriesById[e.submission_id]) {
-        state.validatorState.entriesById[e.submission_id] = e;
+      const prev = state.validatorState.entriesById?.[e.submission_id];
+      // Preserve live RAB edits in current session only if workflow updated_at hasn't changed
+      if (prev && prev._updated_at === e._updated_at && !e._from_workflow) {
+        nextMap[e.submission_id] = prev;
+      } else if (prev && prev._from_workflow && prev._updated_at === e._updated_at && prev.workflow_state === e.workflow_state) {
+        nextMap[e.submission_id] = prev;
+      } else {
+        nextMap[e.submission_id] = e;
       }
+    }
+    state.validatorState.entriesById = nextMap;
+    if (!nextMap[state.validatorState.selectedId]) {
+      state.validatorState.selectedId = allEntries[0].submission_id;
     }
   }
 
   const vs = state.validatorState;
   const allList = Object.values(vs.entriesById);
+  const pendingDecisionList = allList.filter((it) => ["blind_review", "review_completed"].includes(String(it.workflow_state || "")));
   const valFilter = String(vs.filter || "all");
   const entriesList = allList.filter((it) => {
     const m = computeValidatorScoreMetrics(it);
     if (valFilter === "above_passing") return m.above_passing;
     if (valFilter === "below_passing") return m.avg_bima != null && !m.above_passing;
     if (valFilter === "wide_spread") return m.wide_spread_alert;
+    if (valFilter === "pending") return ["blind_review", "review_completed"].includes(String(it.workflow_state || ""));
     return true;
   });
   const active = vs.entriesById[vs.selectedId] || entriesList[0] || allList[0];
@@ -1506,19 +1678,20 @@ export function renderValidatorPage(container, ctx) {
             <h2 class="card-title">${svgIcon("shield")} Validasi RAB, Pendanaan &amp; Pencairan Termin (WR I)</h2>
             <span class="badge badge-green">${svgIcon("check-circle")} Ditunjuk ${escHtml(assignedBy)}</span>
           </div>
-          <p class="card-subtitle">Validasi kewajaran RAB per item, sesuaikan pagu dana disetujui, tetapkan pendanaan (SK/Kontrak), dan setujui pencairan Termin 70% / 30%. <i>(Desk Eval awal ditangani Admin LP2M.)</i></p>
+          <p class="card-subtitle">Validasi kewajaran RAB per item, sesuaikan pagu dana disetujui, dan tetapkan keputusan pendanaan (Didanai 70%/30% atau Ditolak). Keputusan langsung tersinkron ke Beranda Dosen &amp; Rekap Admin LP2M.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <label class="btn btn-primary btn-sm" for="inp-load-val-prop" style="cursor:pointer;" title="Unggah berkas usulan dosen untuk validasi RAB &amp; pendanaan">
-            ${svgIcon("upload")} Unggah Berkas Usulan
-            <input type="file" accept=".json,application/json" id="inp-load-val-prop" class="sr-only" />
-          </label>
-          <label class="btn btn-outline btn-sm" for="inp-load-val-review" style="cursor:pointer;" title="Gabungkan berkas hasil penilaian dari Reviewer 1 / Reviewer 2">
-            ${svgIcon("scale")} Muat Hasil Penilaian Reviewer
-            <input type="file" accept=".json,application/json" id="inp-load-val-review" class="sr-only" />
-          </label>
+          <span class="badge ${pendingDecisionList.length > 0 ? "badge-blue" : "badge-green"}">Menunggu Keputusan: ${escHtml(pendingDecisionList.length)}</span>
         </div>
       </div>
+
+      ${
+        realMerged.length > 0 && pendingDecisionList.length === 0
+          ? `<div class="alert alert-success" role="status" id="val-all-done-banner">
+               <b>Semua Penugasan Validasi WR I Selesai:</b> Seluruh usulan pada antrean telah mendapatkan keputusan penetapan pendanaan.
+             </div>`
+          : ""
+      }
 
       <div class="grid-4" style="margin-bottom:16px;">
         <div class="kpi-card">
@@ -1546,6 +1719,7 @@ export function renderValidatorPage(container, ctx) {
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
         ${[
           ["all", `Semua Antrean (${allList.length})`],
+          ["pending", `Menunggu Keputusan (${pendingDecisionList.length})`],
           ["above_passing", "Di Atas Passing Grade (>= 450)"],
           ["below_passing", "Di Bawah Passing Grade (< 450)"],
           ["wide_spread", "Selisih Skor Lebar (Opsi R3)"],
@@ -1561,22 +1735,26 @@ export function renderValidatorPage(container, ctx) {
         <div>
           <h3 class="mira-section-heading">${svgIcon("clipboard")} Antrean Validasi WR I (${entriesList.length})</h3>
           <div class="mira-queue-list">
-            ${entriesList
-              .map((it) => {
-                const isAct = it.submission_id === active.submission_id;
-                const itTot = computeValidatorTotals(it);
-                const itM = computeValidatorScoreMetrics(it);
-                return `
+            ${
+              entriesList.length === 0
+                ? `<div class="empty-state-box"><p>Tidak ada usulan yang cocok dengan filter aktif.</p></div>`
+                : entriesList
+                    .map((it) => {
+                      const isAct = it.submission_id === active.submission_id;
+                      const itTot = computeValidatorTotals(it);
+                      const itM = computeValidatorScoreMetrics(it);
+                      return `
                 <button type="button" class="mira-queue-item ${isAct ? "active" : ""}" data-val-pick="${escHtml(it.submission_id)}" aria-pressed="${isAct ? "true" : "false"}">
                   <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;">
                     <span class="badge ${it.workflow_state === "funded" || it.workflow_state === "final_report" || it.workflow_state === "output_verified" ? "badge-green" : it.workflow_state === "rejected" ? "badge-red" : itM.ready_for_decision ? "badge-blue" : "badge-gold"}">${itM.ready_for_decision ? escHtml(formatWorkflowLabel(it.workflow_state)) : `Menunggu R2 (${itM.completed_reviews_count}/2)`}</span>
-                    ${itM.avg_bima != null ? `<span class="badge ${itM.above_passing ? "badge-green" : "badge-gold"}">BIMA: ${escHtml(itM.avg_bima)}</span>` : ""}
+                    ${itM.avg_bima != null ? `<span class="badge ${itM.above_passing ? "badge-green" : "badge-gold"}">MIRA: ${escHtml(itM.avg_bima)}</span>` : ""}
                   </div>
                   <div class="mira-queue-item-title">${escHtml(it.title)}</div>
                   <div class="mira-queue-item-meta">${escHtml(it.leader_name)} &bull; RAB: ${escHtml(formatIdr(itTot.approved_total_idr))}</div>
                 </button>`;
-              })
-              .join("")}
+                    })
+                    .join("")
+            }
           </div>
         </div>
 
@@ -1596,7 +1774,7 @@ export function renderValidatorPage(container, ctx) {
 
             <div class="mira-meta-grid">
               <div class="mira-meta-cell">
-                <div class="mira-meta-label">Skor BIMA R1 / R2 ${activeMetrics.r3_bima != null ? "/ R3" : ""}</div>
+                <div class="mira-meta-label">Skor MIRA R1 / R2 ${activeMetrics.r3_bima != null ? "/ R3" : ""}</div>
                 <div class="mira-meta-val">R1: ${escHtml(activeMetrics.r1_bima ?? "-")} &bull; R2: ${escHtml(activeMetrics.r2_bima ?? "-")}${activeMetrics.r3_bima != null ? ` &bull; R3: ${escHtml(activeMetrics.r3_bima)}` : ""}</div>
               </div>
               <div class="mira-meta-cell">
@@ -1680,7 +1858,7 @@ export function renderValidatorPage(container, ctx) {
           <div class="grid-2" style="margin-bottom:12px;">
             <div class="form-group" style="margin-bottom:0;">
               <label class="form-label" for="val-contract-number">Nomor SK / Kontrak Hibah (Opsional)</label>
-              <input type="text" class="form-control" id="val-contract-number" value="${escHtml(active.contract_number)}" placeholder="Otomatis jika dikosongkan (mis. SK-LP2M/2026/...)" />
+              <input type="text" class="form-control" id="val-contract-number" value="${escHtml(active.contract_number)}" placeholder="Diisi WR I atau Admin LP2M (mis. SK-LP2M/2026/...)" />
             </div>
             <div class="form-group" style="margin-bottom:0;">
               <label class="form-label" for="val-notes">Catatan Keputusan WR I (Wajib bila Tolak)</label>
@@ -1690,25 +1868,17 @@ export function renderValidatorPage(container, ctx) {
 
           ${
             !activeMetrics.ready_for_decision
-              ? `<div class="alert alert-warn" role="alert" id="val-gate-22-alert"><b>Syarat Kelengkapan 2/2 Reviewer:</b> Usulan baru memiliki <b>${escHtml(activeMetrics.completed_reviews_count)}/2</b> hasil penilaian (Menunggu Reviewer ke-2). Muat hasil penilaian Reviewer ke-2 sebelum penetapan akhir WR I.</div>`
+              ? `<div class="alert alert-warn" role="alert" id="val-gate-22-alert"><b>Syarat Kelengkapan 2/2 Reviewer:</b> Usulan baru memiliki <b>${escHtml(activeMetrics.completed_reviews_count)}/2</b> hasil penilaian (Menunggu Reviewer ke-2). Penetapan akhir WR I terkunci hingga 2/2 reviewer selesai menilai.</div>`
               : ""
           }
 
           <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:18px;">
-            <button type="button" class="btn btn-danger btn-sm" id="btn-val-reject-funding" ${!activeMetrics.ready_for_decision || active.workflow_state === "rejected" ? "disabled" : ""}>${svgIcon("x")} Tidak Didanai</button>
-            <button type="button" class="btn btn-primary btn-sm" id="btn-val-approve-funding" ${!activeMetrics.ready_for_decision || totals.over_budget || totals.approved_total_idr <= 0 ? "disabled" : ""}>${svgIcon("check-circle")} Didanai (Terbitkan SK &amp; Termin 1)</button>
+            <button type="button" class="btn btn-danger btn-sm" id="btn-val-reject-funding" ${!activeMetrics.ready_for_decision || active.workflow_state === "rejected" ? "disabled" : ""}>${svgIcon("x")} Tolak Usulan</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-val-approve-funding" ${!activeMetrics.ready_for_decision || totals.over_budget || totals.approved_total_idr <= 0 ? "disabled" : ""}>${svgIcon("check-circle")} Setujui Didanai</button>
           </div>
 
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-            <h3 class="mira-section-heading" style="margin:0;">${svgIcon("zap")} Manajemen Pencairan Termin 70% / 30%</h3>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <label for="val-stage-sim" style="font-size:12px;font-weight:700;color:var(--text-muted);">Tahap Proyek:</label>
-              <select class="form-select" style="width:auto;padding:5px 10px;font-size:12.5px;" id="val-stage-sim">
-                ${["blind_review", "funded", "monev", "semhas", "final_report", "output_verified"]
-                  .map((st) => `<option value="${st}" ${active.workflow_state === st ? "selected" : ""}>${escHtml(formatWorkflowLabel(st))}</option>`)
-                  .join("")}
-              </select>
-            </div>
+            <h3 class="mira-section-heading" style="margin:0;">${svgIcon("zap")} Rincian Termin Pendanaan 70% / 30%</h3>
           </div>
 
           <div class="table-wrap" style="margin-bottom:14px;">
@@ -1750,10 +1920,6 @@ export function renderValidatorPage(container, ctx) {
               </tbody>
             </table>
           </div>
-
-          <div style="display:flex;justify-content:flex-end;gap:10px;">
-            <button type="button" class="btn btn-outline" id="btn-export-validator-decision">${svgIcon("download")} Simpan &amp; Unduh Keputusan WR I</button>
-          </div>
         </div>
       </div>
     </div>
@@ -1763,7 +1929,9 @@ export function renderValidatorPage(container, ctx) {
 
   const persistEntry = (entry) => {
     vs.entriesById[entry.submission_id] = entry;
-    saveValidatorQueue(Object.values(vs.entriesById));
+    if (!entry._from_workflow && !entry.is_simulation) {
+      saveValidatorQueue(Object.values(vs.entriesById).filter((e) => !e._from_workflow && !e.is_simulation));
+    }
   };
 
   container.querySelectorAll("[data-val-filter]").forEach((btn) => {
@@ -1778,39 +1946,6 @@ export function renderValidatorPage(container, ctx) {
       vs.selectedId = btn.getAttribute("data-val-pick");
       rerender();
     });
-  });
-
-  container.querySelector("#inp-load-val-prop")?.addEventListener("change", async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const parsed = JSON.parse(await file.text());
-      const entry = normalizeValidatorEntry(parsed, catalog);
-      vs.entriesById[entry.submission_id] = entry;
-      vs.selectedId = entry.submission_id;
-      saveValidatorQueue(Object.values(vs.entriesById));
-      onToast(`Usulan ${entry.submission_id} dimuat ke antrean Validasi WR I.`);
-      rerender();
-    } catch (err) {
-      onToast(`Gagal membaca berkas usulan: ${err.message}`, true);
-    }
-  });
-
-  container.querySelector("#inp-load-val-review")?.addEventListener("change", async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const parsed = JSON.parse(await file.text());
-      if (parsed?.kind !== REVIEW_RESULT_KIND) {
-        throw new Error("Berkas bukan hasil penilaian reviewer yang valid.");
-      }
-      const updated = mergeReviewResultIntoValidatorEntry(active, parsed);
-      persistEntry(updated);
-      onToast(`Skor Reviewer (${parsed.weighted_score_100}/100) digabungkan ke ${updated.submission_id}.`);
-      rerender();
-    } catch (err) {
-      onToast(`Gagal memuat hasil review: ${err.message}`, true);
-    }
   });
 
   container.querySelectorAll("[data-val-rab-idx]").forEach((inp) => {
@@ -1840,12 +1975,6 @@ export function renderValidatorPage(container, ctx) {
     active.decision_note = e.target.value;
   });
 
-  container.querySelector("#val-stage-sim")?.addEventListener("change", (e) => {
-    active.workflow_state = e.target.value;
-    persistEntry(active);
-    rerender();
-  });
-
   container.querySelectorAll("[data-val-trf]").forEach((inp) => {
     inp.addEventListener("input", (e) => {
       const dIdx = Number(inp.getAttribute("data-val-trf"));
@@ -1859,22 +1988,50 @@ export function renderValidatorPage(container, ctx) {
     try {
       const nextState = decision === "funded" ? "funded" : "rejected";
       active.workflow_state = nextState;
+      const curTot = computeValidatorTotals(active);
       if (decision === "funded") {
-        if (!String(active.contract_number || "").trim()) {
-          active.contract_number = `SK-LP2M/${active.domain.toUpperCase()}/2026/${active.submission_id.slice(-4)}`;
-        }
-        const curTot = computeValidatorTotals(active);
         active.approved_total_idr = curTot.approved_total_idr;
-        active.disbursements[0].amount = curTot.termin_1_amount_idr;
-        active.disbursements[0].status = "ready";
-        active.disbursements[1].amount = curTot.termin_2_amount_idr;
-        active.disbursements[1].status = "scheduled";
+        if (Array.isArray(active.disbursements) && active.disbursements.length >= 2) {
+          active.disbursements[0].amount = curTot.termin_1_amount_idr;
+          active.disbursements[0].status = "ready";
+          active.disbursements[1].amount = curTot.termin_2_amount_idr;
+          active.disbursements[1].status = "scheduled";
+        }
       }
       const payload = buildValidatorDecisionPayload(active, lecturer.profile, decision);
-      persistEntry(active);
-      await postLocalApi("/api/local/save-validator-decision", payload);
-      downloadJson(`mira_validator_${active.submission_id}.json`, payload);
-      onToast(decision === "funded" ? `Pendanaan disetujui (${formatIdr(payload.approved_total_idr)}) & SK diterbitkan.` : "Usulan ditetapkan Ditolak oleh WR I.");
+      const inWorkflow = wfSubs.some((s) => s.submission_id === active.submission_id || s.blind_code === active.blind_code);
+      if (!active.is_simulation && inWorkflow) {
+        applyValidatorDecisionToSubmission(
+          active.submission_id,
+          {
+            decision: nextState,
+            approved_budget_idr: decision === "funded" ? curTot.approved_total_idr : 0,
+            reason: active.decision_note,
+            rab_adjustments: payload.budget_adjustments,
+          },
+          catalog
+        );
+      } else {
+        persistEntry(active);
+      }
+      await syncWorkflowToLocalServer("/api/local/save-validator-decision", payload);
+
+      // Clear active form inputs and advance to next pending validation item
+      const decidedId = active.submission_id;
+      active.decision_note = "";
+      active.contract_number = "";
+      const nextPending = Object.values(vs.entriesById).find(
+        (it) => it.submission_id !== decidedId && ["blind_review", "review_completed"].includes(String(it.workflow_state || ""))
+      );
+      if (nextPending) {
+        vs.selectedId = nextPending.submission_id;
+      }
+
+      onToast(
+        decision === "funded"
+          ? `Usulan ditetapkan DIDANAI (${formatIdr(payload.approved_total_idr)}) — Timeline Dosen & Rekap LP2M langsung diperbarui.`
+          : "Usulan ditetapkan DITOLAK oleh WR I — status langsung diperbarui."
+      );
       rerender();
     } catch (err) {
       onToast(err.message, true);
@@ -1887,7 +2044,7 @@ export function renderValidatorPage(container, ctx) {
       openConfirmModal({
         title: "Konfirmasi Persetujuan Pendanaan (WR I)",
         message: `Tetapkan usulan "${active.title}" sebagai DIDANAI sebesar ${formatIdr(curTot.approved_total_idr)} (Termin 1: ${formatIdr(curTot.termin_1_amount_idr)} / Termin 2: ${formatIdr(curTot.termin_2_amount_idr)})?`,
-        confirmLabel: "Ya, Setujui Pendanaan",
+        confirmLabel: "Ya, Setujui Didanai",
         confirmVariant: "primary",
         triggerEl: e.currentTarget,
         onConfirm: () => executeFundingDecision("funded"),
@@ -1907,7 +2064,7 @@ export function renderValidatorPage(container, ctx) {
       openConfirmModal({
         title: "Konfirmasi Penolakan Pendanaan (WR I)",
         message: `Apakah Anda yakin menolak pendanaan usulan "${active.title}"?`,
-        confirmLabel: "Ya, Tolak Pendanaan",
+        confirmLabel: "Ya, Tolak Usulan",
         confirmVariant: "danger",
         triggerEl: e.currentTarget,
         onConfirm: () => executeFundingDecision("rejected"),
@@ -1931,7 +2088,7 @@ export function renderValidatorPage(container, ctx) {
         d.status = String(d.transfer_reference || "").trim() ? "disbursed" : "approved";
         persistEntry(active);
         const payload = buildValidatorDecisionPayload(active, lecturer.profile, "disbursement");
-        await postLocalApi("/api/local/save-validator-decision", payload);
+        await syncWorkflowToLocalServer("/api/local/save-validator-decision", payload);
         onToast(`${d.stage_label} (${formatIdr(d.amount)}) berhasil disetujui.`);
         rerender();
       };
@@ -1948,17 +2105,5 @@ export function renderValidatorPage(container, ctx) {
         approveTermin();
       }
     });
-  });
-
-  container.querySelector("#btn-export-validator-decision")?.addEventListener("click", async () => {
-    try {
-      const dec = active.workflow_state === "rejected" ? "rejected" : "funded";
-      const payload = buildValidatorDecisionPayload(active, lecturer.profile, dec);
-      await postLocalApi("/api/local/save-validator-decision", payload);
-      downloadJson(`mira_validator_${active.submission_id}.json`, payload);
-      onToast("Berkas Keputusan Validator (WR I) berhasil diunduh.");
-    } catch (err) {
-      onToast(err.message, true);
-    }
   });
 }

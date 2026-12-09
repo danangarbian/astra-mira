@@ -1,0 +1,1131 @@
+﻿/**
+ * MIRA Web Unified Reactive Workflow & Schedule Store.
+ * Pure ESM, 0 CDN, 0 external dependencies, 0 raw PII.
+ */
+
+export const CYCLE_SCHEDULE_STORAGE_KEY = "mira_cycle_schedule_v1";
+export const WORKFLOW_SUBMISSIONS_STORAGE_KEY = "mira_workflow_submissions_v1";
+
+export const SDG_OPTIONS = [
+  "SDG 1 - Tanpa Kemiskinan",
+  "SDG 2 - Tanpa Kelaparan",
+  "SDG 3 - Kehidupan Sehat dan Sejahtera",
+  "SDG 4 - Pendidikan Berkualitas",
+  "SDG 5 - Kesetaraan Gender",
+  "SDG 6 - Air Bersih dan Sanitasi Layak",
+  "SDG 7 - Energi Bersih dan Terjangkau",
+  "SDG 8 - Pekerjaan Layak dan Pertumbuhan Ekonomi",
+  "SDG 9 - Industri, Inovasi, dan Infrastruktur",
+  "SDG 10 - Berkurangnya Kesenjangan",
+  "SDG 11 - Kota dan Permukiman yang Berkelanjutan",
+  "SDG 12 - Konsumsi dan Produksi yang Bertanggung Jawab",
+  "SDG 13 - Penanganan Perubahan Iklim",
+  "SDG 14 - Ekosistem Lautan",
+  "SDG 15 - Ekosistem Daratan",
+  "SDG 16 - Perdamaian, Keadilan, dan Kelembagaan yang Tangguh",
+  "SDG 17 - Kemitraan untuk Mencapai Tujuan",
+];
+
+export const CYCLE_PHASE_META = [
+  {
+    key: "submission",
+    order: 1,
+    label: "Penerimaan Usulan",
+    shortLabel: "Usulan",
+    defaultRangeLabel: "1 Sep – 15 Okt 2026",
+  },
+  {
+    key: "desk_eval",
+    order: 2,
+    label: "Desk Evaluation LP2M",
+    shortLabel: "Desk Eval",
+    defaultRangeLabel: "16 – 22 Okt 2026",
+  },
+  {
+    key: "review",
+    order: 3,
+    label: "Blind Review Substansi",
+    shortLabel: "Review",
+    defaultRangeLabel: "23 Okt – 5 Nov 2026",
+  },
+  {
+    key: "validation",
+    order: 4,
+    label: "Validasi RAB & Penetapan WR I",
+    shortLabel: "Validasi WR I",
+    defaultRangeLabel: "6 – 12 Nov 2026",
+  },
+  {
+    key: "contract_t1",
+    order: 5,
+    label: "Kontrak & Pencairan Termin 1 (70%)",
+    shortLabel: "Kontrak & T1",
+    defaultRangeLabel: "13 – 20 Nov 2026",
+  },
+  {
+    key: "execution",
+    order: 6,
+    label: "Pelaksanaan Hibah & Logbook",
+    shortLabel: "Pelaksanaan",
+    defaultRangeLabel: "21 Nov 2026 – 31 Jan 2027",
+  },
+  {
+    key: "progress_report",
+    order: 7,
+    label: "Unggah Laporan Kemajuan",
+    shortLabel: "Lap. Kemajuan",
+    defaultRangeLabel: "1 – 10 Feb 2027",
+  },
+  {
+    key: "monev",
+    order: 8,
+    label: "Monitoring & Evaluasi (Monev)",
+    shortLabel: "Monev",
+    defaultRangeLabel: "11 – 15 Feb 2027",
+  },
+  {
+    key: "semhas",
+    order: 9,
+    label: "Seminar Hasil (Semhas)",
+    shortLabel: "Semhas",
+    defaultRangeLabel: "15 Apr – 15 Mei 2027",
+  },
+  {
+    key: "final_report_t2",
+    order: 10,
+    label: "Laporan Akhir, Luaran & Termin 2 (30%)",
+    shortLabel: "Lap. Akhir & T2",
+    defaultRangeLabel: "16 Mei – 15 Jun 2027",
+  },
+];
+
+export const DEFAULT_CYCLE_SCHEDULE = {
+  schema_version: "1.0",
+  academic_year: "2026/2027",
+  mode: "calendar", // "calendar" | "override"
+  override_phase: "submission",
+  updated_at: "2026-09-01T00:00:00Z",
+  phases: {
+    submission: { start: "2026-09-01", end: "2026-10-15", label: "Penerimaan Usulan" },
+    desk_eval: { start: "2026-10-16", end: "2026-10-22", label: "Desk Evaluation LP2M" },
+    review: { start: "2026-10-23", end: "2026-11-05", label: "Blind Review Substansi" },
+    validation: { start: "2026-11-06", end: "2026-11-12", label: "Validasi RAB & Penetapan WR I" },
+    contract_t1: { start: "2026-11-13", end: "2026-11-20", label: "Kontrak & Pencairan Termin 1 (70%)" },
+    execution: { start: "2026-11-21", end: "2027-01-31", label: "Pelaksanaan Hibah & Logbook" },
+    progress_report: { start: "2027-02-01", end: "2027-02-10", label: "Unggah Laporan Kemajuan" },
+    monev: { start: "2027-02-11", end: "2027-02-15", label: "Monitoring & Evaluasi (Monev)" },
+    semhas: { start: "2027-04-15", end: "2027-05-15", label: "Seminar Hasil (Semhas)" },
+    final_report_t2: { start: "2027-05-16", end: "2027-06-15", label: "Laporan Akhir, Luaran & Termin 2 (30%)" },
+  },
+};
+
+const FORBIDDEN_PII_KEYS = new Set([
+  "nidn",
+  "nuptk",
+  "nip",
+  "nik",
+  "no_hp",
+  "nomor_wa",
+  "no_wa",
+  "hp",
+  "wa",
+  "email_pribadi",
+  "primary_email",
+  "secondary_email",
+  "personal_email",
+  "email",
+  "phone",
+  "password",
+  "password_hash",
+  "verifier_hash",
+  "user_salt",
+  "salt",
+]);
+
+function readJsonStorage(key, fallback, storage = globalThis.localStorage) {
+  if (!storage || !key) return fallback;
+  try {
+    const raw = storage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJsonStorage(key, value, storage = globalThis.localStorage) {
+  if (!storage || !key) return false;
+  try {
+    storage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function parseIsoMs(raw) {
+  if (!raw) return 0;
+  const t = Date.parse(String(raw));
+  return Number.isFinite(t) ? t : 0;
+}
+
+function stripPii(val) {
+  if (Array.isArray(val)) return val.map(stripPii);
+  if (val && typeof val === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(val)) {
+      if (FORBIDDEN_PII_KEYS.has(String(k).toLowerCase())) continue;
+      out[k] = stripPii(v);
+    }
+    return out;
+  }
+  return val;
+}
+
+function formatDateIdShort(isoDate) {
+  const s = String(isoDate || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return s || "-";
+  const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  const [y, m, d] = s.split("-");
+  const mIdx = Number(m) - 1;
+  return `${Number(d)} ${months[mIdx] || m} ${y}`;
+}
+
+function toIsoDateOnly(input) {
+  if (typeof input === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input.trim())) {
+    return input.trim();
+  }
+  const dt = input instanceof Date ? input : new Date(input ?? Date.now());
+  if (Number.isNaN(dt.getTime())) {
+    return new Date().toISOString().slice(0, 10);
+  }
+  if (dt.getUTCHours() === 0 && dt.getUTCMinutes() === 0 && dt.getUTCSeconds() === 0) {
+    return dt.toISOString().slice(0, 10);
+  }
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function normalizeCycleSchedule(raw = {}) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const srcPhases = src.phases && typeof src.phases === "object" ? src.phases : {};
+  const phases = {};
+  for (const meta of CYCLE_PHASE_META) {
+    const def = DEFAULT_CYCLE_SCHEDULE.phases[meta.key];
+    const ov = srcPhases[meta.key] && typeof srcPhases[meta.key] === "object" ? srcPhases[meta.key] : {};
+    phases[meta.key] = {
+      start: String(ov.start || def.start).trim(),
+      end: String(ov.end || def.end).trim(),
+      label: String(ov.label || def.label || meta.label).trim(),
+    };
+  }
+  const mode = String(src.mode || "").trim().toLowerCase() === "override" ? "override" : "calendar";
+  const validKeys = new Set(CYCLE_PHASE_META.map((m) => m.key));
+  const overridePhase = validKeys.has(src.override_phase) ? src.override_phase : "submission";
+  return {
+    schema_version: "1.0",
+    academic_year: String(src.academic_year || DEFAULT_CYCLE_SCHEDULE.academic_year).trim(),
+    mode,
+    override_phase: overridePhase,
+    updated_at: String(src.updated_at || DEFAULT_CYCLE_SCHEDULE.updated_at).trim(),
+    phases,
+  };
+}
+
+export function loadCycleSchedule(catalog = null, storage = globalThis.localStorage) {
+  const catRaw = catalog?.cycle_schedule || null;
+  const localRaw = readJsonStorage(CYCLE_SCHEDULE_STORAGE_KEY, null, storage);
+  if (localRaw && typeof localRaw === "object") {
+    if (!catRaw) return normalizeCycleSchedule(localRaw);
+    const localMs = parseIsoMs(localRaw.updated_at);
+    const catMs = parseIsoMs(catRaw.updated_at);
+    return normalizeCycleSchedule(localMs >= catMs ? localRaw : catRaw);
+  }
+  return normalizeCycleSchedule(catRaw || DEFAULT_CYCLE_SCHEDULE);
+}
+
+export function saveCycleSchedule(schedule, storage = globalThis.localStorage) {
+  const next = normalizeCycleSchedule({
+    ...(schedule && typeof schedule === "object" ? schedule : {}),
+    updated_at: new Date().toISOString(),
+  });
+  writeJsonStorage(CYCLE_SCHEDULE_STORAGE_KEY, next, storage);
+  return next;
+}
+
+export function resolveActiveScheduleGates(schedule, nowDate = new Date()) {
+  const norm = normalizeCycleSchedule(schedule);
+  const todayIso = toIsoDateOnly(nowDate);
+  const phaseKeys = CYCLE_PHASE_META.map((m) => m.key);
+  const idxOf = (key) => phaseKeys.indexOf(key);
+
+  let activePhaseIndex = -1;
+  let activePhaseKey = "upcoming";
+  let activePhaseLabel = "Belum Dibuka";
+  let submissionWindowOpen = false;
+
+  if (norm.mode === "override") {
+    const idx = Math.max(0, idxOf(norm.override_phase));
+    const meta = CYCLE_PHASE_META[idx];
+    activePhaseIndex = idx;
+    activePhaseKey = meta.key;
+    activePhaseLabel = norm.phases[meta.key]?.label || meta.label;
+    submissionWindowOpen = activePhaseKey === "submission";
+  } else {
+    let matchedIdx = -1;
+    for (let i = 0; i < CYCLE_PHASE_META.length; i += 1) {
+      const k = CYCLE_PHASE_META[i].key;
+      const win = norm.phases[k];
+      if (win?.start && win?.end && todayIso >= win.start && todayIso <= win.end) {
+        matchedIdx = i;
+      }
+    }
+
+    if (matchedIdx >= 0) {
+      const meta = CYCLE_PHASE_META[matchedIdx];
+      activePhaseIndex = matchedIdx;
+      activePhaseKey = meta.key;
+      activePhaseLabel = norm.phases[meta.key]?.label || meta.label;
+      submissionWindowOpen = activePhaseKey === "submission";
+    } else {
+      const firstStart = norm.phases[CYCLE_PHASE_META[0].key]?.start || "";
+      const lastMeta = CYCLE_PHASE_META[CYCLE_PHASE_META.length - 1];
+      const lastEnd = norm.phases[lastMeta.key]?.end || "";
+
+      if (firstStart && todayIso < firstStart) {
+        activePhaseIndex = -1;
+        activePhaseKey = "upcoming";
+        activePhaseLabel = "Menunggu Pembukaan Siklus";
+      } else if (lastEnd && todayIso > lastEnd) {
+        activePhaseIndex = CYCLE_PHASE_META.length - 1;
+        activePhaseKey = lastMeta.key;
+        activePhaseLabel = norm.phases[lastMeta.key]?.label || lastMeta.label;
+      } else {
+        let lastPassed = 0;
+        for (let i = 0; i < CYCLE_PHASE_META.length; i += 1) {
+          const k = CYCLE_PHASE_META[i].key;
+          const end = norm.phases[k]?.end || "";
+          if (end && todayIso > end) {
+            lastPassed = i;
+          }
+        }
+        const meta = CYCLE_PHASE_META[lastPassed];
+        activePhaseIndex = lastPassed;
+        activePhaseKey = meta.key;
+        activePhaseLabel = norm.phases[meta.key]?.label || meta.label;
+      }
+    }
+  }
+
+  const phaseDates = {};
+  for (let i = 0; i < CYCLE_PHASE_META.length; i += 1) {
+    const meta = CYCLE_PHASE_META[i];
+    const win = norm.phases[meta.key] || {};
+    const start = win.start || "";
+    const end = win.end || "";
+    phaseDates[meta.key] = {
+      key: meta.key,
+      order: meta.order,
+      label: win.label || meta.label,
+      shortLabel: meta.shortLabel,
+      start,
+      end,
+      rangeLabel: start && end ? `${formatDateIdShort(start)} – ${formatDateIdShort(end)}` : meta.defaultRangeLabel,
+      isCurrent: activePhaseIndex === i,
+      isPassed: activePhaseIndex > i,
+    };
+  }
+
+  const modeLabel = norm.mode === "override" ? "Override Admin" : "Kalender Otomatis";
+  const scheduleSummary = `${modeLabel} (TA ${norm.academic_year}) — Tahap Aktif: ${activePhaseLabel}`;
+
+  return {
+    todayIso,
+    mode: norm.mode,
+    academic_year: norm.academic_year,
+    activePhaseKey,
+    activePhaseIndex,
+    activePhaseLabel,
+    scheduleSummary,
+    submissionWindowOpen,
+    executionUnlocked: activePhaseIndex >= idxOf("contract_t1"),
+    progressReportUnlocked: activePhaseIndex >= idxOf("progress_report"),
+    monevUnlocked: activePhaseIndex >= idxOf("monev"),
+    semhasUnlocked: activePhaseIndex >= idxOf("semhas"),
+    finalReportUnlocked: activePhaseIndex >= idxOf("final_report_t2"),
+    phaseDates,
+  };
+}
+
+function generateBlindCode(submissionId = "") {
+  const year = new Date().getFullYear() || 2026;
+  const cleaned = String(submissionId || "")
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .toUpperCase();
+  let suffix = cleaned.slice(-4);
+  if (suffix.length < 4) {
+    suffix = (suffix + Math.random().toString(36).slice(2, 6).toUpperCase()).slice(0, 4);
+  }
+  return `MIRA-BLIND-${year}-${suffix}`;
+}
+
+function normalizeCoLecturers(list = []) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((item) => item && typeof item === "object")
+    .map((item) => {
+      const status = String(item.approval_status || "pending").trim().toLowerCase();
+      return {
+        ...stripPii(item),
+        key: String(item.key || item.lecturer_key || "").trim(),
+        name: String(item.name || item.display_name || "").trim(),
+        approval_status: ["pending", "approved", "rejected"].includes(status) ? status : "pending",
+        approval_note: String(item.approval_note || "").trim(),
+        approval_at: String(item.approval_at || "").trim(),
+      };
+    });
+}
+
+function computeBimaScoreFromReview(review = {}) {
+  if (review.bima_score_700 != null && Number.isFinite(Number(review.bima_score_700))) {
+    return Number(Number(review.bima_score_700).toFixed(2));
+  }
+  if (review.bima_score != null && Number.isFinite(Number(review.bima_score))) {
+    return Number(Number(review.bima_score).toFixed(2));
+  }
+  if (review.weighted_score_7 != null && Number.isFinite(Number(review.weighted_score_7))) {
+    return Number((Number(review.weighted_score_7) * 100).toFixed(2));
+  }
+  if (review.weighted_score_100 != null && Number.isFinite(Number(review.weighted_score_100))) {
+    return Number(((Number(review.weighted_score_100) / 100) * 700).toFixed(2));
+  }
+  if (Array.isArray(review.criteria_scores) && review.criteria_scores.length > 0) {
+    let sum7 = 0;
+    for (const c of review.criteria_scores) {
+      if (c?.weighted_score != null && Number.isFinite(Number(c.weighted_score))) {
+        sum7 += Number(c.weighted_score);
+      } else {
+        const raw = Number(c?.raw_score || 0);
+        const w = Number(c?.weight_percent || 0);
+        sum7 += raw * (w / 100);
+      }
+    }
+    return Number((sum7 * 100).toFixed(2));
+  }
+  return 0;
+}
+
+export function normalizeWorkflowSubmissionRecord(raw = {}) {
+  const unwrapped = raw?.proposal && typeof raw.proposal === "object" ? raw.proposal : raw || {};
+  const clean = stripPii(unwrapped);
+  const nowIso = new Date().toISOString();
+  const domain = String(clean.domain || "research").toLowerCase() === "pkm" ? "pkm" : "research";
+  const submissionId = String(
+    clean.submission_id || clean.id || `MIRA-SUB-${Date.now().toString(36).toUpperCase()}`
+  ).trim();
+
+  let grantCallCode = String(clean.grant_call_code || "").trim();
+  if (grantCallCode.toUpperCase().startsWith("NOVA-")) {
+    grantCallCode = `MIRA-${grantCallCode.slice(5)}`;
+  }
+  if (!grantCallCode) {
+    grantCallCode = domain === "pkm" ? "MIRA-PKM-2026-1" : "MIRA-RES-2026-1";
+  }
+
+  const blindCode = String(clean.blind_code || "").trim() || generateBlindCode(submissionId);
+  const coLecturers = normalizeCoLecturers(clean.co_lecturers);
+  const reviews = Array.isArray(clean.reviews) ? clean.reviews.map((r) => ({ ...r })) : [];
+
+  const contractObj = clean.contract && typeof clean.contract === "object" ? clean.contract : {};
+  const skNumber = String(clean.sk_number ?? contractObj.sk_number ?? "").trim();
+  const contractNumber = String(clean.contract_number ?? contractObj.contract_number ?? "").trim();
+  const skDate = String(clean.sk_date ?? contractObj.sk_date ?? "").trim();
+  const t1Status = String(clean.t1_status ?? contractObj.t1_status ?? "pending").trim();
+  const t1ProofUrl = String(clean.t1_proof_url ?? contractObj.t1_proof_url ?? "").trim();
+  const t1TransferDate = String(clean.t1_transfer_date ?? contractObj.t1_transfer_date ?? "").trim();
+  const t2Status = String(clean.t2_status ?? contractObj.t2_status ?? "pending").trim();
+  const t2ProofUrl = String(clean.t2_proof_url ?? contractObj.t2_proof_url ?? "").trim();
+  const t2TransferDate = String(clean.t2_transfer_date ?? contractObj.t2_transfer_date ?? "").trim();
+
+  const execObj = clean.execution && typeof clean.execution === "object" ? clean.execution : {};
+  const logbookUrl = String(clean.logbook_url ?? execObj.logbook_url ?? "").trim();
+  const progressReportUrl = String(clean.progress_report_url ?? execObj.progress_report_url ?? "").trim();
+  const monevMaterialUrl = String(clean.monev_material_url ?? execObj.monev_material_url ?? "").trim();
+  const semhasMaterialUrl = String(clean.semhas_material_url ?? execObj.semhas_material_url ?? "").trim();
+  const finalReportUrl = String(clean.final_report_url ?? execObj.final_report_url ?? "").trim();
+  const spjUrl = String(clean.spj_url ?? execObj.spj_url ?? "").trim();
+
+  return {
+    ...clean,
+    submission_id: submissionId,
+    blind_code: blindCode,
+    domain,
+    grant_call_id: Number(clean.grant_call_id || (domain === "pkm" ? 2 : 1)),
+    grant_call_code: grantCallCode,
+    workflow_state: String(clean.workflow_state || "submitted").trim(),
+    co_lecturers: coLecturers,
+    assigned_reviewers: Array.isArray(clean.assigned_reviewers) ? clean.assigned_reviewers.filter(Boolean) : [],
+    reviews,
+    r1_score: clean.r1_score ?? null,
+    r2_score: clean.r2_score ?? null,
+    r3_score: clean.r3_score ?? null,
+    average_score: clean.average_score ?? null,
+    sk_number: skNumber,
+    contract_number: contractNumber,
+    sk_date: skDate,
+    t1_status: t1Status,
+    t1_proof_url: t1ProofUrl,
+    t1_transfer_date: t1TransferDate,
+    t2_status: t2Status,
+    t2_proof_url: t2ProofUrl,
+    t2_transfer_date: t2TransferDate,
+    contract: {
+      sk_number: skNumber,
+      contract_number: contractNumber,
+      sk_date: skDate,
+      t1_status: t1Status,
+      t1_proof_url: t1ProofUrl,
+      t1_transfer_date: t1TransferDate,
+      t2_status: t2Status,
+      t2_proof_url: t2ProofUrl,
+      t2_transfer_date: t2TransferDate,
+      updated_at: String(contractObj.updated_at || ""),
+    },
+    logbook_url: logbookUrl,
+    progress_report_url: progressReportUrl,
+    monev_material_url: monevMaterialUrl,
+    semhas_material_url: semhasMaterialUrl,
+    final_report_url: finalReportUrl,
+    spj_url: spjUrl,
+    execution: {
+      logbook_url: logbookUrl,
+      progress_report_url: progressReportUrl,
+      monev_material_url: monevMaterialUrl,
+      semhas_material_url: semhasMaterialUrl,
+      final_report_url: finalReportUrl,
+      spj_url: spjUrl,
+      updated_at: String(execObj.updated_at || ""),
+    },
+    created_at: String(clean.created_at || clean.submitted_at || nowIso),
+    updated_at: String(clean.updated_at || clean.submitted_at || nowIso),
+  };
+}
+
+export function loadWorkflowSubmissions(catalog = null, storage = globalThis.localStorage) {
+  const catList = Array.isArray(catalog?.workflow_submissions) ? catalog.workflow_submissions : [];
+  const browserRaw = readJsonStorage(WORKFLOW_SUBMISSIONS_STORAGE_KEY, [], storage);
+  const browserList = Array.isArray(browserRaw) ? browserRaw : [];
+
+  const merged = new Map();
+  for (const raw of catList) {
+    if (!raw || typeof raw !== "object") continue;
+    const norm = normalizeWorkflowSubmissionRecord(raw);
+    merged.set(norm.submission_id, norm);
+  }
+  for (const raw of browserList) {
+    if (!raw || typeof raw !== "object") continue;
+    const norm = normalizeWorkflowSubmissionRecord(raw);
+    const existing = merged.get(norm.submission_id);
+    if (!existing) {
+      merged.set(norm.submission_id, norm);
+    } else {
+      const existingMs = parseIsoMs(existing.updated_at);
+      const browserMs = parseIsoMs(norm.updated_at);
+      merged.set(norm.submission_id, browserMs >= existingMs ? norm : existing);
+    }
+  }
+
+  return Array.from(merged.values()).sort((a, b) => parseIsoMs(b.updated_at) - parseIsoMs(a.updated_at));
+}
+
+export function saveWorkflowSubmissions(list, storage = globalThis.localStorage) {
+  const cleanList = (Array.isArray(list) ? list : [])
+    .filter((item) => item && typeof item === "object")
+    .map((item) => normalizeWorkflowSubmissionRecord(item));
+  writeJsonStorage(WORKFLOW_SUBMISSIONS_STORAGE_KEY, cleanList, storage);
+  return cleanList;
+}
+
+export function upsertWorkflowSubmission(record, catalog = null, storage = globalThis.localStorage) {
+  const list = loadWorkflowSubmissions(catalog, storage);
+  const rawObj = record?.proposal && typeof record.proposal === "object" ? record.proposal : record || {};
+  const nowIso = new Date().toISOString();
+  const incomingId = String(rawObj.submission_id || rawObj.id || "").trim();
+  const existingIdx = incomingId ? list.findIndex((it) => it.submission_id === incomingId) : -1;
+  const existing = existingIdx >= 0 ? list[existingIdx] : {};
+
+  const mergedCo = (() => {
+    const incomingCo = Array.isArray(rawObj.co_lecturers) ? rawObj.co_lecturers : existing.co_lecturers || [];
+    const prevByKey = new Map(
+      (existing.co_lecturers || []).map((c) => [String(c.key || c.name || "").trim(), c])
+    );
+    return normalizeCoLecturers(
+      incomingCo.map((c) => {
+        const k = String(c?.key || c?.lecturer_key || c?.name || "").trim();
+        const prev = prevByKey.get(k);
+        return prev && !c.approval_status ? { ...prev, ...c } : c;
+      })
+    );
+  })();
+
+  const next = normalizeWorkflowSubmissionRecord({
+    ...existing,
+    ...stripPii(rawObj),
+    submission_id: incomingId || existing.submission_id,
+    blind_code: rawObj.blind_code || existing.blind_code || undefined,
+    co_lecturers: mergedCo,
+    created_at: existing.created_at || rawObj.created_at || nowIso,
+    updated_at: nowIso,
+  });
+
+  if (existingIdx >= 0) {
+    list[existingIdx] = next;
+  } else {
+    list.unshift(next);
+  }
+  saveWorkflowSubmissions(list, storage);
+  return next;
+}
+
+function findSubmissionIndex(list, submissionId) {
+  const target = String(submissionId || "").trim();
+  if (!target) return -1;
+  return list.findIndex((it) => it.submission_id === target || it.blind_code === target);
+}
+
+export function updateCoLecturerApproval(
+  submissionId,
+  lecturerKey,
+  status,
+  note = "",
+  catalog = null,
+  storage = globalThis.localStorage
+) {
+  const cleanStatus = String(status || "").trim().toLowerCase();
+  if (!["approved", "rejected"].includes(cleanStatus)) {
+    throw new Error(`Status persetujuan anggota harus 'approved' atau 'rejected', bukan '${status}'.`);
+  }
+  const list = loadWorkflowSubmissions(catalog, storage);
+  const idx = findSubmissionIndex(list, submissionId);
+  if (idx < 0) {
+    throw new Error(`Usulan dengan ID '${submissionId}' tidak ditemukan.`);
+  }
+  const nowIso = new Date().toISOString();
+  const sub = list[idx];
+  const targetKey = String(lecturerKey || "").trim();
+  let matched = false;
+  const nextCo = (sub.co_lecturers || []).map((mem) => {
+    const mk = String(mem.key || mem.lecturer_key || "").trim();
+    if (mk && mk === targetKey) {
+      matched = true;
+      return {
+        ...mem,
+        approval_status: cleanStatus,
+        approval_note: String(note || "").trim(),
+        approval_at: nowIso,
+      };
+    }
+    return mem;
+  });
+  if (!matched) {
+    throw new Error(`Anggota dosen '${lecturerKey}' tidak terdaftar pada usulan '${submissionId}'.`);
+  }
+
+  const updated = normalizeWorkflowSubmissionRecord({
+    ...sub,
+    co_lecturers: nextCo,
+    updated_at: nowIso,
+  });
+  list[idx] = updated;
+  saveWorkflowSubmissions(list, storage);
+  return updated;
+}
+
+export function applyDeskEvalToSubmission(
+  submissionId,
+  deskEvalData = {},
+  catalog = null,
+  storage = globalThis.localStorage
+) {
+  const list = loadWorkflowSubmissions(catalog, storage);
+  const idx = findSubmissionIndex(list, submissionId || deskEvalData.submission_id);
+  if (idx < 0) {
+    throw new Error(`Usulan dengan ID '${submissionId}' tidak ditemukan.`);
+  }
+  const rawDec = String(deskEvalData.decision || deskEvalData.action || "").trim().toLowerCase();
+  const decMap = {
+    passed: "passed",
+    pass: "passed",
+    lolos: "passed",
+    returned_for_revision: "returned_for_revision",
+    returned: "returned_for_revision",
+    return: "returned_for_revision",
+    rejected: "rejected",
+    reject: "rejected",
+    tolak: "rejected",
+  };
+  const decision = decMap[rawDec];
+  if (!decision) {
+    throw new Error(`Keputusan desk eval tidak valid: '${rawDec}'.`);
+  }
+
+  const nextState =
+    decision === "returned_for_revision"
+      ? "returned_for_revision"
+      : decision === "rejected"
+        ? "rejected"
+        : "blind_review";
+
+  const rawReviewers =
+    deskEvalData.assigned_reviewers ||
+    deskEvalData.plot_reviewers ||
+    (Array.isArray(deskEvalData.plotted_reviewers)
+      ? deskEvalData.plotted_reviewers.map((p) => (typeof p === "string" ? p : p?.reviewer_key)).filter(Boolean)
+      : []);
+  const assignedReviewers = Array.from(
+    new Set((Array.isArray(rawReviewers) ? rawReviewers : []).map((k) => String(k || "").trim()).filter(Boolean))
+  );
+
+  const nowIso = new Date().toISOString();
+  const revisionDueAt =
+    decision === "returned_for_revision"
+      ? String(deskEvalData.revision_due_at || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString())
+      : "";
+  const notes = String(deskEvalData.notes || deskEvalData.revision_notes || deskEvalData.comment || "").trim();
+  const checklist = deskEvalData.checklist && typeof deskEvalData.checklist === "object" ? deskEvalData.checklist : {};
+
+  const sub = list[idx];
+  const updated = normalizeWorkflowSubmissionRecord({
+    ...sub,
+    workflow_state: nextState,
+    assigned_reviewers: assignedReviewers.length > 0 ? assignedReviewers : sub.assigned_reviewers,
+    revision_due_at: revisionDueAt,
+    revision_notes: decision === "returned_for_revision" ? notes : "",
+    administrative_status: decision,
+    administrative_comment: notes,
+    desk_eval: {
+      decision,
+      checklist,
+      notes,
+      revision_due_at: revisionDueAt,
+      assigned_reviewers: assignedReviewers.length > 0 ? assignedReviewers : sub.assigned_reviewers,
+      evaluated_at: nowIso,
+    },
+    updated_at: nowIso,
+  });
+
+  list[idx] = updated;
+  saveWorkflowSubmissions(list, storage);
+  return updated;
+}
+
+export function applyReviewToSubmission(
+  submissionId,
+  reviewRecord = {},
+  catalog = null,
+  storage = globalThis.localStorage
+) {
+  const list = loadWorkflowSubmissions(catalog, storage);
+  const idx = findSubmissionIndex(list, submissionId || reviewRecord.submission_id || reviewRecord.blind_code);
+  if (idx < 0) {
+    throw new Error(`Usulan dengan ID '${submissionId}' tidak ditemukan.`);
+  }
+  const sub = list[idx];
+  const nowIso = new Date().toISOString();
+  const stage = String(reviewRecord.stage || "proposal").trim().toLowerCase() || "proposal";
+  const reviewerKey = String(
+    reviewRecord.reviewer_key || reviewRecord.reviewer?.key || reviewRecord.reviewer_slot || "reviewer_1"
+  ).trim();
+  const bimaScore = computeBimaScoreFromReview(reviewRecord);
+  const weighted7 = Number((bimaScore / 100).toFixed(2));
+  const weighted100 = Number(((bimaScore / 700) * 100).toFixed(2));
+
+  const nextReview = {
+    ...stripPii(reviewRecord),
+    reviewer_key: reviewerKey,
+    stage,
+    bima_score: bimaScore,
+    weighted_score_7: weighted7,
+    weighted_score_100: weighted100,
+    submitted_at: String(reviewRecord.submitted_at || nowIso),
+  };
+
+  const reviews = Array.isArray(sub.reviews) ? [...sub.reviews] : [];
+  const revIdx = reviews.findIndex(
+    (r) => String(r.reviewer_key || "").trim() === reviewerKey && String(r.stage || "proposal").toLowerCase() === stage
+  );
+  if (revIdx >= 0) {
+    reviews[revIdx] = { ...reviews[revIdx], ...nextReview };
+  } else {
+    reviews.push(nextReview);
+  }
+
+  let r1 = sub.r1_score ?? null;
+  let r2 = sub.r2_score ?? null;
+  let r3 = sub.r3_score ?? null;
+  let avgScore = sub.average_score ?? null;
+  let nextState = sub.workflow_state || "blind_review";
+  let completedReviewsCount = Number(sub.completed_reviews_count || 0);
+
+  if (stage === "proposal") {
+    const proposalByReviewer = new Map();
+    for (const r of reviews) {
+      if (String(r.stage || "proposal").toLowerCase() !== "proposal") continue;
+      const rk = String(r.reviewer_key || "").trim();
+      if (!rk) continue;
+      proposalByReviewer.set(rk, computeBimaScoreFromReview(r));
+    }
+    const distinctScores = Array.from(proposalByReviewer.values());
+    completedReviewsCount = distinctScores.length;
+    r1 = distinctScores[0] ?? null;
+    r2 = distinctScores[1] ?? null;
+    r3 = distinctScores[2] ?? null;
+    avgScore =
+      distinctScores.length > 0
+        ? Number((distinctScores.reduce((acc, v) => acc + v, 0) / distinctScores.length).toFixed(2))
+        : null;
+    if (distinctScores.length >= 2 && ["submitted", "desk_eval", "desk_eval_passed", "blind_review"].includes(nextState)) {
+      nextState = "review_completed";
+    }
+  }
+
+  const updated = normalizeWorkflowSubmissionRecord({
+    ...sub,
+    reviews,
+    r1_score: r1,
+    r2_score: r2,
+    r3_score: r3,
+    average_score: avgScore,
+    completed_reviews_count: completedReviewsCount,
+    workflow_state: nextState,
+    updated_at: nowIso,
+  });
+
+  list[idx] = updated;
+  saveWorkflowSubmissions(list, storage);
+  return updated;
+}
+
+export function applyValidatorDecisionToSubmission(
+  submissionId,
+  decisionData = {},
+  catalog = null,
+  storage = globalThis.localStorage
+) {
+  const list = loadWorkflowSubmissions(catalog, storage);
+  const idx = findSubmissionIndex(list, submissionId || decisionData.submission_id || decisionData.blind_code);
+  if (idx < 0) {
+    throw new Error(`Usulan dengan ID '${submissionId}' tidak ditemukan.`);
+  }
+  const sub = list[idx];
+  const nowIso = new Date().toISOString();
+  const rawAction = String(decisionData.decision || decisionData.action || "").trim().toLowerCase();
+  const isFunded = ["funded", "award", "approved", "didanai"].includes(rawAction);
+  const isRejected = ["rejected", "reject", "ditolak"].includes(rawAction);
+  if (!isFunded && !isRejected) {
+    throw new Error(`Keputusan validator tidak valid: '${rawAction}'.`);
+  }
+
+  const approvedBudget = isFunded
+    ? Math.max(0, Math.round(Number(decisionData.approved_budget_idr ?? decisionData.approved_total_idr ?? 0)))
+    : 0;
+  const t1Amount = isFunded ? Math.round(approvedBudget * 0.7) : 0;
+  const t2Amount = isFunded ? Math.max(0, approvedBudget - t1Amount) : 0;
+  const reason = String(decisionData.reason || decisionData.decision_note || decisionData.note || "").trim();
+  const rabAdjustments = Array.isArray(decisionData.rab_adjustments || decisionData.rab_items)
+    ? decisionData.rab_adjustments || decisionData.rab_items
+    : [];
+
+  const nextState = isFunded ? "funded" : "rejected";
+  const updated = normalizeWorkflowSubmissionRecord({
+    ...sub,
+    workflow_state: nextState,
+    decision_status: isFunded ? "approved" : "rejected",
+    approved_budget_idr: approvedBudget,
+    t1_amount_idr: t1Amount,
+    t2_amount_idr: t2Amount,
+    decision_reason: reason,
+    decision_notes: reason,
+    rab_adjustments: rabAdjustments,
+    validator_decision: {
+      action: isFunded ? "award" : "reject",
+      decision_status: nextState,
+      approved_budget_idr: approvedBudget,
+      t1_amount_idr: t1Amount,
+      t2_amount_idr: t2Amount,
+      reason,
+      rab_adjustments: rabAdjustments,
+      decided_at: nowIso,
+    },
+    updated_at: nowIso,
+  });
+
+  list[idx] = updated;
+  saveWorkflowSubmissions(list, storage);
+  return updated;
+}
+
+export function applyContractDisbursementToSubmission(
+  submissionId,
+  contractData = {},
+  catalog = null,
+  storage = globalThis.localStorage
+) {
+  const list = loadWorkflowSubmissions(catalog, storage);
+  const idx = findSubmissionIndex(list, submissionId || contractData.submission_id);
+  if (idx < 0) {
+    throw new Error(`Usulan dengan ID '${submissionId}' tidak ditemukan.`);
+  }
+  const sub = list[idx];
+  const nowIso = new Date().toISOString();
+
+  const skNumber = String(contractData.sk_number ?? sub.sk_number ?? "").trim();
+  const contractNumber = String(contractData.contract_number ?? sub.contract_number ?? "").trim();
+  const skDate = String(contractData.sk_date ?? sub.sk_date ?? "").trim();
+  const t1Status = String(contractData.t1_status ?? sub.t1_status ?? "pending").trim();
+  const t1ProofUrl = String(contractData.t1_proof_url ?? sub.t1_proof_url ?? "").trim();
+  const t1TransferDate = String(contractData.t1_transfer_date ?? sub.t1_transfer_date ?? "").trim();
+  const t2Status = String(contractData.t2_status ?? sub.t2_status ?? "pending").trim();
+  const t2ProofUrl = String(contractData.t2_proof_url ?? sub.t2_proof_url ?? "").trim();
+  const t2TransferDate = String(contractData.t2_transfer_date ?? sub.t2_transfer_date ?? "").trim();
+
+  let nextState = sub.workflow_state || "funded";
+  if (contractData.workflow_state) {
+    nextState = String(contractData.workflow_state).trim();
+  } else if (t2Status === "disbursed" && ["final_report", "output_verified"].includes(nextState)) {
+    nextState = "output_verified";
+  }
+
+  const updated = normalizeWorkflowSubmissionRecord({
+    ...sub,
+    workflow_state: nextState,
+    sk_number: skNumber,
+    contract_number: contractNumber,
+    sk_date: skDate,
+    t1_status: t1Status,
+    t1_proof_url: t1ProofUrl,
+    t1_transfer_date: t1TransferDate,
+    t2_status: t2Status,
+    t2_proof_url: t2ProofUrl,
+    t2_transfer_date: t2TransferDate,
+    contract: {
+      sk_number: skNumber,
+      contract_number: contractNumber,
+      sk_date: skDate,
+      t1_status: t1Status,
+      t1_proof_url: t1ProofUrl,
+      t1_transfer_date: t1TransferDate,
+      t2_status: t2Status,
+      t2_proof_url: t2ProofUrl,
+      t2_transfer_date: t2TransferDate,
+      updated_at: nowIso,
+    },
+    updated_at: nowIso,
+  });
+
+  list[idx] = updated;
+  saveWorkflowSubmissions(list, storage);
+  return updated;
+}
+
+const EXECUTION_STATE_RANK = {
+  funded: 1,
+  contract_signed: 1,
+  execution: 2,
+  progress_report: 3,
+  monev: 4,
+  semhas: 5,
+  final_report: 6,
+  output_verified: 7,
+  closed: 8,
+};
+
+export function applyExecutionProgressToSubmission(
+  submissionId,
+  progressData = {},
+  catalog = null,
+  storage = globalThis.localStorage
+) {
+  const list = loadWorkflowSubmissions(catalog, storage);
+  const idx = findSubmissionIndex(list, submissionId || progressData.submission_id);
+  if (idx < 0) {
+    throw new Error(`Usulan dengan ID '${submissionId}' tidak ditemukan.`);
+  }
+  const sub = list[idx];
+  const nowIso = new Date().toISOString();
+
+  const logbookUrl = String(progressData.logbook_url ?? sub.logbook_url ?? "").trim();
+  const progressReportUrl = String(progressData.progress_report_url ?? sub.progress_report_url ?? "").trim();
+  const monevMaterialUrl = String(progressData.monev_material_url ?? sub.monev_material_url ?? "").trim();
+  const semhasMaterialUrl = String(progressData.semhas_material_url ?? sub.semhas_material_url ?? "").trim();
+  const finalReportUrl = String(progressData.final_report_url ?? sub.final_report_url ?? "").trim();
+  const spjUrl = String(progressData.spj_url ?? sub.spj_url ?? "").trim();
+
+  let targetState = sub.workflow_state || "funded";
+  const currentRank = EXECUTION_STATE_RANK[targetState] || 0;
+  let candidateState = "";
+  if (progressData.workflow_state) {
+    candidateState = String(progressData.workflow_state).trim();
+  } else if (finalReportUrl || spjUrl) {
+    candidateState = "final_report";
+  } else if (semhasMaterialUrl) {
+    candidateState = "semhas";
+  } else if (monevMaterialUrl || progressReportUrl) {
+    candidateState = "monev";
+  }
+  if (candidateState) {
+    const candRank = EXECUTION_STATE_RANK[candidateState] || 0;
+    if (progressData.workflow_state || candRank >= currentRank) {
+      targetState = candidateState;
+    }
+  }
+
+  const updated = normalizeWorkflowSubmissionRecord({
+    ...sub,
+    workflow_state: targetState,
+    logbook_url: logbookUrl,
+    progress_report_url: progressReportUrl,
+    monev_material_url: monevMaterialUrl,
+    semhas_material_url: semhasMaterialUrl,
+    final_report_url: finalReportUrl,
+    spj_url: spjUrl,
+    execution: {
+      logbook_url: logbookUrl,
+      progress_report_url: progressReportUrl,
+      monev_material_url: monevMaterialUrl,
+      semhas_material_url: semhasMaterialUrl,
+      final_report_url: finalReportUrl,
+      spj_url: spjUrl,
+      updated_at: nowIso,
+    },
+    updated_at: nowIso,
+  });
+
+  list[idx] = updated;
+  saveWorkflowSubmissions(list, storage);
+  return updated;
+}
+
+export async function syncWorkflowToLocalServer(endpoint, payload = {}) {
+  if (typeof globalThis.fetch !== "function") {
+    return { synced: false, gdrive_queued: false, reason: "fetch_unavailable" };
+  }
+  const cleanEp = String(endpoint || "").trim();
+  const url = cleanEp.startsWith("/") || cleanEp.startsWith("http") ? cleanEp : `/api/local/${cleanEp}`;
+  try {
+    const res = await globalThis.fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload ?? {}),
+    });
+    const text = await res.text();
+    let parsed = {};
+    try {
+      parsed = text ? JSON.parse(text) : {};
+    } catch {
+      parsed = {};
+    }
+    if (!res.ok || parsed?.ok === false) {
+      return {
+        synced: false,
+        gdrive_queued: false,
+        status: res.status,
+        error: parsed?.error || `HTTP ${res.status}`,
+      };
+    }
+    return {
+      ...parsed,
+      synced: true,
+      gdrive_queued: Boolean(parsed?.gdrive_queued),
+    };
+  } catch (err) {
+    return {
+      synced: false,
+      gdrive_queued: false,
+      reason: "offline_or_static_mode",
+      error: String(err?.message || err || ""),
+    };
+  }
+}
+
+function sanitizeSheetCell(val) {
+  const s = String(val ?? "");
+  if (s && ["=", "+", "-", "@", "\t", "\r"].includes(s[0])) {
+    return `'${s}`;
+  }
+  return s;
+}
+
+function escapeXmlStr(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+export function buildExcelXmlTable({ sheetName = "Sheet1", headers = [], rows = [] } = {}) {
+  const safeSheet = escapeXmlStr(
+    String(sheetName || "Sheet1")
+      .replace(/[\\/:?*[\]]/g, "_")
+      .slice(0, 31) || "Sheet1"
+  );
+  const xmlCell = (val, styleId = "") => {
+    const attr = styleId ? ` ss:StyleID="${styleId}"` : "";
+    return `<Cell${attr}><Data ss:Type="String">${escapeXmlStr(sanitizeSheetCell(val))}</Data></Cell>`;
+  };
+  const headerXml = (headers || []).map((h) => xmlCell(h, "Header")).join("");
+  const rowsXml = (rows || [])
+    .map((row) => `<Row>${(Array.isArray(row) ? row : []).map((cell) => xmlCell(cell)).join("")}</Row>`)
+    .join("");
+
+  return (
+    `<?xml version="1.0" encoding="UTF-8"?>\n` +
+    `<?mso-application progid="Excel.Sheet"?>\n` +
+    `<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" ` +
+    `xmlns:o="urn:schemas-microsoft-com:office:office" ` +
+    `xmlns:x="urn:schemas-microsoft-com:office:excel" ` +
+    `xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">` +
+    `<Styles>` +
+    `<Style ss:ID="Default" ss:Name="Normal"><Alignment ss:Vertical="Top" ss:WrapText="1"/></Style>` +
+    `<Style ss:ID="Header"><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#1E3A8A" ss:Pattern="Solid"/></Style>` +
+    `</Styles>` +
+    `<Worksheet ss:Name="${safeSheet}"><Table>` +
+    `<Row>${headerXml}</Row>${rowsXml}` +
+    `</Table></Worksheet></Workbook>`
+  );
+}
+
+export function downloadExcelXmlTable({
+  filename = "mira-export.xls",
+  sheetName = "Data_MIRA",
+  headers = [],
+  rows = [],
+} = {}) {
+  const xml = buildExcelXmlTable({ sheetName, headers, rows });
+  const finalName = String(filename || "mira-export.xls").endsWith(".xls")
+    ? String(filename || "mira-export.xls")
+    : `${filename}.xls`;
+
+  if (
+    typeof globalThis.document !== "undefined" &&
+    typeof globalThis.Blob !== "undefined" &&
+    globalThis.URL?.createObjectURL
+  ) {
+    const blob = new globalThis.Blob([xml], { type: "application/vnd.ms-excel;charset=utf-8;" });
+    const url = globalThis.URL.createObjectURL(blob);
+    const a = globalThis.document.createElement("a");
+    a.href = url;
+    a.download = finalName;
+    globalThis.document.body?.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => globalThis.URL.revokeObjectURL(url), 1000);
+  }
+  return xml;
+}
+

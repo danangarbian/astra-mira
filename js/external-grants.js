@@ -7,6 +7,7 @@
  */
 
 import { escHtml, formatIdr, safeHref, svgIcon } from "./proposal-wizard.js";
+import { downloadExcelXmlTable } from "./workflow-store.js";
 
 export const EXTERNAL_GRANTS_STORAGE_PREFIX = "mira_external_grants_v1:";
 export const EXTERNAL_ADMIN_OVERLAY_KEY = "mira_external_grants_admin_overlay_v1";
@@ -749,7 +750,7 @@ export function buildExecutionDocsTemplateExcelXml(catalog = {}) {
 }
 
 export function renderExternalGrantsPage(container, ctx) {
-  const { authAdapter, catalog, lecturer, state, onToast, downloadJson } = ctx;
+  const { authAdapter, catalog, lecturer, state, onToast, downloadJson, onRefreshCatalog } = ctx;
   const userHash = authAdapter?.getSession()?.user_hash || lecturer?.profile?.user_hash || "guest";
 
   const extState = (state.extGrants = state.extGrants || {
@@ -776,6 +777,21 @@ export function renderExternalGrantsPage(container, ctx) {
   });
 
   const isAdminView = Boolean(authAdapter?.isAdmin?.());
+  if (isAdminView && !state.localStatusProbed && typeof globalThis.fetch === "function") {
+    state.localStatusProbed = true;
+    globalThis.fetch("/api/local/status", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        state.localStatus = d?.ok ? d : { local_control: false };
+        if (state.activeMenu === "external") renderExternalGrantsPage(container, ctx);
+      })
+      .catch(() => {
+        state.localStatus = { local_control: false };
+      });
+  }
+  const localActive = Boolean(state.localStatus?.local_control);
+  const bimaImportMode = String(state.admBimaImportMode || "proposals");
+
   const allRecords = getMergedExternalGrantsForLecturer(catalog, lecturer, userHash, globalThis.localStorage, {
     isAdmin: isAdminView,
   });
@@ -794,7 +810,11 @@ export function renderExternalGrantsPage(container, ctx) {
 
   const fundedCnt = allRecords.filter((r) => ["funded", "ongoing", "completed"].includes(r.funding_status)).length;
   const rejectedCnt = allRecords.filter((r) => r.funding_status === "rejected").length;
+  const dppmNoteCnt = allRecords.filter((r) => Boolean(String(r.reviewer_notes_dppm || "").trim())).length;
   const nonBimaCnt = allRecords.filter((r) => r.source_type !== "bima").length;
+  const totalApprovedAmount = allRecords
+    .filter((r) => ["funded", "ongoing", "completed"].includes(r.funding_status))
+    .reduce((acc, r) => acc + Math.max(0, Number(r.approved_amount || 0)), 0);
 
   const dppmRecord = extState.dppmModalKey ? allRecords.find((r) => r.external_key === extState.dppmModalKey) : null;
   const docsRecord = extState.docsModalKey ? allRecords.find((r) => r.external_key === extState.docsModalKey) : null;
@@ -803,33 +823,59 @@ export function renderExternalGrantsPage(container, ctx) {
     <div class="card">
       <div class="card-header">
         <div>
-          <h2 class="card-title">${svgIcon("globe")} Modul Hibah Eksternal (BIMA · BRIN · Kedaireka · Industri · Luar Negeri)</h2>
-          <p class="card-subtitle">Pantau usulan BIMA (didanai maupun ditolak beserta catatan reviewer DPPM), lengkapi 5 berkas pelaksanaan per judul, dan laporkan hibah Non-BIMA tanpa proses Review/WR I.</p>
+          <h2 class="card-title">${svgIcon("globe")} ${isAdminView ? "Rekap Hibah Eksternal Kampus &amp; Impor BIMA" : "Modul Hibah Eksternal (BIMA · BRIN · Kedaireka · Industri · Luar Negeri)"}</h2>
+          <p class="card-subtitle">${isAdminView ? "Pantau seluruh hibah eksternal dosen lintas tahun, verifikasi kelengkapan 5 berkas pelaksanaan, catatan DPPM, dan impor berkas ekspor BIMA." : "Pantau usulan BIMA (didanai maupun ditolak beserta catatan reviewer DPPM), lengkapi 5 berkas pelaksanaan per judul, dan laporkan hibah Non-BIMA tanpa proses Review/WR I."}</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${isAdminView ? `<button type="button" class="btn btn-primary btn-sm" id="btn-ext-export-xls">${svgIcon("download")} Ekspor Rekap Hibah Eksternal (.xls)</button>` : ""}
           <a class="btn btn-outline btn-sm" href="${escHtml(GDRIVE_EXTERNAL_ARCHIVE_URL)}" target="_blank" rel="noopener noreferrer">${svgIcon("folder")} Arsip Drive Hibah Eksternal</a>
         </div>
       </div>
 
-      <div class="grid-3" style="margin-bottom:16px;">
-        <div class="kpi-card green">
-          <div class="kpi-label">Hibah Disetujui / Didanai</div>
-          <div class="kpi-value">${escHtml(fundedCnt)}</div>
-          <div class="kpi-sub">${isAdminView ? "Total tercatat lintas dosen kampus" : "Total tercatat atas nama Anda"}</div>
-        </div>
-        <div class="kpi-card gold">
-          <div class="kpi-label">Usulan BIMA Ditolak</div>
-          <div class="kpi-value">${escHtml(rejectedCnt)}</div>
-          <div class="kpi-sub">Tersedia catatan reviewer DPPM</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Hibah Non-BIMA Dilaporkan</div>
-          <div class="kpi-value">${escHtml(nonBimaCnt)}</div>
-          <div class="kpi-sub">BRIN, Kedaireka, Pemda, Industri, LN</div>
-        </div>
-      </div>
+      ${
+        isAdminView
+          ? `<div class="grid-4" style="margin-bottom:16px;">
+               <div class="kpi-card">
+                 <div class="kpi-label">Total Judul Eksternal</div>
+                 <div class="kpi-value">${escHtml(allRecords.length)}</div>
+                 <div class="kpi-sub">Non-BIMA: ${escHtml(nonBimaCnt)} judul</div>
+               </div>
+               <div class="kpi-card green">
+                 <div class="kpi-label">Disetujui / Didanai</div>
+                 <div class="kpi-value">${escHtml(fundedCnt)}</div>
+                 <div class="kpi-sub">Total tercatat lintas dosen</div>
+               </div>
+               <div class="kpi-card gold">
+                 <div class="kpi-label">Ditolak + Catatan DPPM</div>
+                 <div class="kpi-value">${escHtml(rejectedCnt)}</div>
+                 <div class="kpi-sub">${escHtml(dppmNoteCnt)} memiliki catatan DPPM</div>
+               </div>
+               <div class="kpi-card">
+                 <div class="kpi-label">Total Dana Disetujui</div>
+                 <div class="kpi-value" style="font-size:18px;">${escHtml(formatIdr(totalApprovedAmount))}</div>
+                 <div class="kpi-sub">Akumulasi pendanaan eksternal</div>
+               </div>
+             </div>`
+          : `<div class="grid-3" style="margin-bottom:16px;">
+               <div class="kpi-card green">
+                 <div class="kpi-label">Hibah Disetujui / Didanai</div>
+                 <div class="kpi-value">${escHtml(fundedCnt)}</div>
+                 <div class="kpi-sub">Total tercatat atas nama Anda</div>
+               </div>
+               <div class="kpi-card gold">
+                 <div class="kpi-label">Usulan BIMA Ditolak</div>
+                 <div class="kpi-value">${escHtml(rejectedCnt)}</div>
+                 <div class="kpi-sub">Tersedia catatan reviewer DPPM</div>
+               </div>
+               <div class="kpi-card">
+                 <div class="kpi-label">Hibah Non-BIMA Dilaporkan</div>
+                 <div class="kpi-value">${escHtml(nonBimaCnt)}</div>
+                 <div class="kpi-sub">BRIN, Kedaireka, Pemda, Industri, LN</div>
+               </div>
+             </div>`
+      }
 
-      <h3 style="margin:0 0 10px;font-size:15px;color:var(--bima-navy);">${isAdminView ? "1. Daftar Hibah Eksternal Kampus (Mode Admin LP2M — Semua Dosen)" : "1. Daftar Hibah Eksternal Saya (BIMA &amp; Non-BIMA)"}</h3>
+      <h3 style="margin:0 0 10px;font-size:15px;color:var(--bima-navy);">${isAdminView ? "1. Rekap Hibah Eksternal Kampus (Semua Dosen &amp; Sumber)" : "1. Daftar Hibah Eksternal Saya (BIMA &amp; Non-BIMA)"}</h3>
       <div class="grid-4" style="margin-bottom:14px;">
         <div class="form-group" style="margin-bottom:0;">
           <label class="form-label" for="ext-filter-year">Filter Tahun</label>
@@ -859,85 +905,249 @@ export function renderExternalGrantsPage(container, ctx) {
           </select>
         </div>
         <div class="form-group" style="margin-bottom:0;">
-          <label class="form-label" for="ext-filter-search">Cari Judul / Skema</label>
-          <input type="search" class="form-control" id="ext-filter-search" value="${escHtml(extState.search)}" placeholder="Ketik kata kunci judul..." />
+          <label class="form-label" for="ext-filter-search">${isAdminView ? "Cari Judul / Skema / Ketua" : "Cari Judul / Skema"}</label>
+          <input type="search" class="form-control" id="ext-filter-search" value="${escHtml(extState.search)}" placeholder="Ketik kata kunci judul atau ketua..." />
         </div>
       </div>
 
       ${
         filtered.length === 0
           ? `<div class="empty-state-box">
-               <p>Belum ada data hibah eksternal yang cocok dengan filter saat ini. Anda dapat melaporkan hibah Non-BIMA melalui formulir di bawah atau meminta Admin LP2M mengimpor rekap BIMA tahun berjalan.</p>
+               <p>Belum ada data hibah eksternal yang cocok dengan filter saat ini.${isAdminView ? " Gunakan panel Impor Excel/CSV BIMA di bawah untuk memuat rekap BIMA." : " Anda dapat melaporkan hibah Non-BIMA melalui formulir di bawah atau meminta Admin LP2M mengimpor rekap BIMA tahun berjalan."}</p>
                ${
                  extState.yearFilter !== "all" || extState.statusFilter !== "all" || extState.sourceFilter !== "all" || extState.search
                    ? `<button type="button" class="btn btn-outline btn-sm" id="btn-ext-reset-filter">${svgIcon("refresh")} Reset Filter</button>`
                    : ""
                }
              </div>`
-          : `<div style="display:flex;flex-direction:column;gap:12px;">
-               ${filtered
-                 .map((rec) => {
-                   const comp = computeExternalCompletion(rec);
-                   const stBadge =
-                     rec.funding_status === "rejected"
-                       ? "badge-red"
-                       : ["funded", "ongoing", "completed"].includes(rec.funding_status)
-                         ? "badge-green"
-                         : "badge-gold";
-                   return `
-                     <article class="ext-grant-card" data-ext-key="${escHtml(rec.external_key)}">
-                       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
-                         <div>
-                           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
-                             <span class="badge badge-blue">${escHtml(EXTERNAL_SOURCE_LABELS[rec.source_type] || rec.source_type)}</span>
-                             <span class="badge badge-slate">${rec.domain === "pkm" ? "PkM" : "Penelitian"} &bull; ${escHtml(rec.fiscal_year)}</span>
-                             <span class="badge ${stBadge}">${escHtml(EXTERNAL_STATUS_LABELS[rec.funding_status] || rec.funding_status)}</span>
+          : isAdminView
+            ? `<div class="table-wrap" style="max-height:460px;overflow-y:auto;">
+                 <table class="mira-table">
+                   <thead>
+                     <tr>
+                       <th>Sumber &amp; Tahun</th>
+                       <th>Judul &amp; Ketua</th>
+                       <th>Skema</th>
+                       <th style="text-align:right;">Dana Disetujui</th>
+                       <th>Status</th>
+                       <th>Kelengkapan 5 Berkas</th>
+                       <th>Verifikasi LP2M</th>
+                       <th>Aksi</th>
+                     </tr>
+                   </thead>
+                   <tbody>
+                     ${filtered
+                       .map((rec) => {
+                         const comp = computeExternalCompletion(rec);
+                         const stBadge =
+                           rec.funding_status === "rejected"
+                             ? "badge-red"
+                             : ["funded", "ongoing", "completed"].includes(rec.funding_status)
+                               ? "badge-green"
+                               : "badge-gold";
+                         const verBadge =
+                           rec.verification_status === "verified"
+                             ? "badge-green"
+                             : rec.verification_status === "needs_update"
+                               ? "badge-gold"
+                               : "badge-slate";
+                         return `
+                           <tr>
+                             <td>
+                               <b>${escHtml(EXTERNAL_SOURCE_LABELS[rec.source_type] || rec.source_type)}</b>
+                               <div style="font-size:12px;color:var(--text-muted);">${escHtml(rec.fiscal_year)} &bull; ${rec.domain === "pkm" ? "PkM" : "Penelitian"}</div>
+                             </td>
+                             <td>
+                               <b>${escHtml(rec.title)}</b>
+                               <div style="font-size:12px;color:var(--text-muted);">Ketua: ${escHtml(rec.leader_name || "-")}</div>
+                             </td>
+                             <td>${escHtml(rec.scheme_name || "-")}</td>
+                             <td style="text-align:right;"><b>${rec.approved_amount > 0 ? escHtml(formatIdr(rec.approved_amount)) : "-"}</b></td>
+                             <td>
+                               <span class="badge ${stBadge}">${escHtml(EXTERNAL_STATUS_LABELS[rec.funding_status] || rec.funding_status)}</span>
+                               ${rec.reviewer_notes_dppm ? `<div style="margin-top:4px;"><span class="badge badge-gold">Ada Catatan DPPM</span></div>` : ""}
+                             </td>
+                             <td><b>${escHtml(comp.score)}/5</b></td>
+                             <td><span class="badge ${verBadge}">${escHtml(EXTERNAL_VERIFICATION_LABELS[rec.verification_status] || rec.verification_status)}</span></td>
+                             <td>
+                               <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                                 ${
+                                   rec.reviewer_notes_dppm || rec.funding_status === "rejected"
+                                     ? `<button type="button" class="btn btn-gold btn-sm" data-ext-dppm="${escHtml(rec.external_key)}">${svgIcon("eye")} Catatan DPPM</button>`
+                                     : ""
+                                 }
+                                 <button type="button" class="btn btn-outline btn-sm" data-ext-docs="${escHtml(rec.external_key)}">${svgIcon("file-text")} 5 Berkas</button>
+                                 <button type="button" class="btn btn-primary btn-sm" data-adm-ext-verify="${escHtml(rec.external_key)}" data-adm-ext-st="verified">Verifikasi</button>
+                                 <button type="button" class="btn btn-outline btn-sm" data-adm-ext-verify="${escHtml(rec.external_key)}" data-adm-ext-st="needs_update">Perlu Update</button>
+                               </div>
+                             </td>
+                           </tr>`;
+                       })
+                       .join("")}
+                   </tbody>
+                 </table>
+               </div>`
+            : `<div style="display:flex;flex-direction:column;gap:12px;">
+                 ${filtered
+                   .map((rec) => {
+                     const comp = computeExternalCompletion(rec);
+                     const stBadge =
+                       rec.funding_status === "rejected"
+                         ? "badge-red"
+                         : ["funded", "ongoing", "completed"].includes(rec.funding_status)
+                           ? "badge-green"
+                           : "badge-gold";
+                     return `
+                       <article class="ext-grant-card" data-ext-key="${escHtml(rec.external_key)}">
+                         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+                           <div>
+                             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+                               <span class="badge badge-blue">${escHtml(EXTERNAL_SOURCE_LABELS[rec.source_type] || rec.source_type)}</span>
+                               <span class="badge badge-slate">${rec.domain === "pkm" ? "PkM" : "Penelitian"} &bull; ${escHtml(rec.fiscal_year)}</span>
+                               <span class="badge ${stBadge}">${escHtml(EXTERNAL_STATUS_LABELS[rec.funding_status] || rec.funding_status)}</span>
+                             </div>
+                             <h4 style="margin:0 0 4px;font-size:14.5px;color:var(--bima-navy);">${escHtml(rec.title)}</h4>
+                             <div style="font-size:12.5px;color:var(--text-secondary);">
+                               Skema: <b>${escHtml(rec.scheme_name || "-")}</b> &bull; Ketua: <b>${escHtml(rec.leader_name || "-")}</b>
+                               ${rec.approved_amount > 0 ? ` &bull; Dana: <b>${escHtml(formatIdr(rec.approved_amount))}</b>` : rec.proposed_amount > 0 ? ` &bull; Usulan: <b>${escHtml(formatIdr(rec.proposed_amount))}</b>` : ""}
+                               ${rec.contract_number ? ` &bull; Kontrak: <code>${escHtml(rec.contract_number)}</code>` : ""}
+                             </div>
                            </div>
-                           <h4 style="margin:0 0 4px;font-size:14.5px;color:var(--bima-navy);">${escHtml(rec.title)}</h4>
-                           <div style="font-size:12.5px;color:var(--text-secondary);">
-                             Skema: <b>${escHtml(rec.scheme_name || "-")}</b> &bull; Ketua: <b>${escHtml(rec.leader_name || "-")}</b>
-                             ${rec.approved_amount > 0 ? ` &bull; Dana: <b>${escHtml(formatIdr(rec.approved_amount))}</b>` : rec.proposed_amount > 0 ? ` &bull; Usulan: <b>${escHtml(formatIdr(rec.proposed_amount))}</b>` : ""}
-                             ${rec.contract_number ? ` &bull; Kontrak: <code>${escHtml(rec.contract_number)}</code>` : ""}
+                           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                             ${
+                               rec.funding_status === "rejected" || rec.reviewer_notes_dppm
+                                 ? `<button type="button" class="btn btn-gold btn-sm" data-ext-dppm="${escHtml(rec.external_key)}">${svgIcon("eye")} Lihat Catatan Reviewer DPPM</button>`
+                                 : ""
+                             }
+                             <button type="button" class="btn btn-primary btn-sm" data-ext-docs="${escHtml(rec.external_key)}">${svgIcon("file-text")} Lengkapi 5 Berkas (${comp.score}/5)</button>
                            </div>
                          </div>
-                         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                           ${
-                             rec.funding_status === "rejected" || rec.reviewer_notes_dppm
-                               ? `<button type="button" class="btn btn-gold btn-sm" data-ext-dppm="${escHtml(rec.external_key)}">${svgIcon("eye")} Lihat Catatan Reviewer DPPM</button>`
-                               : ""
-                           }
-                           <button type="button" class="btn btn-primary btn-sm" data-ext-docs="${escHtml(rec.external_key)}">${svgIcon("file-text")} Lengkapi 5 Berkas (${comp.score}/5)</button>
-                         </div>
-                       </div>
 
-                       ${
-                         rec.funding_status !== "rejected"
-                           ? `<div class="ext-progress-panel">
-                                <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px;">
-                                  <span>Kelengkapan 5 Berkas Pelaksanaan BIMA</span>
-                                  <span>${comp.score}/5 Berkas Lengkap (${comp.percent}%)</span>
-                                </div>
-                                <div class="ext-progress-track" role="progressbar" aria-valuenow="${comp.score}" aria-valuemin="0" aria-valuemax="5">
-                                  <div class="ext-progress-fill ${comp.score === 5 ? "is-complete" : ""}" style="width:${comp.percent}%;"></div>
-                                </div>
-                                <div class="ext-checklist-pills">
-                                  ${comp.checklist
-                                    .map(
-                                      (c) => `<span class="ext-chk-pill ${c.filled ? "is-ok" : ""}">${c.filled ? svgIcon("check-circle") : svgIcon("alert-triangle")} <span>${escHtml(c.label)}</span></span>`
-                                    )
-                                    .join("")}
-                                </div>
-                              </div>`
-                           : ""
-                       }
-                     </article>`;
-                 })
-                 .join("")}
-             </div>`
+                         ${
+                           rec.funding_status !== "rejected"
+                             ? `<div class="ext-progress-panel">
+                                  <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px;">
+                                    <span>Kelengkapan 5 Berkas Pelaksanaan BIMA</span>
+                                    <span>${comp.score}/5 Berkas Lengkap (${comp.percent}%)</span>
+                                  </div>
+                                  <div class="ext-progress-track" role="progressbar" aria-valuenow="${comp.score}" aria-valuemin="0" aria-valuemax="5">
+                                    <div class="ext-progress-fill ${comp.score === 5 ? "is-complete" : ""}" style="width:${comp.percent}%;"></div>
+                                  </div>
+                                  <div class="ext-checklist-pills">
+                                    ${comp.checklist
+                                      .map(
+                                        (c) => `<span class="ext-chk-pill ${c.filled ? "is-ok" : ""}">${c.filled ? svgIcon("check-circle") : svgIcon("alert-triangle")} <span>${escHtml(c.label)}</span></span>`
+                                      )
+                                      .join("")}
+                                  </div>
+                                </div>`
+                             : ""
+                         }
+                       </article>`;
+                   })
+                   .join("")}
+               </div>`
       }
     </div>
 
-    <div class="card">
+    ${
+      isAdminView
+        ? `<div class="card">
+             <div class="card-header">
+               <div>
+                 <h3 class="card-title">${svgIcon("upload")} 2. Panel Impor Excel / CSV BIMA (3 Mode &amp; Template 5 Berkas)</h3>
+                 <p class="card-subtitle">Impor ekspor BIMA (<i>Monitoring Usulan</i> &amp; <i>Hasil Review DPPM</i> usulan ditolak) serta rekap 5 berkas pelaksanaan.</p>
+               </div>
+             </div>
+
+             <div class="alert alert-info" style="margin-bottom:12px;">
+               ${
+                 localActive
+                   ? `<b>Server Kontrol Lokal Aktif:</b> Unggah langsung berkas Excel (<code>.xlsx</code> / <code>.xls</code>) atau <code>.csv</code> BIMA untuk pratinjau otomatis dan simpan permanen ke database dalam 1 klik. <b>Urutan wajib:</b> impor <i>1. Monitoring Usulan</i> &rarr; Simpan Permanen terlebih dahulu, lalu <i>2. Hasil Review DPPM</i> &rarr; Simpan Permanen.`
+                   : `<b>Mode Web Statis:</b> Mendukung pratinjau langsung berkas <code>.csv</code> di browser untuk ketiga mode. Untuk impor berkas Excel (<code>.xlsx</code> / <code>.xls</code>) langsung ke database, jalankan <code>BUKA_MIRA_WEB.bat</code> atau Back-Office LP2M.`
+               }
+             </div>
+
+             <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-bottom:12px;">
+               <div class="form-group" style="margin-bottom:0;min-width:280px;flex:1 1 280px;">
+                 <label class="form-label" for="adm-bima-mode">Jenis Berkas Ekspor BIMA</label>
+                 <select class="form-select" id="adm-bima-mode">
+                   <option value="proposals" ${bimaImportMode === "proposals" ? "selected" : ""}>1. Monitoring Usulan BIMA (Alur #1 — Didanai &amp; Ditolak)</option>
+                   <option value="rejected-reviews" ${bimaImportMode === "rejected-reviews" ? "selected" : ""}>2. Hasil Review DPPM (Alur #3 — Catatan Penolakan)</option>
+                   <option value="execution-docs" ${bimaImportMode === "execution-docs" ? "selected" : ""}>3. Rekap 5 Berkas &amp; Catatan Pelaksanaan (Alur #2, #4, #5)</option>
+                 </select>
+               </div>
+               <label class="btn btn-primary btn-sm" for="adm-inp-bima-file" style="cursor:pointer;">
+                 ${svgIcon("upload")} Unggah &amp; Pratinjau Excel / CSV BIMA
+                 <input type="file" accept=".xlsx,.xls,.csv" id="adm-inp-bima-file" class="sr-only" />
+               </label>
+               <button type="button" class="btn btn-gold btn-sm" id="btn-adm-dl-exec-template">
+                 ${svgIcon("download")} Unduh Template Excel 5 Berkas BIMA (.xls)
+               </button>
+             </div>
+
+             ${
+               state.admBimaPreviewMsg
+                 ? `<div class="alert ${state.admBimaPreviewOk ? "alert-success" : "alert-danger"}" role="status" style="margin-bottom:12px;">${escHtml(state.admBimaPreviewMsg)}</div>`
+                 : ""
+             }
+
+             ${
+               state.admBimaLocalPreview
+                 ? (() => {
+                     const lp = state.admBimaLocalPreview;
+                     const s = lp.summary || {};
+                     const rows = Array.isArray(s.preview) ? s.preview : [];
+                     return `
+                       <div class="mira-dossier-box" style="margin-bottom:0;">
+                         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+                           <div>
+                             <b>Pratinjau Impor (${escHtml(lp.filename || "-")})</b>
+                             <div style="font-size:12px;color:var(--text-secondary);">
+                               ${
+                                 lp.mode === "proposals"
+                                   ? `Total: ${s.total_rows || 0} baris &bull; Baru: ${s.created_count || 0} &bull; Pembaruan: ${s.updated_count || 0} &bull; Dosen Cocok: ${s.matched_lecturers_count || 0}`
+                                   : lp.mode === "rejected-reviews"
+                                     ? `Cocok: ${s.matched_count || 0} &bull; Diperbarui: ${s.updated_count || 0} &bull; Belum Cocok: ${s.unmatched_count || 0}`
+                                     : `Cocok: ${s.matched_count || 0} &bull; Diperbarui: ${s.updated_count || 0} &bull; Belum Cocok: ${s.unmatched_count || 0} &bull; Tautan Tidak Valid: ${s.invalid_url_count || 0}`
+                               }
+                             </div>
+                           </div>
+                           ${
+                             localActive && lp.content_base64
+                               ? `<button type="button" class="btn btn-primary btn-sm" id="btn-adm-bima-apply-local">${svgIcon("zap")} Simpan Permanen ke Database &amp; Rebuild MIRA</button>`
+                               : ""
+                           }
+                         </div>
+                         ${
+                           rows.length > 0
+                             ? `<div class="table-wrap" style="max-height:220px;overflow-y:auto;">
+                                  <table class="mira-table">
+                                    <thead><tr><th>Aksi</th><th>Tahun</th><th>Judul</th><th>Ketua / Rincian</th></tr></thead>
+                                    <tbody>
+                                      ${rows
+                                        .slice(0, 20)
+                                        .map(
+                                          (pr) => `
+                                        <tr>
+                                          <td><span class="badge badge-blue">${escHtml(pr.action || "ok")}</span></td>
+                                          <td>${escHtml(pr.fiscal_year || "-")}</td>
+                                          <td>${escHtml(pr.title || "-")}</td>
+                                          <td>${escHtml(pr.leader_name || (Array.isArray(pr.updated_fields) ? pr.updated_fields.join(", ") : "") || pr.note_excerpt || "-")}</td>
+                                        </tr>`
+                                        )
+                                        .join("")}
+                                    </tbody>
+                                  </table>
+                                </div>`
+                             : ""
+                         }
+                       </div>`;
+                   })()
+                 : ""
+             }
+           </div>`
+        : `<div class="card">
       <div class="card-header">
         <div>
           <h3 class="card-title">${svgIcon("plus")} 2. Formulir Lapor Hibah Eksternal Mandiri (BRIN · Kedaireka · Pemda · Industri · Luar Negeri)</h3>
@@ -1028,7 +1238,8 @@ export function renderExternalGrantsPage(container, ctx) {
           <button type="button" class="btn btn-gold" id="btn-nb-download-report">${svgIcon("download")} Unduh Berkas Laporan untuk LP2M</button>
         </div>
       </form>
-    </div>
+    </div>`
+    }
 
     ${
       dppmRecord
@@ -1350,4 +1561,299 @@ export function renderExternalGrantsPage(container, ctx) {
   container.querySelector("#btn-nb-download-report")?.addEventListener("click", () => {
     handleNonBimaSave(true);
   });
+
+  if (isAdminView) {
+    container.querySelector("#btn-ext-export-xls")?.addEventListener("click", () => {
+      const headers = [
+        "Sumber",
+        "Tahun",
+        "Bidang",
+        "Judul",
+        "Ketua",
+        "Skema",
+        "Dana Disetujui (Rp)",
+        "Status Pendanaan",
+        "Kelengkapan 5 Berkas",
+        "Verifikasi LP2M",
+        "Nomor Kontrak",
+        "Catatan DPPM",
+      ];
+      const rows = filtered.map((r) => {
+        const comp = computeExternalCompletion(r);
+        return [
+          EXTERNAL_SOURCE_LABELS[r.source_type] || r.source_type,
+          String(r.fiscal_year || ""),
+          r.domain === "pkm" ? "PkM" : "Penelitian",
+          r.title || "",
+          r.leader_name || "-",
+          r.scheme_name || "-",
+          String(Math.round(Number(r.approved_amount || 0))),
+          EXTERNAL_STATUS_LABELS[r.funding_status] || r.funding_status,
+          `${comp.score}/5`,
+          EXTERNAL_VERIFICATION_LABELS[r.verification_status] || r.verification_status,
+          r.contract_number || "-",
+          r.reviewer_notes_dppm || "-",
+        ];
+      });
+      downloadExcelXmlTable({
+        filename: `Rekap_Hibah_Eksternal_MIRA_${new Date().toISOString().slice(0, 10)}.xls`,
+        sheetName: "Hibah_Eksternal",
+        headers,
+        rows,
+      });
+      onToast(`Rekap Hibah Eksternal (${filtered.length} baris) diekspor ke Excel (.xls).`);
+    });
+
+    container.querySelectorAll("[data-adm-ext-verify]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const extKey = btn.getAttribute("data-adm-ext-verify");
+        const nextSt = btn.getAttribute("data-adm-ext-st");
+        const overlay = loadAdminExternalOverlay();
+        const all = [...(catalog?.external_grants || []), ...overlay];
+        const map = new Map(all.map((it) => [normalizeExternalRecord(it).external_key, normalizeExternalRecord(it)]));
+        const target = map.get(extKey);
+        if (target) {
+          target.verification_status = nextSt;
+          target.verified_at = new Date().toISOString();
+          map.set(extKey, target);
+          saveAdminExternalOverlay(Array.from(map.values()));
+          onToast(`Status verifikasi diperbarui menjadi ${EXTERNAL_VERIFICATION_LABELS[nextSt] || nextSt}.`);
+          rerender();
+        }
+      });
+    });
+
+    container.querySelector("#adm-bima-mode")?.addEventListener("change", (e) => {
+      state.admBimaImportMode = e.target.value;
+    });
+
+    container.querySelector("#btn-adm-dl-exec-template")?.addEventListener("click", () => {
+      const overlayMap = new Map();
+      for (const it of [...(catalog?.external_grants || []), ...loadAdminExternalOverlay()]) {
+        const n = normalizeExternalRecord(it);
+        overlayMap.set(n.external_key, n);
+      }
+      const xml = buildExecutionDocsTemplateExcelXml({ external_grants: Array.from(overlayMap.values()) });
+      const blob = new Blob([xml], { type: "application/vnd.ms-excel;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Template_Rekap_5_Berkas_BIMA_${new Date().toISOString().slice(0, 10).replace(/-/g, "")}.xls`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      onToast("Template Excel 5 Berkas BIMA berhasil diunduh.");
+    });
+
+    const fileToBase64 = (file) =>
+      new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const res = String(reader.result || "");
+          const idx = res.indexOf(",");
+          resolve(idx >= 0 ? res.slice(idx + 1) : res);
+        };
+        reader.onerror = () => reject(new Error("Gagal membaca isi berkas."));
+        reader.readAsDataURL(file);
+      });
+
+    container.querySelector("#adm-inp-bima-file")?.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const mode = container.querySelector("#adm-bima-mode")?.value || state.admBimaImportMode || "proposals";
+      const ext = `.${String(file.name.split(".").pop() || "").toLowerCase()}`;
+
+      try {
+        if (localActive) {
+          const content_base64 = await fileToBase64(file);
+          const resp = await fetch("/api/local/import-bima-excel", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ mode, filename: file.name, content_base64, apply: false }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.ok) {
+            throw new Error(data?.error || "Pratinjau impor Excel BIMA gagal.");
+          }
+          state.admBimaLocalPreview = {
+            mode,
+            filename: file.name,
+            content_base64,
+            summary: data.summary || {},
+          };
+          state.admBimaPreviewOk = true;
+          state.admBimaPreviewMsg = `Pratinjau berkas "${file.name}" siap. Klik Simpan Permanen ke Database & Rebuild MIRA untuk menerapkan.`;
+          onToast("Pratinjau Excel BIMA siap!");
+          rerender();
+          return;
+        }
+
+        if (ext === ".xlsx" || ext === ".xls") {
+          state.admBimaLocalPreview = null;
+          state.admBimaPreviewOk = false;
+          state.admBimaPreviewMsg =
+            "Untuk impor file Excel .xlsx/.xls langsung ke database, jalankan BUKA_MIRA_WEB.bat atau Back-Office LP2M.";
+          onToast(state.admBimaPreviewMsg, true);
+          rerender();
+          return;
+        }
+
+        const text = await file.text();
+        const parsed = parseBimaDelimitedText(text, mode, catalog);
+        const currentOverlay = loadAdminExternalOverlay();
+        const map = new Map();
+        for (const it of [...(catalog?.external_grants || []), ...currentOverlay]) {
+          const n = normalizeExternalRecord(it);
+          map.set(n.external_key, n);
+        }
+
+        let updatedCount = 0;
+        const previewRows = [];
+        if (mode === "proposals") {
+          for (const it of parsed.items) {
+            const prev = map.get(it.external_key);
+            map.set(it.external_key, normalizeExternalRecord({ ...(prev || {}), ...it }));
+            updatedCount += 1;
+            previewRows.push({
+              action: prev ? "update" : "create",
+              fiscal_year: it.fiscal_year,
+              title: it.title,
+              leader_name: it.leader_name,
+            });
+          }
+        } else if (mode === "rejected-reviews") {
+          const normT = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+          const normL = (s) =>
+            String(s || "")
+              .toLowerCase()
+              .replace(/\b(prof|dr|ir|drs|dra|hj|h|phd|se|st|skom|spd|sh|mm|mkom|mt|msi|mpd|ms|ssos|spsi|ssi|sak)\b\.?/g, "")
+              .replace(/[^a-z0-9]/g, "");
+          const values = Array.from(map.values()).sort((a, b) => Number(b.fiscal_year || 0) - Number(a.fiscal_year || 0));
+          for (const rev of parsed.items) {
+            let cands = values.filter(
+              (v) => v.source_type === "bima" && normT(v.title) === normT(rev.title) && (!rev.fiscal_year || Number(v.fiscal_year) === Number(rev.fiscal_year))
+            );
+            if (cands.length === 0 && rev.fiscal_year) {
+              cands = values.filter((v) => v.source_type === "bima" && normT(v.title) === normT(rev.title));
+            }
+            if (cands.length > 1 && rev.leader_name) {
+              const byLeader = cands.filter((c) => normL(c.leader_name) === normL(rev.leader_name));
+              if (byLeader.length > 0) cands = byLeader;
+            }
+            const latestYr = cands.length > 0 ? Math.max(...cands.map((c) => Number(c.fiscal_year || 0))) : 0;
+            const latestCands = cands.filter((c) => Number(c.fiscal_year || 0) === latestYr);
+            const match =
+              latestCands.find((c) => c.funding_status === "rejected") ||
+              latestCands.find((c) => c.funding_status === "submitted") ||
+              latestCands[0] ||
+              null;
+            if (match) {
+              match.reviewer_notes_dppm = rev.reviewer_notes_dppm;
+              if (match.funding_status === "submitted") match.funding_status = "rejected";
+              map.set(match.external_key, normalizeExternalRecord(match));
+              updatedCount += 1;
+              previewRows.push({
+                action: "attach_note",
+                fiscal_year: match.fiscal_year,
+                title: match.title,
+                note_excerpt: rev.reviewer_notes_dppm.slice(0, 90),
+              });
+            }
+          }
+        } else {
+          const normT = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+          const values = Array.from(map.values());
+          for (const row of parsed.items) {
+            let match = row.external_key ? map.get(row.external_key) : null;
+            if (!match && row.title) {
+              match = values.find(
+                (v) => normT(v.title) === normT(row.title) && (!row.fiscal_year || Number(v.fiscal_year) === Number(row.fiscal_year))
+              );
+            }
+            if (match && Object.keys(row.changes || {}).length > 0) {
+              const updated = normalizeExternalRecord({ ...match, ...row.changes });
+              map.set(updated.external_key, updated);
+              updatedCount += 1;
+              previewRows.push({
+                action: "update_docs",
+                fiscal_year: updated.fiscal_year,
+                title: updated.title,
+                updated_fields: Object.keys(row.changes),
+              });
+            }
+          }
+        }
+
+        saveAdminExternalOverlay(Array.from(map.values()));
+        state.admBimaLocalPreview = {
+          mode,
+          filename: file.name,
+          content_base64: "",
+          summary: {
+            total_rows: parsed.total,
+            created_count: updatedCount,
+            updated_count: updatedCount,
+            matched_count: updatedCount,
+            unmatched_count: Math.max(0, parsed.total - updatedCount),
+            invalid_url_count: (parsed.invalidUrls || []).length,
+            preview: previewRows,
+          },
+        };
+        state.admBimaPreviewOk = true;
+        state.admBimaPreviewMsg =
+          mode === "proposals"
+            ? `Pratinjau CSV Monitoring Usulan BIMA berhasil: ${parsed.total} baris dimuat ke rekap sesi perangkat ini.`
+            : mode === "rejected-reviews"
+              ? `Pratinjau CSV Hasil Review DPPM berhasil: ${updatedCount} dari ${parsed.total} catatan reviewer ditempelkan.`
+              : `Pratinjau CSV Rekap 5 Berkas berhasil: ${updatedCount} judul diperbarui (${(parsed.invalidUrls || []).length} tautan tidak valid dilewati).`;
+        onToast(state.admBimaPreviewMsg);
+        rerender();
+      } catch (err) {
+        state.admBimaPreviewOk = false;
+        state.admBimaPreviewMsg = `Gagal memproses berkas BIMA: ${err.message}`;
+        onToast(state.admBimaPreviewMsg, true);
+        rerender();
+      }
+    });
+
+    container.querySelector("#btn-adm-bima-apply-local")?.addEventListener("click", async () => {
+      const lp = state.admBimaLocalPreview;
+      if (!lp || !lp.content_base64) return;
+      const btn = container.querySelector("#btn-adm-bima-apply-local");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Menyimpan & Rebuild MIRA...";
+      }
+      try {
+        const resp = await fetch("/api/local/import-bima-excel", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode: lp.mode,
+            filename: lp.filename,
+            content_base64: lp.content_base64,
+            apply: true,
+          }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.ok) {
+          throw new Error(data?.error || "Gagal menyimpan impor BIMA ke database.");
+        }
+        state.admBimaLocalPreview = { ...lp, content_base64: "", summary: data.summary || lp.summary };
+        state.admBimaPreviewOk = true;
+        state.admBimaPreviewMsg = `Impor "${lp.filename}" berhasil disimpan permanen ke database & paket MIRA diperbarui.`;
+        if (typeof onRefreshCatalog === "function") {
+          await onRefreshCatalog();
+        }
+        onToast("Data BIMA tersimpan ke database & MIRA diperbarui!");
+        rerender();
+      } catch (err) {
+        state.admBimaPreviewOk = false;
+        state.admBimaPreviewMsg = `Gagal menyimpan permanen: ${err.message}`;
+        onToast(state.admBimaPreviewMsg, true);
+        rerender();
+      }
+    });
+  }
 }

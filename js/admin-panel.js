@@ -1,36 +1,36 @@
 /**
- * MIRA Web Admin LP2M Panel (#/admin).
- * Strictly accessible ONLY when `authAdapter.isAdmin() === true` (`role === "admin_lp2m"`).
- * Features:
- * 1) Manage Reviewer & Validator role assignments across 84 lecturers
- * 2) 1-Click Rebuild, Local Repo Sync (`astra-mira`), & Confirmed GitHub Push (via local_control_server.py)
- * 3) Apply lecturer PBKDF2 password change token (.json) across MIRA + LYRA + VEGA
+ * MIRA Web Dedicated Admin LP2M Executive Workspace:
+ * - #/admin: Role Assignment, Cycle Schedule & Simulation Switch, GitHub Sync, Password Token Sync
+ * - #/usulan: Multi-year Grants Recap + Automatic Desk Eval (7-Day) & Blind Review Plotting
+ * - #/pelaksanaan: Campus-wide Execution, Monev & Reporting Progress Matrix + Excel Export
+ * - #/reviewer: Reviewer Evaluations Recap (Skala 700, Passing Grade, Detail Modal + Excel Export)
+ * - #/validator: WR I Decisions, SK/Contract, & Termin 1 (70%) / Termin 2 (30%) Disbursement Management
  */
 
-import { escHtml, svgIcon } from "./proposal-wizard.js";
-import {
-  buildExecutionDocsTemplateExcelXml,
-  computeExternalCompletion,
-  EXTERNAL_SOURCE_LABELS,
-  EXTERNAL_STATUS_LABELS,
-  EXTERNAL_VERIFICATION_LABELS,
-  GDRIVE_EXTERNAL_ARCHIVE_URL,
-  loadAdminExternalOverlay,
-  normalizeExternalRecord,
-  parseBimaDelimitedText,
-  saveAdminExternalOverlay,
-} from "./external-grants.js";
+import { escHtml, formatIdr, safeHref, svgIcon } from "./proposal-wizard.js";
 import {
   clearBrowserRoleOverrides,
   convertProposalSubmissionToBlindPackage,
   DESK_EVAL_RESULT_KIND,
-  loadReviewQueue,
   readBrowserRoleOverrides,
   saveBrowserRoleOverrides,
-  saveReviewQueue,
 } from "./reviewer-panel.js";
+import {
+  applyContractDisbursementToSubmission,
+  applyDeskEvalToSubmission,
+  CYCLE_PHASE_META,
+  downloadExcelXmlTable,
+  loadCycleSchedule,
+  loadWorkflowSubmissions,
+  resolveActiveScheduleGates,
+  saveCycleSchedule,
+  syncWorkflowToLocalServer,
+} from "./workflow-store.js";
 
-const ALLOWED_TOKEN_KINDS = new Set(["mira_password_change_request", "nova_password_change_request"]);
+function isValidPasswordTokenKind(kind) {
+  const k = String(kind || "").trim().toLowerCase();
+  return k === "mira_password_change_request" || k.endsWith("_password_change_request");
+}
 
 export function resolveLecturerClusterClient(lec) {
   if (lec?.cluster) return String(lec.cluster);
@@ -226,7 +226,7 @@ async function fetchLocalApiJson(path, opts = {}) {
 }
 
 export function renderAdminPage(container, ctx) {
-  const { authAdapter, catalog, state, onToast, downloadJson, onRefreshCatalog, openConfirmModal } = ctx;
+  const { authAdapter, catalog, state, onToast, downloadJson, onRefreshCatalog, openConfirmModal, onNavigate } = ctx;
 
   if (!authAdapter?.isAdmin()) {
     container.innerHTML = renderAdminBlockedCardHtml();
@@ -248,6 +248,12 @@ export function renderAdminPage(container, ctx) {
   const jobState = localStatus?.job || state.localJobState || { running: false, step: "idle" };
   const jobLines = state.localJobLines || [];
 
+  if (!state.admScheduleDraft) {
+    state.admScheduleDraft = loadCycleSchedule(catalog);
+  }
+  const schedDraft = state.admScheduleDraft;
+  const schedGates = resolveActiveScheduleGates(schedDraft);
+
   // Probe local control server once automatically when entering #/admin
   if (!state.localStatusProbed) {
     state.localStatusProbed = true;
@@ -266,27 +272,6 @@ export function renderAdminPage(container, ctx) {
   const totalDosen = lecturersDir.length;
   const totalRev = draft.reviewers.size;
   const totalVal = draft.validators.size;
-  const blindPreview = state.adminBlindPreview || null;
-  const blindSrcRaw = state.adminBlindSrcRaw || null;
-  const deskChecklist = state.adminDeskChecklist || {
-    proposal_file_valid: true,
-    commitment_file_valid: true,
-    partner_statement_present: false,
-    student_requirement_met: true,
-    ethical_clearance_valid: true,
-    notes: "",
-    r1_key: "",
-    r2_key: "",
-    r3_key: "",
-  };
-  const blindStage = String(state.adminBlindStage || "proposal");
-  const srcProp = blindSrcRaw?.proposal || blindSrcRaw || null;
-  const propCluster = srcProp ? resolveLecturerClusterClient(lecturersDir.find((d) => d.key === srcProp.leader?.key) || srcProp.leader || {}) : "FTD";
-  const reviewerPool = lecturersDir
-    .filter((l) => draft.reviewers.has(l.key) || l.roles?.is_reviewer)
-    .concat(lecturersDir.filter((l) => !draft.reviewers.has(l.key) && !l.roles?.is_reviewer))
-    .map((l) => ({ ...l, _cluster: resolveLecturerClusterClient(l) }))
-    .sort((a, b) => Number(b._cluster === propCluster) - Number(a._cluster === propCluster) || a.name.localeCompare(b.name));
 
   container.innerHTML = `
     <div class="card">
@@ -295,10 +280,10 @@ export function renderAdminPage(container, ctx) {
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
             <h2 class="card-title">${svgIcon("sliders")} Panel Admin LP2M — Pusat Kontrol Ekosistem MIRA</h2>
             <span class="badge badge-green">Sesi Resmi Admin LP2M</span>
-            ${draft.dirty ? `<span class="badge badge-gold">Perubahan Belum Disimpan</span>` : ""}
+            ${draft.dirty ? `<span class="badge badge-gold">Perubahan Peran Belum Disimpan</span>` : ""}
             ${browserOverride ? `<span class="badge badge-blue">Pratinjau Browser Aktif</span>` : ""}
           </div>
-          <p class="card-subtitle">Kelola penugasan resmi Reviewer &amp; Validator (WR I), buat paket Blind Review untuk Reviewer, sinkronisasi repo GitHub <code>astra-mira</code>, &amp; terapkan token sandi.</p>
+          <p class="card-subtitle">Kelola penugasan resmi Reviewer &amp; Validator (WR I), jadwal siklus hibah TA ${escHtml(schedDraft.academic_year)}, sinkronisasi repo GitHub <code>astra-mira</code>, &amp; token sandi dosen.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn btn-outline btn-sm" id="btn-adm-refresh-status">${svgIcon("refresh")} Cek Server Lokal</button>
@@ -306,6 +291,14 @@ export function renderAdminPage(container, ctx) {
           <button type="button" class="btn btn-outline btn-sm" id="btn-adm-dl-roles">${svgIcon("download")} Unduh Daftar Penugasan</button>
           <button type="button" class="btn btn-primary btn-sm" id="btn-adm-save-roles" ${localActive && !jobState.running ? "" : "disabled"}>${svgIcon("zap")} Simpan Permanen &amp; Rebuild Cepat</button>
         </div>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+        <button type="button" class="btn btn-outline btn-sm" data-adm-goto="proposal">${svgIcon("file-text")} Buka Usulan Hibah (Rekap &amp; Desk Eval)</button>
+        <button type="button" class="btn btn-outline btn-sm" data-adm-goto="external">${svgIcon("globe")} Buka Rekap Hibah Eksternal</button>
+        <button type="button" class="btn btn-outline btn-sm" data-adm-goto="execution">${svgIcon("clipboard")} Matriks Progres Pelaksanaan</button>
+        <button type="button" class="btn btn-outline btn-sm" data-adm-goto="reviewer">${svgIcon("scale")} Rekap Penilaian Reviewer</button>
+        <button type="button" class="btn btn-outline btn-sm" data-adm-goto="validator">${svgIcon("shield")} Validasi WR I &amp; Pencairan Termin</button>
       </div>
 
       ${
@@ -410,7 +403,75 @@ export function renderAdminPage(container, ctx) {
     <div class="card">
       <div class="card-header">
         <div>
-          <h3 class="card-title">${svgIcon("zap")} 2. Pusat Kontrol 1-Klik Sinkronisasi &amp; Push GitHub (<code>astra-mira</code>)</h3>
+          <h3 class="card-title">${svgIcon("clipboard")} 2. Pengaturan Jadwal Siklus Hibah TA ${escHtml(schedDraft.academic_year)} (Timeline Asli &amp; Mode Simulasi)</h3>
+          <p class="card-subtitle">Atur tanggal buka/tutup 10 tahapan siklus hibah internal atau aktifkan mode simulasi tahap untuk menguji pembukaan tab dosen secara seketika.</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-adm-save-schedule">${svgIcon("save")} Simpan Jadwal Siklus</button>
+      </div>
+
+      <div class="alert alert-info" role="status" id="adm-sched-status-preview">
+        <b>Status Jadwal Aktif Saat Ini:</b> ${escHtml(schedGates.scheduleSummary)} &bull; Jendela Usulan: <b>${schedGates.submissionWindowOpen ? "DIBUKA" : "DITUTUP"}</b>
+      </div>
+
+      ${
+        state.admScheduleFeedback
+          ? `<div class="alert ${state.admScheduleFeedback.ok ? "alert-success" : "alert-danger"}" role="status">${escHtml(state.admScheduleFeedback.message)}</div>`
+          : ""
+      }
+
+      <div class="grid-2" style="margin-bottom:14px;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="adm-sched-mode">Mode Penentuan Tahap Aktif</label>
+          <select class="form-select" id="adm-sched-mode">
+            <option value="calendar" ${schedDraft.mode === "calendar" ? "selected" : ""}>Ikuti Tanggal Kalender Asli</option>
+            <option value="override" ${schedDraft.mode === "override" ? "selected" : ""}>Simulasi Tahap Aktif (Khusus Uji Coba)</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="adm-sched-override-phase">Pilih Tahap Simulasi (Aktif Bila Mode Simulasi)</label>
+          <select class="form-select" id="adm-sched-override-phase" ${schedDraft.mode === "override" ? "" : "disabled"}>
+            ${CYCLE_PHASE_META.map(
+              (m) =>
+                `<option value="${escHtml(m.key)}" ${schedDraft.override_phase === m.key ? "selected" : ""}>${escHtml(m.order)}. ${escHtml(m.label)}</option>`
+            ).join("")}
+          </select>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="mira-table">
+          <thead>
+            <tr>
+              <th>Tahap</th>
+              <th>Nama Tahapan Siklus</th>
+              <th width="175">Tanggal Mulai</th>
+              <th width="175">Tanggal Selesai</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${CYCLE_PHASE_META.map((meta) => {
+              const win = schedDraft.phases?.[meta.key] || { start: "", end: "", label: meta.label };
+              return `
+                <tr>
+                  <td><span class="badge badge-blue">Tahap ${escHtml(meta.order)}</span></td>
+                  <td><b>${escHtml(meta.label)}</b></td>
+                  <td>
+                    <input type="date" class="form-control table-input-sm" id="adm-phase-start-${escHtml(meta.key)}" data-adm-phase-start="${escHtml(meta.key)}" aria-label="Tanggal mulai ${escHtml(meta.label)}" value="${escHtml(win.start || "")}" />
+                  </td>
+                  <td>
+                    <input type="date" class="form-control table-input-sm" id="adm-phase-end-${escHtml(meta.key)}" data-adm-phase-end="${escHtml(meta.key)}" aria-label="Tanggal selesai ${escHtml(meta.label)}" value="${escHtml(win.end || "")}" />
+                  </td>
+                </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">${svgIcon("zap")} 3. Pusat Kontrol 1-Klik Sinkronisasi &amp; Push GitHub (<code>astra-mira</code>)</h3>
           <p class="card-subtitle">Sinkronkan pembaruan portal web ke repositori lokal <code>astra-mira</code> dan terbitkan ke GitHub Pages dengan konfirmasi eksplisit.</p>
         </div>
         <span class="badge ${localActive ? "badge-green" : "badge-slate"}">
@@ -488,87 +549,6 @@ export function renderAdminPage(container, ctx) {
     <div class="card">
       <div class="card-header">
         <div>
-          <h3 class="card-title">${svgIcon("scale")} 3. Cek Kelengkapan Admin LP2M (7 Hari), Ploting Klaster &amp; Paket Blind Review</h3>
-          <p class="card-subtitle">Unggah berkas usulan dosen untuk verifikasi kelengkapan administrasi (termasuk Ethical Clearance), kembalikan ke Draf (+7 hari) jika kurang, atau tetapkan 2 Reviewer serumpun &amp; buat paket penilaian anonim.</p>
-        </div>
-      </div>
-      <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-bottom:12px;">
-        <div class="form-group" style="margin-bottom:0;min-width:210px;">
-          <label class="form-label" for="adm-blind-stage">Tahap Review Paket</label>
-          <select class="form-select" id="adm-blind-stage">
-            <option value="proposal" ${blindStage === "proposal" ? "selected" : ""}>Proposal (5 Kriteria BIMA)</option>
-            <option value="monev" ${blindStage === "monev" ? "selected" : ""}>Monev (4 Kriteria Luaran)</option>
-            <option value="semhas" ${blindStage === "semhas" ? "selected" : ""}>Seminar Hasil (Semhas)</option>
-          </select>
-        </div>
-        <label class="btn btn-primary btn-sm" for="adm-inp-blind-src" style="cursor:pointer;">
-          ${svgIcon("upload")} Unggah Usulan Dosen &amp; Cek Kelengkapan
-          <input type="file" accept=".json,application/json" id="adm-inp-blind-src" class="sr-only" />
-        </label>
-      </div>
-      ${
-        blindPreview
-          ? `<div class="mira-dossier-box" style="margin-bottom:12px;">
-               <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
-                 <div>
-                   <span class="badge badge-blue">${escHtml(blindPreview.blind_code)}</span>
-                   <span class="badge badge-slate">Klaster Usulan: ${escHtml(propCluster)}</span>
-                   <span class="badge badge-green">Identitas Pengusul Dilucuti pada Paket Blind</span>
-                 </div>
-               </div>
-               <div style="margin-bottom:8px;"><b>${escHtml(blindPreview.title)}</b></div>
-               <div class="grid-2" style="margin-bottom:10px;">
-                 <label for="adm-chk-prop" style="display:flex;align-items:center;gap:8px;font-size:12.5px;"><input type="checkbox" id="adm-chk-prop" ${deskChecklist.proposal_file_valid ? "checked" : ""} /> Berkas Proposal PDF Valid</label>
-                 <label for="adm-chk-stmt" style="display:flex;align-items:center;gap:8px;font-size:12.5px;"><input type="checkbox" id="adm-chk-stmt" ${deskChecklist.commitment_file_valid ? "checked" : ""} /> Surat Pernyataan Ketua Valid</label>
-                 <label for="adm-chk-stu" style="display:flex;align-items:center;gap:8px;font-size:12.5px;"><input type="checkbox" id="adm-chk-stu" ${deskChecklist.student_requirement_met ? "checked" : ""} /> Keterlibatan Mahasiswa Terpenuhi</label>
-                 ${
-                   srcProp?.requires_ethical_clearance
-                     ? `<label for="adm-chk-ethical" style="display:flex;align-items:center;gap:8px;font-size:12.5px;"><input type="checkbox" id="adm-chk-ethical" ${deskChecklist.ethical_clearance_valid ? "checked" : ""} /> Ethical Clearance Valid</label>`
-                     : `<div style="font-size:12px;color:var(--text-secondary);">Ethical Clearance: <b>N/A (Otomatis — Tidak Diperlukan)</b></div>`
-                 }
-               </div>
-               <div class="grid-3" style="margin-bottom:10px;">
-                 <div class="form-group" style="margin-bottom:0;">
-                   <label class="form-label" for="adm-plot-r1">Reviewer 1 (Prioritas ${escHtml(propCluster)})</label>
-                   <select class="form-select" id="adm-plot-r1">
-                     <option value="">-- Pilih Reviewer 1 --</option>
-                     ${reviewerPool.map((r) => `<option value="${escHtml(r.key)}" ${deskChecklist.r1_key === r.key ? "selected" : ""}>${escHtml(r.name)} [${escHtml(r._cluster)}] ${r._cluster === propCluster ? "(Sesuai Rumpun)" : "(Lintas Klaster)"}</option>`).join("")}
-                   </select>
-                 </div>
-                 <div class="form-group" style="margin-bottom:0;">
-                   <label class="form-label" for="adm-plot-r2">Reviewer 2 (Prioritas ${escHtml(propCluster)})</label>
-                   <select class="form-select" id="adm-plot-r2">
-                     <option value="">-- Pilih Reviewer 2 --</option>
-                     ${reviewerPool.map((r) => `<option value="${escHtml(r.key)}" ${deskChecklist.r2_key === r.key ? "selected" : ""}>${escHtml(r.name)} [${escHtml(r._cluster)}] ${r._cluster === propCluster ? "(Sesuai Rumpun)" : "(Lintas Klaster)"}</option>`).join("")}
-                   </select>
-                 </div>
-                 <div class="form-group" style="margin-bottom:0;">
-                   <label class="form-label" for="adm-plot-r3">Reviewer 3 (Opsional Selisih Lebar)</label>
-                   <select class="form-select" id="adm-plot-r3">
-                     <option value="">-- Opsional R3 --</option>
-                     ${reviewerPool.map((r) => `<option value="${escHtml(r.key)}" ${deskChecklist.r3_key === r.key ? "selected" : ""}>${escHtml(r.name)} [${escHtml(r._cluster)}]</option>`).join("")}
-                   </select>
-                 </div>
-               </div>
-               <div class="form-group" style="margin-bottom:10px;">
-                 <label class="form-label" for="adm-desk-notes">Catatan Kelengkapan / Kekurangan (Wajib untuk Kembalikan 7 Hari / Tolak)</label>
-                 <textarea class="form-textarea" id="adm-desk-notes" rows="2" placeholder="Rincian kekurangan berkas atau catatan verifikator LP2M...">${escHtml(deskChecklist.notes || "")}</textarea>
-               </div>
-               <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
-                 <button type="button" class="btn btn-danger btn-sm" id="btn-adm-reject-overdue">${svgIcon("x")} Tolak (Tenggat 7 Hari Terlewat)</button>
-                 <button type="button" class="btn btn-danger btn-sm" id="btn-adm-reject-admin">${svgIcon("x")} Tolak Administrasi</button>
-                 <button type="button" class="btn btn-gold btn-sm" id="btn-adm-return-7d">${svgIcon("refresh")} Kembalikan ke Draft (7 Hari)</button>
-                 <button type="button" class="btn btn-outline btn-sm" id="btn-adm-queue-blind">${svgIcon("plus")} Masukkan ke Antrean Reviewer Lokal</button>
-                 <button type="button" class="btn btn-primary btn-sm" id="btn-adm-dl-blind">${svgIcon("download")} Lolos &amp; Unduh Paket Penilaian Anonim</button>
-               </div>
-             </div>`
-          : `<div style="font-size:12.5px;color:var(--text-muted);">Belum ada berkas usulan yang diunggah pada sesi ini.</div>`
-      }
-    </div>
-
-    <div class="card">
-      <div class="card-header">
-        <div>
           <h3 class="card-title">${svgIcon("key")} 4. Terapkan Pembaruan Kata Sandi Dosen</h3>
           <p class="card-subtitle">Unggah berkas permintaan ubah kata sandi dari dosen untuk disinkronkan ke <b>MIRA, LYRA, dan VEGA</b> secara aman (tanpa kata sandi asli).</p>
         </div>
@@ -592,197 +572,6 @@ export function renderAdminPage(container, ctx) {
           : ""
       }
     </div>
-
-    ${(() => {
-      const catExt = Array.isArray(catalog?.external_grants) ? catalog.external_grants : [];
-      const ovExt = loadAdminExternalOverlay();
-      const mapExt = new Map();
-      for (const item of [...catExt, ...ovExt]) {
-        const norm = normalizeExternalRecord(item);
-        mapExt.set(norm.external_key, { ...(mapExt.get(norm.external_key) || {}), ...norm });
-      }
-      const campusExt = Array.from(mapExt.values()).sort((a, b) => Number(b.fiscal_year || 0) - Number(a.fiscal_year || 0));
-      const bimaImportMode = String(state.admBimaImportMode || "proposals");
-      return `
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h3 class="card-title">${svgIcon("globe")} 5. Impor Excel/CSV BIMA &amp; Rekap Hibah Eksternal Kampus</h3>
-              <p class="card-subtitle">Impor ekspor BIMA (<i>Monitoring Usulan</i> &amp; <i>Hasil Review DPPM</i> usulan ditolak), verifikasi laporan hibah Non-BIMA, dan pantau kelengkapan 5 berkas per judul.</p>
-            </div>
-            <a class="btn btn-outline btn-sm" href="${escHtml(GDRIVE_EXTERNAL_ARCHIVE_URL)}" target="_blank" rel="noopener noreferrer">${svgIcon("folder")} Arsip Google Drive: Hibah Eksternal</a>
-          </div>
-
-          <div class="alert alert-info" style="margin-bottom:12px;">
-            ${
-              localActive
-                ? `<b>Server Kontrol Lokal Aktif:</b> Unggah langsung berkas Excel (<code>.xlsx</code> / <code>.xls</code>) atau <code>.csv</code> BIMA untuk pratinjau otomatis dan simpan permanen ke database dalam 1 klik. <b>Urutan wajib:</b> impor <i>1. Monitoring Usulan</i> &rarr; Simpan Permanen terlebih dahulu, lalu <i>2. Hasil Review DPPM</i> &rarr; Simpan Permanen agar catatan penolakan otomatis menempel pada usulan dosen.`
-                : `<b>Mode Web Statis:</b> Mendukung pratinjau langsung berkas <code>.csv</code> di browser untuk ketiga mode. Untuk impor berkas Excel (<code>.xlsx</code> / <code>.xls</code>) langsung ke database, jalankan <code>BUKA_MIRA_WEB.bat</code> atau buka Back-Office Laravel (<code>/nova/external-grants</code>).`
-            }
-          </div>
-
-          <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-bottom:12px;">
-            <div class="form-group" style="margin-bottom:0;min-width:280px;flex:1 1 280px;">
-              <label class="form-label" for="adm-bima-mode">Jenis Berkas Ekspor BIMA</label>
-              <select class="form-select" id="adm-bima-mode">
-                <option value="proposals" ${bimaImportMode === "proposals" ? "selected" : ""}>1. Monitoring Usulan BIMA (Alur #1 — Didanai &amp; Ditolak)</option>
-                <option value="rejected-reviews" ${bimaImportMode === "rejected-reviews" ? "selected" : ""}>2. Hasil Review DPPM (Alur #3 — Catatan Penolakan)</option>
-                <option value="execution-docs" ${bimaImportMode === "execution-docs" ? "selected" : ""}>3. Rekap 5 Berkas &amp; Catatan Pelaksanaan (Alur #2, #4, #5)</option>
-              </select>
-            </div>
-            <label class="btn btn-primary btn-sm" for="adm-inp-bima-file" style="cursor:pointer;">
-              ${svgIcon("upload")} Unggah &amp; Pratinjau Excel / CSV BIMA
-              <input type="file" accept=".xlsx,.xls,.csv" id="adm-inp-bima-file" class="sr-only" />
-            </label>
-            <button type="button" class="btn btn-gold btn-sm" id="btn-adm-dl-exec-template">
-              ${svgIcon("download")} Unduh Template Excel 5 Berkas BIMA (.xls)
-            </button>
-          </div>
-
-          ${
-            state.admBimaPreviewMsg
-              ? `<div class="alert ${state.admBimaPreviewOk ? "alert-success" : "alert-danger"}" role="status" style="margin-bottom:12px;">${escHtml(state.admBimaPreviewMsg)}</div>`
-              : ""
-          }
-
-          ${
-            state.admBimaLocalPreview
-              ? (() => {
-                  const lp = state.admBimaLocalPreview;
-                  const s = lp.summary || {};
-                  const rows = Array.isArray(s.preview) ? s.preview : [];
-                  return `
-                    <div class="mira-dossier-box" style="margin-bottom:14px;">
-                      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
-                        <div>
-                          <b>Pratinjau Impor (${escHtml(lp.filename || "-")})</b>
-                          <div style="font-size:12px;color:var(--text-secondary);">
-                            ${
-                              lp.mode === "proposals"
-                                ? `Total: ${s.total_rows || 0} baris &bull; Baru: ${s.created_count || 0} &bull; Pembaruan: ${s.updated_count || 0} &bull; Dosen Cocok: ${s.matched_lecturers_count || 0}`
-                                : lp.mode === "rejected-reviews"
-                                  ? `Cocok: ${s.matched_count || 0} &bull; Diperbarui: ${s.updated_count || 0} &bull; Belum Cocok: ${s.unmatched_count || 0}`
-                                  : `Cocok: ${s.matched_count || 0} &bull; Diperbarui: ${s.updated_count || 0} &bull; Belum Cocok: ${s.unmatched_count || 0} &bull; Tautan Tidak Valid: ${s.invalid_url_count || 0}`
-                            }
-                          </div>
-                        </div>
-                        ${
-                          localActive && lp.content_base64
-                            ? `<button type="button" class="btn btn-primary btn-sm" id="btn-adm-bima-apply-local">${svgIcon("zap")} Simpan Permanen ke Database &amp; Rebuild MIRA</button>`
-                            : ""
-                        }
-                      </div>
-                      ${
-                        rows.length > 0
-                          ? `<div class="table-wrap" style="max-height:220px;overflow-y:auto;">
-                               <table class="mira-table">
-                                 <thead><tr><th>Aksi</th><th>Tahun</th><th>Judul</th><th>Ketua / Rincian</th></tr></thead>
-                                 <tbody>
-                                   ${rows
-                                     .slice(0, 20)
-                                     .map(
-                                       (pr) => `
-                                     <tr>
-                                       <td><span class="badge badge-blue">${escHtml(pr.action || "ok")}</span></td>
-                                       <td>${escHtml(pr.fiscal_year || "-")}</td>
-                                       <td>${escHtml(pr.title || "-")}</td>
-                                       <td>${escHtml(pr.leader_name || (Array.isArray(pr.updated_fields) ? pr.updated_fields.join(", ") : "") || pr.note_excerpt || "-")}</td>
-                                     </tr>`
-                                     )
-                                     .join("")}
-                                 </tbody>
-                               </table>
-                             </div>`
-                          : ""
-                      }
-                    </div>`;
-                })()
-              : ""
-          }
-
-          <div class="table-wrap" style="max-height:360px;overflow-y:auto;">
-            <table class="mira-table">
-              <thead>
-                <tr>
-                  <th>Sumber &amp; Tahun</th>
-                  <th>Judul &amp; Ketua</th>
-                  <th>Status</th>
-                  <th>Kelengkapan 5 Berkas</th>
-                  <th>Verifikasi LP2M</th>
-                  <th>Aksi</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${
-                  campusExt.length === 0
-                    ? `<tr><td colspan="6"><div class="empty-state-box"><p>Belum ada data hibah eksternal kampus yang dimuat. Unggah berkas CSV BIMA di atas atau jalankan skrip impor Excel BIMA.</p></div></td></tr>`
-                    : campusExt
-                        .map((item) => {
-                          const comp = computeExternalCompletion(item);
-                          return `
-                            <tr>
-                              <td>
-                                <b>${escHtml(EXTERNAL_SOURCE_LABELS[item.source_type] || item.source_type)}</b>
-                                <div style="font-size:12px;color:var(--text-muted);">${escHtml(item.fiscal_year)} &bull; ${item.domain === "pkm" ? "PkM" : "Penelitian"}</div>
-                              </td>
-                              <td>
-                                <b>${escHtml(item.title)}</b>
-                                <div style="font-size:12px;color:var(--text-muted);">${escHtml(item.leader_name || "-")} &bull; ${escHtml(item.scheme_name || "-")}</div>
-                              </td>
-                              <td>
-                                <div>${escHtml(EXTERNAL_STATUS_LABELS[item.funding_status] || item.funding_status)}</div>
-                                ${
-                                  item.reviewer_notes_dppm
-                                    ? `<span class="badge badge-gold" style="margin-top:4px;">Ada Catatan DPPM</span>`
-                                    : ""
-                                }
-                              </td>
-                              <td><b>${comp.score}/5</b></td>
-                              <td><span class="badge ${item.verification_status === "verified" ? "badge-green" : item.verification_status === "needs_update" ? "badge-gold" : "badge-slate"}">${escHtml(EXTERNAL_VERIFICATION_LABELS[item.verification_status] || item.verification_status)}</span></td>
-                              <td>
-                                <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                                  ${
-                                    item.reviewer_notes_dppm || item.funding_status === "rejected"
-                                      ? `<button type="button" class="btn btn-gold btn-sm" data-adm-ext-dppm="${escHtml(item.external_key)}">${svgIcon("eye")} Catatan DPPM</button>`
-                                      : ""
-                                  }
-                                  <button type="button" class="btn btn-primary btn-sm" data-adm-ext-verify="${escHtml(item.external_key)}" data-adm-ext-st="verified">Verifikasi</button>
-                                  <button type="button" class="btn btn-outline btn-sm" data-adm-ext-verify="${escHtml(item.external_key)}" data-adm-ext-st="needs_update">Perlu Update</button>
-                                </div>
-                              </td>
-                            </tr>`;
-                        })
-                        .join("")
-                }
-              </tbody>
-            </table>
-          </div>
-          ${(() => {
-            const activeDppm = state.admExtDppmKey ? campusExt.find((x) => x.external_key === state.admExtDppmKey) : null;
-            if (!activeDppm) return "";
-            return `
-              <div class="mira-modal-backdrop" id="adm-ext-dppm-backdrop">
-                <div class="mira-modal" role="dialog" aria-modal="true" aria-labelledby="adm-ext-dppm-title">
-                  <div class="mira-modal-header">
-                    <h3 class="mira-modal-title" id="adm-ext-dppm-title">Catatan Reviewer DPPM — Usulan BIMA</h3>
-                    <button type="button" class="mira-modal-close" id="btn-adm-ext-dppm-close" aria-label="Tutup dialog">${svgIcon("x")}</button>
-                  </div>
-                  <div class="mira-modal-body">
-                    <p style="margin:0 0 4px;font-weight:700;">${escHtml(activeDppm.title)} (${escHtml(activeDppm.fiscal_year)})</p>
-                    <p style="margin:0 0 10px;font-size:12.5px;color:var(--text-secondary);">Ketua: <b>${escHtml(activeDppm.leader_name || "-")}</b> &bull; Skema: <b>${escHtml(activeDppm.scheme_name || "-")}</b></p>
-                    <div class="alert alert-warn" style="margin-bottom:0;white-space:pre-line;">
-                      ${escHtml(activeDppm.reviewer_notes_dppm || "Catatan reviewer DPPM belum tersedia untuk usulan ini. Pastikan berkas Hasil Review DPPM sudah diimpor setelah Monitoring Usulan.")}
-                    </div>
-                  </div>
-                  <div class="mira-modal-footer">
-                    <button type="button" class="btn btn-primary btn-sm" id="btn-adm-ext-dppm-ok">Tutup</button>
-                  </div>
-                </div>
-              </div>`;
-          })()}
-        </div>
-      `;
-    })()}
   `;
 
   const rerender = () => renderAdminPage(container, ctx);
@@ -802,32 +591,15 @@ export function renderAdminPage(container, ctx) {
     container.querySelector("#btn-adm-open-push")?.focus();
   };
 
-  const closeAdmDppmModal = () => {
-    state.admExtDppmKey = null;
-    if (state._admEscHandler && typeof document !== "undefined") {
-      document.removeEventListener("keydown", state._admEscHandler);
-      state._admEscHandler = null;
-    }
-    rerender();
-  };
-
-  if ((state.showGitPushModal || state.admExtDppmKey) && typeof document !== "undefined") {
+  if (state.showGitPushModal && typeof document !== "undefined") {
     state._admEscHandler = (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        if (state.admExtDppmKey) {
-          closeAdmDppmModal();
-        } else {
-          closePushModal();
-        }
+        closePushModal();
       }
     };
     document.addEventListener("keydown", state._admEscHandler);
-    if (state.showGitPushModal) {
-      container.querySelector("#adm-commit-msg")?.focus();
-    } else if (state.admExtDppmKey) {
-      container.querySelector("#btn-adm-ext-dppm-close")?.focus();
-    }
+    container.querySelector("#adm-commit-msg")?.focus();
   }
 
   const pollJobUntilDone = () => {
@@ -867,6 +639,15 @@ export function renderAdminPage(container, ctx) {
       }
     }, 800);
   };
+
+  container.querySelectorAll("[data-adm-goto]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetMenu = btn.getAttribute("data-adm-goto");
+      if (targetMenu && typeof onNavigate === "function") {
+        onNavigate(targetMenu);
+      }
+    });
+  });
 
   container.querySelector("#btn-adm-reset-filter")?.addEventListener("click", () => {
     state.adminRoleFilter = "all";
@@ -985,110 +766,52 @@ export function renderAdminPage(container, ctx) {
     }
   });
 
-  container.querySelector("#adm-blind-stage")?.addEventListener("change", (e) => {
-    state.adminBlindStage = e.target.value;
-    if (state.adminBlindPreview) {
-      state.adminBlindPreview.stage = state.adminBlindStage;
-    }
+  // Schedule & Simulation controls
+  container.querySelector("#adm-sched-mode")?.addEventListener("change", (e) => {
+    schedDraft.mode = e.target.value === "override" ? "override" : "calendar";
+    rerender();
   });
 
-  container.querySelector("#adm-inp-blind-src")?.addEventListener("change", async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const parsed = JSON.parse(await file.text());
-      const stageVal = container.querySelector("#adm-blind-stage")?.value || state.adminBlindStage || "proposal";
-      state.adminBlindSrcRaw = parsed;
-      state.adminDeskChecklist = {
-        ...deskChecklist,
-        ethical_clearance_valid: !Boolean(parsed?.proposal?.requires_ethical_clearance),
-      };
-      state.adminBlindPreview = convertProposalSubmissionToBlindPackage(parsed, { stage: stageVal, catalog });
-      onToast(`Berkas ${state.adminBlindPreview.blind_code} dimuat untuk Cek Kelengkapan & Ploting Reviewer.`);
-      rerender();
-    } catch (err) {
-      onToast(`Gagal membaca berkas usulan: ${err.message}`, true);
-    }
+  container.querySelector("#adm-sched-override-phase")?.addEventListener("change", (e) => {
+    schedDraft.override_phase = e.target.value;
+    rerender();
   });
 
-  state.adminDeskChecklist = deskChecklist;
-  const syncChk = (id, key) => {
-    container.querySelector(`#${id}`)?.addEventListener("change", (e) => {
-      state.adminDeskChecklist[key] = Boolean(e.target.checked);
+  container.querySelectorAll("[data-adm-phase-start]").forEach((inp) => {
+    inp.addEventListener("change", (e) => {
+      const k = inp.getAttribute("data-adm-phase-start");
+      if (schedDraft.phases?.[k]) schedDraft.phases[k].start = e.target.value;
     });
-  };
-  syncChk("adm-chk-prop", "proposal_file_valid");
-  syncChk("adm-chk-stmt", "commitment_file_valid");
-  syncChk("adm-chk-stu", "student_requirement_met");
-  syncChk("adm-chk-ethical", "ethical_clearance_valid");
-  container.querySelector("#adm-desk-notes")?.addEventListener("input", (e) => {
-    state.adminDeskChecklist.notes = e.target.value;
-  });
-  container.querySelector("#adm-plot-r1")?.addEventListener("change", (e) => {
-    state.adminDeskChecklist.r1_key = e.target.value;
-  });
-  container.querySelector("#adm-plot-r2")?.addEventListener("change", (e) => {
-    state.adminDeskChecklist.r2_key = e.target.value;
-  });
-  container.querySelector("#adm-plot-r3")?.addEventListener("change", (e) => {
-    state.adminDeskChecklist.r3_key = e.target.value;
   });
 
-  const handleDeskAction = async (decision, defaultNote = "") => {
-    try {
-      const noteVal = String(state.adminDeskChecklist.notes || defaultNote).trim();
-      const decPayload = buildDeskEvalAdminDecision({
-        rawProposal: state.adminBlindSrcRaw || state.adminBlindPreview,
-        decision,
-        checklist: state.adminDeskChecklist,
-        notes: noteVal,
-        plotReviewers: [state.adminDeskChecklist.r1_key, state.adminDeskChecklist.r2_key, state.adminDeskChecklist.r3_key].filter(Boolean),
-        catalog,
-      });
-      if (localActive) {
-        await fetchLocalApiJson("/api/local/save-desk-eval", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(decPayload),
-        }).catch(() => {});
+  container.querySelectorAll("[data-adm-phase-end]").forEach((inp) => {
+    inp.addEventListener("change", (e) => {
+      const k = inp.getAttribute("data-adm-phase-end");
+      if (schedDraft.phases?.[k]) schedDraft.phases[k].end = e.target.value;
+    });
+  });
+
+  container.querySelector("#btn-adm-save-schedule")?.addEventListener("click", async () => {
+    for (const meta of CYCLE_PHASE_META) {
+      const w = schedDraft.phases?.[meta.key];
+      if (w?.start && w?.end && w.start > w.end) {
+        const msg = `Tanggal mulai pada "${meta.label}" tidak boleh lebih besar dari tanggal selesai.`;
+        state.admScheduleFeedback = { ok: false, message: msg };
+        onToast(msg, true);
+        rerender();
+        return;
       }
-      downloadJson(`mira_desk_eval_${decPayload.submission_id}.json`, decPayload);
-      onToast(decPayload.status_label);
-    } catch (err) {
-      onToast(err.message, true);
     }
-  };
-
-  container.querySelector("#btn-adm-return-7d")?.addEventListener("click", () => handleDeskAction("returned_for_revision"));
-  container.querySelector("#btn-adm-reject-admin")?.addEventListener("click", () => handleDeskAction("rejected"));
-  container.querySelector("#btn-adm-reject-overdue")?.addEventListener("click", () =>
-    handleDeskAction("rejected", "Ditolak karena tenggat waktu perbaikan administrasi (7 hari) terlewat.")
-  );
-
-  container.querySelector("#btn-adm-dl-blind")?.addEventListener("click", async () => {
-    if (!state.adminBlindPreview) return;
-    try {
-      await handleDeskAction("passed");
-      downloadJson(`mira_blind_review_${state.adminBlindPreview.blind_code}.json`, state.adminBlindPreview);
-      onToast(`Paket ${state.adminBlindPreview.blind_code} lolos kelengkapan & diunduh.`);
-    } catch (err) {
-      onToast(err.message, true);
-    }
-  });
-
-  container.querySelector("#btn-adm-queue-blind")?.addEventListener("click", async () => {
-    if (!state.adminBlindPreview) return;
-    const queue = loadReviewQueue(catalog);
-    const nextQueue = [state.adminBlindPreview, ...queue.filter((q) => q.blind_code !== state.adminBlindPreview.blind_code)];
-    saveReviewQueue(nextQueue);
-    if (localActive) {
-      await fetchLocalApiJson("/api/local/save-blind-package", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(state.adminBlindPreview),
-      }).catch(() => {});
-    }
-    onToast(`Paket ${state.adminBlindPreview.blind_code} dimasukkan ke Antrean Reviewer lokal.`);
+    const saved = saveCycleSchedule(schedDraft);
+    state.admScheduleDraft = saved;
+    const syncRes = await syncWorkflowToLocalServer("/api/local/save-schedule", { schedule: saved });
+    const g = resolveActiveScheduleGates(saved);
+    state.admScheduleFeedback = {
+      ok: true,
+      message: `Jadwal siklus berhasil disimpan (${g.scheduleSummary})${syncRes.synced ? " & tersinkron ke server lokal." : " pada sesi perangkat ini."}`,
+    };
+    onToast("Jadwal Siklus Hibah berhasil diperbarui & langsung berlaku pada portal dosen!");
+    rerender();
   });
 
   container.querySelector("#btn-adm-save-repo")?.addEventListener("click", async () => {
@@ -1192,8 +915,8 @@ export function renderAdminPage(container, ctx) {
     if (!file) return;
     try {
       const parsed = JSON.parse(await file.text());
-      if (!parsed || typeof parsed !== "object" || !ALLOWED_TOKEN_KINDS.has(String(parsed.kind || ""))) {
-        throw new Error("Berkas bukan token ubah kata sandi MIRA/NOVA yang valid.");
+      if (!parsed || typeof parsed !== "object" || !isValidPasswordTokenKind(parsed.kind)) {
+        throw new Error("Berkas bukan token ubah kata sandi MIRA yang valid.");
       }
       if ("password" in parsed || "new_password" in parsed || "old_password" in parsed) {
         throw new Error("Token ditolak karena mengandung field plaintext kata sandi.");
@@ -1226,266 +949,1647 @@ export function renderAdminPage(container, ctx) {
       rerender();
     }
   });
+}
 
-  container.querySelector("#adm-bima-mode")?.addEventListener("change", (e) => {
-    state.admBimaImportMode = e.target.value;
-  });
+const ADMIN_FUNDED_STATES = new Set([
+  "funded",
+  "contract_signed",
+  "execution",
+  "progress_report",
+  "monev",
+  "semhas",
+  "final_report",
+  "output_verified",
+  "closed",
+]);
 
-  container.querySelector("#btn-adm-dl-exec-template")?.addEventListener("click", () => {
-    const overlayMap = new Map();
-    for (const it of [...(catalog?.external_grants || []), ...loadAdminExternalOverlay()]) {
-      const n = normalizeExternalRecord(it);
-      overlayMap.set(n.external_key, n);
+const ADMIN_WF_LABELS = {
+  draft: "Draf",
+  submitted: "Menunggu Desk Eval",
+  desk_eval: "Cek Kelengkapan",
+  returned_for_revision: "Dikembalikan (7 Hari)",
+  blind_review: "Blind Review",
+  review_completed: "Siap Validasi WR I",
+  funded: "Didanai",
+  rejected: "Ditolak",
+  contract_signed: "Kontrak Terbit",
+  execution: "Pelaksanaan",
+  progress_report: "Laporan Kemajuan",
+  monev: "Monev",
+  semhas: "Seminar Hasil",
+  final_report: "Laporan Akhir",
+  output_verified: "Luaran Terverifikasi",
+  closed: "Selesai",
+  legacy_imported: "Arsip LP2M",
+};
+
+function formatAdminWfLabel(wf) {
+  const k = String(wf || "").trim().toLowerCase();
+  return ADMIN_WF_LABELS[k] || String(wf || "-");
+}
+
+function validateProofInput(raw) {
+  const s = String(raw ?? "").trim();
+  if (!s) return { ok: true, value: "" };
+  if (/^(https?:|javascript:|data:|vbscript:)/i.test(s)) {
+    try {
+      const u = new URL(s);
+      if (u.protocol !== "https:") {
+        return { ok: false, error: "Tautan web bukti transfer wajib menggunakan protokol https://." };
+      }
+      return { ok: true, value: u.href };
+    } catch {
+      return { ok: false, error: "Format tautan bukti transfer tidak valid." };
     }
-    const xml = buildExecutionDocsTemplateExcelXml({ external_grants: Array.from(overlayMap.values()) });
-    const blob = new Blob([xml], { type: "application/vnd.ms-excel;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `Template_Rekap_5_Berkas_BIMA_${new Date().toISOString().slice(0, 10).replace(/-/g, "")}.xls`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    onToast("Template Excel 5 Berkas BIMA berhasil diunduh.");
+  }
+  return { ok: true, value: s };
+}
+
+function renderProofCellHtml(val, label = "Buka") {
+  const s = String(val || "").trim();
+  if (!s) return `<span class="badge badge-slate">Belum</span>`;
+  const href = safeHref(s);
+  if (href) {
+    return `<a class="btn btn-outline btn-sm" href="${escHtml(href)}" target="_blank" rel="noopener noreferrer">${svgIcon("external-link")} ${escHtml(label)}</a>`;
+  }
+  return `<span class="badge badge-green" title="${escHtml(s)}">Arsip: ${escHtml(s.slice(0, 22))}</span>`;
+}
+
+export function renderAdminProposalsHub(container, ctx) {
+  const { authAdapter, catalog, state, onToast } = ctx;
+  if (!authAdapter?.isAdmin()) {
+    container.innerHTML = renderAdminBlockedCardHtml();
+    return;
+  }
+
+  const lecturersDir = catalog?.lecturers_directory || [];
+  const wfSubs = loadWorkflowSubmissions(catalog);
+  const histSummary = Array.isArray(catalog?.internal_projects_summary) ? catalog.internal_projects_summary : [];
+
+  const hubState = (state.adminProposalsHub = state.adminProposalsHub || {
+    yearFilter: "all",
+    domainFilter: "all",
+    statusFilter: "all",
+    search: "",
+    selectedSubId: "",
   });
 
-  const fileToBase64 = (file) =>
-    new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const res = String(reader.result || "");
-        const idx = res.indexOf(",");
-        resolve(idx >= 0 ? res.slice(idx + 1) : res);
-      };
-      reader.onerror = () => reject(new Error("Gagal membaca isi berkas."));
-      reader.readAsDataURL(file);
+  // Build unified multi-year recap rows (Workflow current cycle + Historical DB internal projects)
+  const recapRows = [];
+  for (const s of wfSubs) {
+    const wf = String(s.workflow_state || "submitted").toLowerCase();
+    const isFunded = ADMIN_FUNDED_STATES.has(wf);
+    const isRejected = wf === "rejected";
+    const isPendingDesk = ["submitted", "desk_eval", "returned_for_revision"].includes(wf);
+    const missingDocs = isFunded && (!s.proposal_pdf_url || !s.commitment_pdf_url);
+    const isReturned = wf === "returned_for_revision";
+    const isProblematic = isReturned || missingDocs;
+    const problemNote = isReturned
+      ? "Dikembalikan ke Draf (7 Hari)"
+      : missingDocs
+        ? "Dokumen proposal/komitmen belum lengkap"
+        : "";
+    recapRows.push({
+      id: s.submission_id,
+      source: "workflow",
+      year: Number(s.implementation_year || s.proposal_year || 2026),
+      domain: s.domain === "pkm" ? "pkm" : "research",
+      title: s.title || "(Tanpa Judul)",
+      leaderName: s.leader?.name || "-",
+      scheme: s.grant_call_code || (s.domain === "pkm" ? "MIRA-PKM-2026-1" : "MIRA-RES-2026-1"),
+      wf,
+      statusLabel: formatAdminWfLabel(wf),
+      statusBucket: isPendingDesk ? "pending_desk" : isFunded ? "funded" : isRejected ? "rejected" : "in_review",
+      isFunded,
+      isRejected,
+      isPendingDesk,
+      isProblematic,
+      problemNote,
+      budget: Number(s.approved_budget_idr ?? s.total_rab_idr ?? 0),
     });
+  }
 
-  container.querySelector("#adm-inp-bima-file")?.addEventListener("change", async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const mode = container.querySelector("#adm-bima-mode")?.value || state.admBimaImportMode || "proposals";
-    const ext = `.${String(file.name.split(".").pop() || "").toLowerCase()}`;
+  for (const h of histSummary) {
+    const wf = String(h.workflow_state || "legacy_imported").toLowerCase();
+    const isRejected = wf === "rejected" || String(h.decision_status || "").toLowerCase() === "rejected";
+    const isFunded = !isRejected;
+    const noOutputs = isFunded && Number(h.linked_publications_count || 0) === 0;
+    const isProblematic = noOutputs;
+    recapRows.push({
+      id: `HIST-${h.domain}-${h.id}`,
+      source: "historical",
+      year: Number(h.implementation_year || h.proposal_year || 0),
+      domain: h.domain === "pkm" ? "pkm" : "research",
+      title: h.title || "(Tanpa Judul)",
+      leaderName: h.leader_name || "-",
+      scheme: h.scheme_name || (h.domain === "pkm" ? "PkM Internal" : "Penelitian Internal"),
+      wf,
+      statusLabel: isRejected ? "Ditolak" : "Didanai (Arsip LP2M)",
+      statusBucket: isRejected ? "rejected" : "funded",
+      isFunded,
+      isRejected,
+      isPendingDesk: false,
+      isProblematic,
+      problemNote: noOutputs ? "Belum tertaut luaran publikasi/HKI" : "",
+      budget: Number(h.amount_approved || h.amount_requested || 0),
+    });
+  }
 
-    try {
-      if (localActive) {
-        const content_base64 = await fileToBase64(file);
-        const res = await fetchLocalApiJson("/api/local/import-bima-excel", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mode, filename: file.name, content_base64, apply: false }),
-        });
-        if (!res.ok) {
-          throw new Error(res.data?.error || "Pratinjau impor Excel BIMA gagal.");
-        }
-        state.admBimaLocalPreview = {
-          mode,
-          filename: file.name,
-          content_base64,
-          summary: res.data.summary || {},
-        };
-        state.admBimaPreviewOk = true;
-        state.admBimaPreviewMsg = `Pratinjau berkas "${file.name}" siap. Klik Simpan Permanen ke Database & Rebuild MIRA untuk menerapkan.`;
-        onToast("Pratinjau Excel BIMA siap!");
-        rerender();
-        return;
+  recapRows.sort((a, b) => Number(b.year || 0) - Number(a.year || 0));
+  const years = Array.from(new Set(recapRows.map((r) => r.year).filter((y) => y > 0))).sort((a, b) => b - a);
+
+  const filteredRecap = recapRows.filter((r) => {
+    if (hubState.yearFilter !== "all" && String(r.year) !== String(hubState.yearFilter)) return false;
+    if (hubState.domainFilter !== "all" && r.domain !== hubState.domainFilter) return false;
+    if (hubState.statusFilter === "pending_desk" && !r.isPendingDesk) return false;
+    if (hubState.statusFilter === "funded" && !r.isFunded) return false;
+    if (hubState.statusFilter === "rejected" && !r.isRejected) return false;
+    if (hubState.statusFilter === "problematic" && !r.isProblematic) return false;
+    if (hubState.search.trim()) {
+      const q = hubState.search.trim().toLowerCase();
+      if (!`${r.title} ${r.leaderName} ${r.scheme} ${r.id}`.toLowerCase().includes(q)) return false;
+    }
+    return true;
+  });
+
+  const totalAll = recapRows.length;
+  const totalFunded = recapRows.filter((r) => r.isFunded).length;
+  const totalRejected = recapRows.filter((r) => r.isRejected).length;
+  const totalProblematic = recapRows.filter((r) => r.isProblematic).length;
+
+  // Block B: Automatic Incoming Proposals Inbox (prioritize submitted/desk_eval/returned_for_revision)
+  const inboxList = [...wfSubs].sort((a, b) => {
+    const prio = (wf) => (wf === "submitted" || wf === "desk_eval" ? 0 : wf === "returned_for_revision" ? 1 : 2);
+    return prio(a.workflow_state) - prio(b.workflow_state);
+  });
+
+  if (!hubState.selectedSubId || !wfSubs.some((s) => s.submission_id === hubState.selectedSubId)) {
+    const firstWaiting = inboxList.find((s) => ["submitted", "desk_eval", "returned_for_revision"].includes(s.workflow_state)) || inboxList[0];
+    hubState.selectedSubId = firstWaiting ? firstWaiting.submission_id : "";
+  }
+  const activeSub = wfSubs.find((s) => s.submission_id === hubState.selectedSubId) || null;
+
+  if (activeSub && state.adminDeskSubId !== activeSub.submission_id) {
+    state.adminDeskSubId = activeSub.submission_id;
+    state.adminDeskChecklist = {
+      proposal_file_valid: Boolean(safeHref(activeSub.proposal_pdf_url)),
+      commitment_file_valid: Boolean(safeHref(activeSub.commitment_pdf_url)),
+      partner_statement_present: Boolean(String(activeSub.partner_name || "").trim()),
+      student_requirement_met: (Array.isArray(activeSub.students) ? activeSub.students.length : Number(activeSub.student_count || 0)) >= 2,
+      ethical_clearance_valid: !activeSub.requires_ethical_clearance || Boolean(safeHref(activeSub.ethical_clearance_pdf_url)),
+      notes: activeSub.administrative_comment || activeSub.revision_notes || "",
+      r1_key: activeSub.assigned_reviewers?.[0] || "",
+      r2_key: activeSub.assigned_reviewers?.[1] || "",
+      r3_key: activeSub.assigned_reviewers?.[2] || "",
+    };
+  }
+  const deskChecklist = state.adminDeskChecklist || {
+    proposal_file_valid: true,
+    commitment_file_valid: true,
+    partner_statement_present: false,
+    student_requirement_met: true,
+    ethical_clearance_valid: true,
+    notes: "",
+    r1_key: "",
+    r2_key: "",
+    r3_key: "",
+  };
+
+  const browserOverride = readBrowserRoleOverrides();
+  const roleDraft = state.adminRoleDraft || createInitialRoleDraft(lecturersDir, browserOverride);
+  const activeCluster = activeSub
+    ? resolveLecturerClusterClient(lecturersDir.find((d) => d.key === activeSub.leader?.key) || activeSub.leader || {})
+    : "FTD";
+  const reviewerPool = lecturersDir
+    .filter((l) => roleDraft.reviewers.has(l.key) || l.roles?.is_reviewer)
+    .concat(lecturersDir.filter((l) => !roleDraft.reviewers.has(l.key) && !l.roles?.is_reviewer))
+    .map((l) => ({ ...l, _cluster: resolveLecturerClusterClient(l) }))
+    .sort((a, b) => Number(b._cluster === activeCluster) - Number(a._cluster === activeCluster) || a.name.localeCompare(b.name));
+
+  container.innerHTML = `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">${svgIcon("file-text")} Rekap Usulan Penelitian &amp; PkM Lintas Tahun</h2>
+          <p class="card-subtitle">Pemantauan seluruh usulan siklus berjalan dan riwayat Penelitian/PkM LP2M lintas tahun, lengkap dengan status pendanaan &amp; deteksi masalah luaran/kelengkapan.</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-adm-export-proposals-xls">${svgIcon("download")} Ekspor Excel (.xls)</button>
+      </div>
+
+      <div class="grid-4" style="margin-bottom:16px;">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Usulan</div>
+          <div class="kpi-value">${escHtml(totalAll)}</div>
+          <div class="kpi-sub">Siklus aktif: ${escHtml(wfSubs.length)} &bull; Arsip: ${escHtml(histSummary.length)}</div>
+        </div>
+        <div class="kpi-card green">
+          <div class="kpi-label">Didanai</div>
+          <div class="kpi-value">${escHtml(totalFunded)}</div>
+          <div class="kpi-sub">Penelitian &amp; PkM disetujui</div>
+        </div>
+        <div class="kpi-card warn">
+          <div class="kpi-label">Ditolak</div>
+          <div class="kpi-value">${escHtml(totalRejected)}</div>
+          <div class="kpi-sub">Tidak lolos administrasi / WR I</div>
+        </div>
+        <div class="kpi-card gold">
+          <div class="kpi-label">Bermasalah</div>
+          <div class="kpi-value">${escHtml(totalProblematic)}</div>
+          <div class="kpi-sub">Revisi 7 hari / belum ada luaran</div>
+        </div>
+      </div>
+
+      <div class="grid-4" style="margin-bottom:12px;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="adm-prop-year">Filter Tahun</label>
+          <select class="form-select" id="adm-prop-year">
+            <option value="all">Semua Tahun</option>
+            ${years.map((y) => `<option value="${y}" ${String(hubState.yearFilter) === String(y) ? "selected" : ""}>${y}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="adm-prop-domain">Bidang</label>
+          <select class="form-select" id="adm-prop-domain">
+            <option value="all" ${hubState.domainFilter === "all" ? "selected" : ""}>Semua Bidang</option>
+            <option value="research" ${hubState.domainFilter === "research" ? "selected" : ""}>Penelitian</option>
+            <option value="pkm" ${hubState.domainFilter === "pkm" ? "selected" : ""}>PkM</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="adm-prop-status">Status</label>
+          <select class="form-select" id="adm-prop-status">
+            <option value="all" ${hubState.statusFilter === "all" ? "selected" : ""}>Semua Status</option>
+            <option value="pending_desk" ${hubState.statusFilter === "pending_desk" ? "selected" : ""}>Menunggu Desk Eval</option>
+            <option value="funded" ${hubState.statusFilter === "funded" ? "selected" : ""}>Didanai</option>
+            <option value="rejected" ${hubState.statusFilter === "rejected" ? "selected" : ""}>Ditolak</option>
+            <option value="problematic" ${hubState.statusFilter === "problematic" ? "selected" : ""}>Bermasalah</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="adm-prop-search">Cari Judul / Ketua</label>
+          <input type="search" class="form-control" id="adm-prop-search" value="${escHtml(hubState.search)}" placeholder="Ketik judul atau nama ketua..." />
+        </div>
+      </div>
+
+      <div class="table-wrap" style="max-height:360px;overflow-y:auto;">
+        <table class="mira-table">
+          <thead>
+            <tr>
+              <th>Tahun &amp; Bidang</th>
+              <th>Judul &amp; Ketua</th>
+              <th>Skema</th>
+              <th style="text-align:right;">Anggaran</th>
+              <th>Status</th>
+              <th>Catatan / Masalah</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              filteredRecap.length === 0
+                ? `<tr><td colspan="6"><div class="empty-state-box"><p>Tidak ada usulan yang cocok dengan filter saat ini.</p></div></td></tr>`
+                : filteredRecap
+                    .slice(0, 80)
+                    .map(
+                      (r) => `
+                  <tr>
+                    <td><b>${escHtml(r.year || "-")}</b><div style="font-size:12px;"><span class="badge ${r.domain === "pkm" ? "badge-gold" : "badge-blue"}">${r.domain === "pkm" ? "PkM" : "Penelitian"}</span></div></td>
+                    <td><b>${escHtml(r.title)}</b><div style="font-size:12px;color:var(--text-muted);">Ketua: ${escHtml(r.leaderName)}</div></td>
+                    <td>${escHtml(r.scheme)}</td>
+                    <td style="text-align:right;"><b>${r.budget > 0 ? escHtml(formatIdr(r.budget)) : "-"}</b></td>
+                    <td><span class="badge ${r.isFunded ? "badge-green" : r.isRejected ? "badge-red" : r.isPendingDesk ? "badge-gold" : "badge-blue"}">${escHtml(r.statusLabel)}</span></td>
+                    <td>${r.isProblematic ? `<span class="badge badge-gold">${escHtml(r.problemNote)}</span>` : `<span style="color:var(--text-muted);font-size:12px;">Normal</span>`}</td>
+                  </tr>`
+                    )
+                    .join("")
+            }
+          </tbody>
+        </table>
+      </div>
+      ${
+        filteredRecap.length > 80
+          ? `<div style="margin-top:8px;font-size:12px;color:var(--text-muted);">Menampilkan 80 dari ${escHtml(filteredRecap.length)} usulan. Gunakan filter atau klik <b>Ekspor Excel (.xls)</b> untuk mengunduh seluruh baris.</div>`
+          : ""
       }
+    </div>
 
-      if (ext === ".xlsx" || ext === ".xls") {
-        state.admBimaLocalPreview = null;
-        state.admBimaPreviewOk = false;
-        state.admBimaPreviewMsg =
-          "Untuk impor file Excel .xlsx/.xls langsung ke database, jalankan BUKA_MIRA_WEB.bat atau buka Back-Office Laravel (/nova/external-grants).";
-        onToast(state.admBimaPreviewMsg, true);
-        rerender();
-        return;
-      }
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">${svgIcon("scale")} Kotak Masuk Usulan Otomatis &amp; Cek Kelengkapan Admin LP2M (7 Hari)</h3>
+          <p class="card-subtitle">Usulan yang dikirim dosen langsung masuk otomatis. Periksa kelengkapan berkas, status persetujuan anggota dosen, lalu kembalikan (7 hari), tolak, atau plot 2 Reviewer klaster untuk Blind Review.</p>
+        </div>
+        <span class="badge badge-blue">Usulan Siklus Aktif: ${escHtml(inboxList.length)}</span>
+      </div>
 
-      const text = await file.text();
-      const parsed = parseBimaDelimitedText(text, mode, catalog);
-      const currentOverlay = loadAdminExternalOverlay();
-      const map = new Map();
-      for (const it of [...(catalog?.external_grants || []), ...currentOverlay]) {
-        const n = normalizeExternalRecord(it);
-        map.set(n.external_key, n);
-      }
+      ${
+        inboxList.length === 0
+          ? `<div class="empty-state-box"><p>Belum ada usulan baru yang masuk dari dosen pada siklus berjalan saat ini.</p></div>`
+          : `
+        <div class="table-wrap" style="margin-bottom:14px;max-height:240px;overflow-y:auto;">
+          <table class="mira-table">
+            <thead>
+              <tr>
+                <th>Kode &amp; Skema</th>
+                <th>Judul &amp; Ketua</th>
+                <th>Persetujuan Anggota</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${inboxList
+                .map((s) => {
+                  const coList = Array.isArray(s.co_lecturers) ? s.co_lecturers : [];
+                  const coApproved = coList.filter((m) => m.approval_status === "approved").length;
+                  const isAct = activeSub && activeSub.submission_id === s.submission_id;
+                  return `
+                    <tr>
+                      <td><b>${escHtml(s.blind_code || s.submission_id)}</b><div style="font-size:12px;color:var(--text-muted);">${escHtml(s.grant_call_code)}</div></td>
+                      <td><b>${escHtml(s.title || "(Tanpa Judul)")}</b><div style="font-size:12px;color:var(--text-muted);">${escHtml(s.leader?.name || "-")} &bull; ${escHtml(formatIdr(s.total_rab_idr || 0))}</div></td>
+                      <td>${coList.length > 0 ? `<span class="badge ${coApproved === coList.length ? "badge-green" : "badge-gold"}">${coApproved}/${coList.length} Setuju</span>` : `<span class="badge badge-slate">Mandiri</span>`}</td>
+                      <td><span class="badge ${s.workflow_state === "blind_review" || s.workflow_state === "review_completed" ? "badge-blue" : s.workflow_state === "returned_for_revision" ? "badge-gold" : s.workflow_state === "rejected" ? "badge-red" : "badge-slate"}">${escHtml(formatAdminWfLabel(s.workflow_state))}</span></td>
+                      <td><button type="button" class="btn btn-sm ${isAct ? "btn-primary" : "btn-outline"}" data-adm-pick-sub="${escHtml(s.submission_id)}">${svgIcon("eye")} Periksa &amp; Plot Reviewer</button></td>
+                    </tr>`;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>
 
-      let updatedCount = 0;
-      const previewRows = [];
-      if (mode === "proposals") {
-        for (const it of parsed.items) {
-          const prev = map.get(it.external_key);
-          map.set(it.external_key, normalizeExternalRecord({ ...(prev || {}), ...it }));
-          updatedCount += 1;
-          previewRows.push({
-            action: prev ? "update" : "create",
-            fiscal_year: it.fiscal_year,
-            title: it.title,
-            leader_name: it.leader_name,
-          });
+        ${
+          activeSub
+            ? `<div class="mira-dossier-box">
+                 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+                   <div>
+                     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+                       <span class="badge badge-blue">${escHtml(activeSub.blind_code)}</span>
+                       <span class="badge badge-slate">Klaster Usulan: ${escHtml(activeCluster)}</span>
+                       <span class="badge badge-green">Identitas Pengusul Disamarkan Otomatis Saat Blind Review</span>
+                     </div>
+                     <h4 style="margin:0;color:var(--bima-navy);font-size:15px;">${escHtml(activeSub.title)}</h4>
+                     <div style="font-size:12.5px;color:var(--text-secondary);">Ketua: <b>${escHtml(activeSub.leader?.name || "-")}</b> &bull; Skema: <b>${escHtml(activeSub.grant_call_code)}</b> &bull; Total RAB: <b>${escHtml(formatIdr(activeSub.total_rab_idr || 0))}</b></div>
+                   </div>
+                   <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                     ${safeHref(activeSub.proposal_pdf_url) ? `<a class="btn btn-outline btn-sm" href="${escHtml(safeHref(activeSub.proposal_pdf_url))}" target="_blank" rel="noopener noreferrer">${svgIcon("external-link")} Proposal PDF</a>` : `<span class="badge badge-red">Proposal PDF Kosong</span>`}
+                     ${safeHref(activeSub.commitment_pdf_url) ? `<a class="btn btn-outline btn-sm" href="${escHtml(safeHref(activeSub.commitment_pdf_url))}" target="_blank" rel="noopener noreferrer">${svgIcon("external-link")} Surat Pernyataan</a>` : `<span class="badge badge-red">Surat Pernyataan Kosong</span>`}
+                     ${activeSub.requires_ethical_clearance && safeHref(activeSub.ethical_clearance_pdf_url) ? `<a class="btn btn-outline btn-sm" href="${escHtml(safeHref(activeSub.ethical_clearance_pdf_url))}" target="_blank" rel="noopener noreferrer">${svgIcon("external-link")} Ethical Clearance</a>` : ""}
+                   </div>
+                 </div>
+
+                 <div style="margin-bottom:10px;padding:8px 10px;border-radius:var(--radius-sm);background:var(--bg-surface);border:1px solid var(--border-subtle);font-size:12.5px;">
+                   <b>Status Persetujuan Anggota Dosen:</b>
+                   ${
+                     (activeSub.co_lecturers || []).length === 0
+                       ? "Pengusul Mandiri (tidak ada anggota dosen)."
+                       : (activeSub.co_lecturers || [])
+                           .map(
+                             (m) =>
+                               `<span class="badge ${m.approval_status === "approved" ? "badge-green" : m.approval_status === "rejected" ? "badge-red" : "badge-gold"}" style="margin-left:6px;">${escHtml(m.name || m.key)}: ${m.approval_status === "approved" ? "Disetujui" : m.approval_status === "rejected" ? "Ditolak" : "Menunggu"}</span>`
+                           )
+                           .join("")
+                   }
+                 </div>
+
+                 <div class="grid-2" style="margin-bottom:10px;">
+                   <label for="adm-chk-prop" style="display:flex;align-items:center;gap:8px;font-size:12.5px;"><input type="checkbox" id="adm-chk-prop" ${deskChecklist.proposal_file_valid ? "checked" : ""} /> Berkas Proposal PDF Valid</label>
+                   <label for="adm-chk-stmt" style="display:flex;align-items:center;gap:8px;font-size:12.5px;"><input type="checkbox" id="adm-chk-stmt" ${deskChecklist.commitment_file_valid ? "checked" : ""} /> Surat Pernyataan Ketua Valid</label>
+                   <label for="adm-chk-stu" style="display:flex;align-items:center;gap:8px;font-size:12.5px;"><input type="checkbox" id="adm-chk-stu" ${deskChecklist.student_requirement_met ? "checked" : ""} /> Keterlibatan Mahasiswa Terpenuhi</label>
+                   ${
+                     activeSub.requires_ethical_clearance
+                       ? `<label for="adm-chk-ethical" style="display:flex;align-items:center;gap:8px;font-size:12.5px;"><input type="checkbox" id="adm-chk-ethical" ${deskChecklist.ethical_clearance_valid ? "checked" : ""} /> Ethical Clearance Valid</label>`
+                       : `<div style="font-size:12px;color:var(--text-secondary);">Ethical Clearance: <b>N/A (Otomatis — Tidak Diperlukan)</b></div>`
+                   }
+                 </div>
+
+                 <div class="grid-3" style="margin-bottom:10px;">
+                   <div class="form-group" style="margin-bottom:0;">
+                     <label class="form-label" for="adm-plot-r1">Reviewer 1 (Prioritas ${escHtml(activeCluster)})</label>
+                     <select class="form-select" id="adm-plot-r1">
+                       <option value="">-- Pilih Reviewer 1 --</option>
+                       ${reviewerPool.map((r) => `<option value="${escHtml(r.key)}" ${deskChecklist.r1_key === r.key ? "selected" : ""}>${escHtml(r.name)} [${escHtml(r._cluster)}] ${r._cluster === activeCluster ? "(Sesuai Rumpun)" : "(Lintas Klaster)"}</option>`).join("")}
+                     </select>
+                   </div>
+                   <div class="form-group" style="margin-bottom:0;">
+                     <label class="form-label" for="adm-plot-r2">Reviewer 2 (Prioritas ${escHtml(activeCluster)})</label>
+                     <select class="form-select" id="adm-plot-r2">
+                       <option value="">-- Pilih Reviewer 2 --</option>
+                       ${reviewerPool.map((r) => `<option value="${escHtml(r.key)}" ${deskChecklist.r2_key === r.key ? "selected" : ""}>${escHtml(r.name)} [${escHtml(r._cluster)}] ${r._cluster === activeCluster ? "(Sesuai Rumpun)" : "(Lintas Klaster)"}</option>`).join("")}
+                     </select>
+                   </div>
+                   <div class="form-group" style="margin-bottom:0;">
+                     <label class="form-label" for="adm-plot-r3">Reviewer 3 (Opsional Selisih Lebar)</label>
+                     <select class="form-select" id="adm-plot-r3">
+                       <option value="">-- Opsional R3 --</option>
+                       ${reviewerPool.map((r) => `<option value="${escHtml(r.key)}" ${deskChecklist.r3_key === r.key ? "selected" : ""}>${escHtml(r.name)} [${escHtml(r._cluster)}]</option>`).join("")}
+                     </select>
+                   </div>
+                 </div>
+
+                 <div class="form-group" style="margin-bottom:10px;">
+                   <label class="form-label" for="adm-desk-notes">Catatan Kelengkapan / Kekurangan (Wajib untuk Kembalikan 7 Hari / Tolak)</label>
+                   <textarea class="form-textarea" id="adm-desk-notes" rows="2" placeholder="Rincian kekurangan berkas atau catatan verifikator LP2M...">${escHtml(deskChecklist.notes || "")}</textarea>
+                 </div>
+
+                 <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+                   <button type="button" class="btn btn-danger btn-sm" id="btn-adm-reject-overdue">${svgIcon("x")} Tolak (Tenggat 7 Hari Terlewat)</button>
+                   <button type="button" class="btn btn-danger btn-sm" id="btn-adm-reject-admin">${svgIcon("x")} Tolak Administrasi</button>
+                   <button type="button" class="btn btn-gold btn-sm" id="btn-adm-return-7d">${svgIcon("refresh")} Kembalikan ke Draft (7 Hari)</button>
+                   <button type="button" class="btn btn-primary btn-sm" id="btn-adm-pass-blind">${svgIcon("send")} Lolos &amp; Teruskan ke Reviewer (Blind)</button>
+                 </div>
+               </div>`
+            : ""
         }
-      } else if (mode === "rejected-reviews") {
-        const normT = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-        const normL = (s) =>
-          String(s || "")
-            .toLowerCase()
-            .replace(/\b(prof|dr|ir|drs|dra|hj|h|phd|se|st|skom|spd|sh|mm|mkom|mt|msi|mpd|ms|ssos|spsi|ssi|sak)\b\.?/g, "")
-            .replace(/[^a-z0-9]/g, "");
-        const values = Array.from(map.values()).sort((a, b) => Number(b.fiscal_year || 0) - Number(a.fiscal_year || 0));
-        for (const rev of parsed.items) {
-          let cands = values.filter(
-            (v) => v.source_type === "bima" && normT(v.title) === normT(rev.title) && (!rev.fiscal_year || Number(v.fiscal_year) === Number(rev.fiscal_year))
-          );
-          if (cands.length === 0 && rev.fiscal_year) {
-            cands = values.filter((v) => v.source_type === "bima" && normT(v.title) === normT(rev.title));
-          }
-          if (cands.length > 1 && rev.leader_name) {
-            const byLeader = cands.filter((c) => normL(c.leader_name) === normL(rev.leader_name));
-            if (byLeader.length > 0) cands = byLeader;
-          }
-          const latestYr = cands.length > 0 ? Math.max(...cands.map((c) => Number(c.fiscal_year || 0))) : 0;
-          const latestCands = cands.filter((c) => Number(c.fiscal_year || 0) === latestYr);
-          const match =
-            latestCands.find((c) => c.funding_status === "rejected") ||
-            latestCands.find((c) => c.funding_status === "submitted") ||
-            latestCands[0] ||
-            null;
-          if (match) {
-            match.reviewer_notes_dppm = rev.reviewer_notes_dppm;
-            if (match.funding_status === "submitted") match.funding_status = "rejected";
-            map.set(match.external_key, normalizeExternalRecord(match));
-            updatedCount += 1;
-            previewRows.push({
-              action: "attach_note",
-              fiscal_year: match.fiscal_year,
-              title: match.title,
-              note_excerpt: rev.reviewer_notes_dppm.slice(0, 90),
-            });
-          }
-        }
-      } else {
-        const normT = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-        const values = Array.from(map.values());
-        for (const row of parsed.items) {
-          let match = row.external_key ? map.get(row.external_key) : null;
-          if (!match && row.title) {
-            match = values.find(
-              (v) => normT(v.title) === normT(row.title) && (!row.fiscal_year || Number(v.fiscal_year) === Number(row.fiscal_year))
-            );
-          }
-          if (match && Object.keys(row.changes || {}).length > 0) {
-            const updated = normalizeExternalRecord({ ...match, ...row.changes });
-            map.set(updated.external_key, updated);
-            updatedCount += 1;
-            previewRows.push({
-              action: "update_docs",
-              fiscal_year: updated.fiscal_year,
-              title: updated.title,
-              updated_fields: Object.keys(row.changes),
-            });
-          }
-        }
+      `
       }
+    </div>
+  `;
 
-      saveAdminExternalOverlay(Array.from(map.values()));
-      state.admBimaLocalPreview = {
-        mode,
-        filename: file.name,
-        content_base64: "",
-        summary: {
-          total_rows: parsed.total,
-          created_count: updatedCount,
-          updated_count: updatedCount,
-          matched_count: updatedCount,
-          unmatched_count: Math.max(0, parsed.total - updatedCount),
-          invalid_url_count: (parsed.invalidUrls || []).length,
-          preview: previewRows,
-        },
-      };
-      state.admBimaPreviewOk = true;
-      state.admBimaPreviewMsg =
-        mode === "proposals"
-          ? `Pratinjau CSV Monitoring Usulan BIMA berhasil: ${parsed.total} baris dimuat ke rekap sesi perangkat ini.`
-          : mode === "rejected-reviews"
-            ? `Pratinjau CSV Hasil Review DPPM berhasil: ${updatedCount} dari ${parsed.total} catatan reviewer ditempelkan.`
-            : `Pratinjau CSV Rekap 5 Berkas berhasil: ${updatedCount} judul diperbarui (${(parsed.invalidUrls || []).length} tautan tidak valid dilewati).`;
-      onToast(state.admBimaPreviewMsg);
-      rerender();
-    } catch (err) {
-      state.admBimaPreviewOk = false;
-      state.admBimaPreviewMsg = `Gagal memproses berkas BIMA: ${err.message}`;
-      onToast(state.admBimaPreviewMsg, true);
-      rerender();
+  const rerender = () => renderAdminProposalsHub(container, ctx);
+
+  container.querySelector("#adm-prop-year")?.addEventListener("change", (e) => {
+    hubState.yearFilter = e.target.value;
+    rerender();
+  });
+  container.querySelector("#adm-prop-domain")?.addEventListener("change", (e) => {
+    hubState.domainFilter = e.target.value;
+    rerender();
+  });
+  container.querySelector("#adm-prop-status")?.addEventListener("change", (e) => {
+    hubState.statusFilter = e.target.value;
+    rerender();
+  });
+  container.querySelector("#adm-prop-search")?.addEventListener("input", (e) => {
+    hubState.search = e.target.value;
+    rerender();
+    const inp = container.querySelector("#adm-prop-search");
+    if (inp) {
+      inp.focus();
+      inp.setSelectionRange(inp.value.length, inp.value.length);
     }
   });
 
-  container.querySelector("#btn-adm-bima-apply-local")?.addEventListener("click", async () => {
-    const lp = state.admBimaLocalPreview;
-    if (!lp || !lp.content_base64) return;
-    const btn = container.querySelector("#btn-adm-bima-apply-local");
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = "Menyimpan & Rebuild MIRA...";
-    }
+  container.querySelector("#btn-adm-export-proposals-xls")?.addEventListener("click", () => {
+    downloadExcelXmlTable({
+      filename: `Rekap_Usulan_Penelitian_PkM_MIRA_${new Date().toISOString().slice(0, 10)}.xls`,
+      sheetName: "Rekap_Usulan",
+      headers: ["ID", "Tahun", "Bidang", "Judul", "Ketua", "Skema", "Anggaran (Rp)", "Status", "Catatan Masalah"],
+      rows: filteredRecap.map((r) => [
+        r.id,
+        String(r.year || "-"),
+        r.domain === "pkm" ? "PkM" : "Penelitian",
+        r.title,
+        r.leaderName,
+        r.scheme,
+        String(Math.round(r.budget || 0)),
+        r.statusLabel,
+        r.problemNote || "-",
+      ]),
+    });
+    onToast(`Rekap Usulan (${filteredRecap.length} baris) berhasil diekspor ke Excel (.xls).`);
+  });
+
+  container.querySelectorAll("[data-adm-pick-sub]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      hubState.selectedSubId = btn.getAttribute("data-adm-pick-sub") || "";
+      state.adminDeskSubId = "";
+      rerender();
+    });
+  });
+
+  state.adminDeskChecklist = deskChecklist;
+  const syncChk = (id, key) => {
+    container.querySelector(`#${id}`)?.addEventListener("change", (e) => {
+      state.adminDeskChecklist[key] = Boolean(e.target.checked);
+    });
+  };
+  syncChk("adm-chk-prop", "proposal_file_valid");
+  syncChk("adm-chk-stmt", "commitment_file_valid");
+  syncChk("adm-chk-stu", "student_requirement_met");
+  syncChk("adm-chk-ethical", "ethical_clearance_valid");
+  container.querySelector("#adm-desk-notes")?.addEventListener("input", (e) => {
+    state.adminDeskChecklist.notes = e.target.value;
+  });
+  container.querySelector("#adm-plot-r1")?.addEventListener("change", (e) => {
+    state.adminDeskChecklist.r1_key = e.target.value;
+  });
+  container.querySelector("#adm-plot-r2")?.addEventListener("change", (e) => {
+    state.adminDeskChecklist.r2_key = e.target.value;
+  });
+  container.querySelector("#adm-plot-r3")?.addEventListener("change", (e) => {
+    state.adminDeskChecklist.r3_key = e.target.value;
+  });
+
+  const handleDeskDecision = async (decision, defaultNote = "") => {
+    if (!activeSub) return;
     try {
-      const res = await fetchLocalApiJson("/api/local/import-bima-excel", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode: lp.mode,
-          filename: lp.filename,
-          content_base64: lp.content_base64,
-          apply: true,
-        }),
+      const noteVal = String(state.adminDeskChecklist.notes || defaultNote).trim();
+      const plotted = [state.adminDeskChecklist.r1_key, state.adminDeskChecklist.r2_key, state.adminDeskChecklist.r3_key].filter(Boolean);
+      const decPayload = buildDeskEvalAdminDecision({
+        rawProposal: activeSub,
+        decision,
+        checklist: state.adminDeskChecklist,
+        notes: noteVal,
+        plotReviewers: plotted,
+        catalog,
       });
-      if (!res.ok) {
-        throw new Error(res.data?.error || "Gagal menyimpan impor BIMA ke database.");
+
+      const updatedSub = applyDeskEvalToSubmission(
+        activeSub.submission_id,
+        {
+          decision,
+          checklist: decPayload.checklist,
+          notes: noteVal,
+          revision_due_at: decPayload.revision_due_at,
+          assigned_reviewers: plotted,
+        },
+        catalog
+      );
+
+      await syncWorkflowToLocalServer("/api/local/save-desk-eval", decPayload);
+      if (decision === "passed") {
+        const blindPkg = convertProposalSubmissionToBlindPackage(updatedSub, {
+          blindCode: updatedSub.blind_code,
+          stage: "proposal",
+          catalog,
+        });
+        await syncWorkflowToLocalServer("/api/local/save-blind-package", blindPkg);
       }
-      state.admBimaLocalPreview = { ...lp, content_base64: "", summary: res.data.summary || lp.summary };
-      state.admBimaPreviewOk = true;
-      state.admBimaPreviewMsg = `Impor "${lp.filename}" berhasil disimpan permanen ke database & paket MIRA diperbarui.`;
-      if (typeof onRefreshCatalog === "function") {
-        await onRefreshCatalog();
-      }
-      onToast("Data BIMA tersimpan ke database & MIRA diperbarui!");
+
+      onToast(
+        decision === "passed"
+          ? `Usulan ${updatedSub.blind_code} lolos Desk Eval & langsung diteruskan ke antrean Reviewer.`
+          : decPayload.status_label
+      );
+      state.adminDeskSubId = "";
       rerender();
     } catch (err) {
-      state.admBimaPreviewOk = false;
-      state.admBimaPreviewMsg = `Gagal menyimpan permanen: ${err.message}`;
-      onToast(state.admBimaPreviewMsg, true);
+      onToast(err.message, true);
+    }
+  };
+
+  container.querySelector("#btn-adm-return-7d")?.addEventListener("click", () => handleDeskDecision("returned_for_revision"));
+  container.querySelector("#btn-adm-reject-admin")?.addEventListener("click", () => handleDeskDecision("rejected"));
+  container.querySelector("#btn-adm-reject-overdue")?.addEventListener("click", () =>
+    handleDeskDecision("rejected", "Ditolak karena tenggat waktu perbaikan administrasi (7 hari) terlewat.")
+  );
+  container.querySelector("#btn-adm-pass-blind")?.addEventListener("click", () => handleDeskDecision("passed"));
+}
+
+export function renderAdminExecutionMatrix(container, ctx) {
+  const { authAdapter, catalog, state, onToast } = ctx;
+  if (!authAdapter?.isAdmin()) {
+    container.innerHTML = renderAdminBlockedCardHtml();
+    return;
+  }
+
+  const wfSubs = loadWorkflowSubmissions(catalog);
+  const histSummary = Array.isArray(catalog?.internal_projects_summary) ? catalog.internal_projects_summary : [];
+
+  const matrixState = (state.adminExecMatrix = state.adminExecMatrix || {
+    yearFilter: "all",
+    domainFilter: "all",
+    statusFilter: "all",
+    search: "",
+  });
+
+  const rows = [];
+  for (const s of wfSubs) {
+    const wf = String(s.workflow_state || "").toLowerCase();
+    if (!ADMIN_FUNDED_STATES.has(wf)) continue;
+    const t1Done = String(s.t1_status || "").toLowerCase() === "disbursed";
+    const t2Done = String(s.t2_status || "").toLowerCase() === "disbursed";
+    const hasLogbook = Boolean(String(s.logbook_url || "").trim());
+    const hasProgress = Boolean(String(s.progress_report_url || "").trim());
+    const hasMonev = Boolean(String(s.monev_material_url || "").trim());
+    const hasSemhas = Boolean(String(s.semhas_material_url || "").trim());
+    const hasFinal = Boolean(String(s.final_report_url || "").trim() && String(s.spj_url || "").trim());
+    const hasOutput = wf === "output_verified" || wf === "closed";
+    const isComplete = t1Done && hasLogbook && hasProgress && hasMonev && hasSemhas && hasFinal && t2Done;
+
+    rows.push({
+      year: Number(s.implementation_year || s.proposal_year || 2026),
+      domain: s.domain === "pkm" ? "pkm" : "research",
+      title: s.title || "(Tanpa Judul)",
+      leaderName: s.leader?.name || "-",
+      skContract: [s.sk_number, s.contract_number].filter(Boolean).join(" / ") || "-",
+      t1Done,
+      t1Proof: s.t1_proof_url || "",
+      logbookUrl: s.logbook_url || "",
+      progressUrl: s.progress_report_url || "",
+      monevUrl: s.monev_material_url || "",
+      semhasUrl: s.semhas_material_url || "",
+      finalUrl: s.final_report_url || "",
+      spjUrl: s.spj_url || "",
+      t2Done,
+      t2Proof: s.t2_proof_url || "",
+      outputLabel: hasOutput ? "Terverifikasi" : "Menunggu",
+      hasOutput,
+      isComplete,
+      statusLabel: isComplete ? "Lengkap" : formatAdminWfLabel(wf),
+    });
+  }
+
+  for (const h of histSummary) {
+    const wf = String(h.workflow_state || "").toLowerCase();
+    if (wf === "rejected" || String(h.decision_status || "").toLowerCase() === "rejected") continue;
+    const outCnt = Number(h.linked_publications_count || 0);
+    const isComplete = Boolean(h.has_reportings && outCnt > 0);
+    rows.push({
+      year: Number(h.implementation_year || h.proposal_year || 0),
+      domain: h.domain === "pkm" ? "pkm" : "research",
+      title: h.title || "(Tanpa Judul)",
+      leaderName: h.leader_name || "-",
+      skContract: h.contract_number || "-",
+      t1Done: Boolean(h.t1_disbursed),
+      t1Proof: h.t1_disbursed ? "Arsip Keuangan" : "",
+      logbookUrl: h.has_proposal_docs ? "Tercatat" : "",
+      progressUrl: h.has_reportings ? "Tercatat" : "",
+      monevUrl: h.has_monitorings ? "Tercatat" : "",
+      semhasUrl: h.has_reportings ? "Tercatat" : "",
+      finalUrl: h.has_reportings ? "Tercatat" : "",
+      spjUrl: h.has_reportings ? "Tercatat" : "",
+      t2Done: Boolean(h.t2_disbursed),
+      t2Proof: h.t2_disbursed ? "Arsip Keuangan" : "",
+      outputLabel: outCnt > 0 ? `Tertaut (${outCnt})` : "Belum",
+      hasOutput: outCnt > 0,
+      isComplete,
+      statusLabel: isComplete ? "Lengkap" : "Belum Lengkap",
+    });
+  }
+
+  rows.sort((a, b) => Number(b.year || 0) - Number(a.year || 0));
+  const years = Array.from(new Set(rows.map((r) => r.year).filter((y) => y > 0))).sort((a, b) => b - a);
+  const filtered = rows.filter((r) => {
+    if (matrixState.yearFilter !== "all" && String(r.year) !== String(matrixState.yearFilter)) return false;
+    if (matrixState.domainFilter !== "all" && r.domain !== matrixState.domainFilter) return false;
+    if (matrixState.statusFilter === "complete" && !r.isComplete) return false;
+    if (matrixState.statusFilter === "incomplete" && r.isComplete) return false;
+    if (matrixState.search.trim()) {
+      const q = matrixState.search.trim().toLowerCase();
+      if (!`${r.title} ${r.leaderName} ${r.skContract}`.toLowerCase().includes(q)) return false;
+    }
+    return true;
+  });
+
+  const completeCnt = rows.filter((r) => r.isComplete).length;
+  const incompleteCnt = rows.length - completeCnt;
+
+  container.innerHTML = `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">${svgIcon("clipboard")} Matriks Progres Pelaksanaan, Monev &amp; Laporan Hibah</h2>
+          <p class="card-subtitle">Pantau kelengkapan kontrak, Termin 1 (70%), Logbook, Laporan Kemajuan, Monev, Semhas, Laporan Akhir &amp; SPJ, Termin 2 (30%), serta luaran wajib di seluruh kegiatan didanai.</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-adm-export-exec-xls">${svgIcon("download")} Ekspor Matriks Progres ke Excel (.xls)</button>
+      </div>
+
+      <div class="grid-3" style="margin-bottom:16px;">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Hibah Didanai</div>
+          <div class="kpi-value">${escHtml(rows.length)}</div>
+          <div class="kpi-sub">Penelitian &amp; PkM Internal</div>
+        </div>
+        <div class="kpi-card green">
+          <div class="kpi-label">Progres &amp; Luaran Lengkap</div>
+          <div class="kpi-value">${escHtml(completeCnt)}</div>
+          <div class="kpi-sub">Laporan &amp; luaran terpenuhi</div>
+        </div>
+        <div class="kpi-card warn">
+          <div class="kpi-label">Belum Lengkap / Berjalan</div>
+          <div class="kpi-value">${escHtml(incompleteCnt)}</div>
+          <div class="kpi-sub">Perlu tindak lanjut berkas/luaran</div>
+        </div>
+      </div>
+
+      <div class="grid-4" style="margin-bottom:14px;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="adm-exec-year">Filter Tahun</label>
+          <select class="form-select" id="adm-exec-year">
+            <option value="all">Semua Tahun</option>
+            ${years.map((y) => `<option value="${y}" ${String(matrixState.yearFilter) === String(y) ? "selected" : ""}>${y}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="adm-exec-domain">Bidang</label>
+          <select class="form-select" id="adm-exec-domain">
+            <option value="all" ${matrixState.domainFilter === "all" ? "selected" : ""}>Semua Bidang</option>
+            <option value="research" ${matrixState.domainFilter === "research" ? "selected" : ""}>Penelitian</option>
+            <option value="pkm" ${matrixState.domainFilter === "pkm" ? "selected" : ""}>PkM</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="adm-exec-status">Kelengkapan</label>
+          <select class="form-select" id="adm-exec-status">
+            <option value="all" ${matrixState.statusFilter === "all" ? "selected" : ""}>Semua Status</option>
+            <option value="incomplete" ${matrixState.statusFilter === "incomplete" ? "selected" : ""}>Belum Lengkap</option>
+            <option value="complete" ${matrixState.statusFilter === "complete" ? "selected" : ""}>Lengkap</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="adm-exec-search">Cari Judul / Ketua / SK</label>
+          <input type="search" class="form-control" id="adm-exec-search" value="${escHtml(matrixState.search)}" placeholder="Ketik kata kunci..." />
+        </div>
+      </div>
+
+      <div class="table-wrap" style="max-height:480px;overflow:auto;">
+        <table class="mira-table">
+          <thead>
+            <tr>
+              <th>Tahun &amp; Bidang</th>
+              <th>Judul &amp; Ketua</th>
+              <th>No. SK / Kontrak</th>
+              <th>T1 (70%)</th>
+              <th>Logbook</th>
+              <th>Lap. Kemajuan</th>
+              <th>Monev</th>
+              <th>Semhas</th>
+              <th>Lap. Akhir &amp; SPJ</th>
+              <th>T2 (30%)</th>
+              <th>Luaran</th>
+              <th>Status Progres</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              filtered.length === 0
+                ? `<tr><td colspan="12"><div class="empty-state-box"><p>Belum ada data pelaksanaan hibah yang cocok dengan filter saat ini.</p></div></td></tr>`
+                : filtered
+                    .slice(0, 80)
+                    .map(
+                      (r) => `
+                  <tr>
+                    <td><b>${escHtml(r.year || "-")}</b><div style="font-size:12px;"><span class="badge ${r.domain === "pkm" ? "badge-gold" : "badge-blue"}">${r.domain === "pkm" ? "PkM" : "Penelitian"}</span></div></td>
+                    <td><b>${escHtml(r.title)}</b><div style="font-size:12px;color:var(--text-muted);">${escHtml(r.leaderName)}</div></td>
+                    <td><code>${escHtml(r.skContract)}</code></td>
+                    <td>${r.t1Done ? (safeHref(r.t1Proof) ? `<a href="${escHtml(safeHref(r.t1Proof))}" target="_blank" rel="noopener noreferrer" class="badge badge-green">Cair (Buka)</a>` : `<span class="badge badge-green">Cair</span>`) : `<span class="badge badge-slate">Belum</span>`}</td>
+                    <td>${r.logbookUrl ? (safeHref(r.logbookUrl) ? `<a href="${escHtml(safeHref(r.logbookUrl))}" target="_blank" rel="noopener noreferrer">Buka</a>` : `<span class="badge badge-green">Lengkap</span>`) : `<span class="badge badge-slate">Belum</span>`}</td>
+                    <td>${r.progressUrl ? (safeHref(r.progressUrl) ? `<a href="${escHtml(safeHref(r.progressUrl))}" target="_blank" rel="noopener noreferrer">Buka</a>` : `<span class="badge badge-green">Lengkap</span>`) : `<span class="badge badge-slate">Belum</span>`}</td>
+                    <td>${r.monevUrl ? (safeHref(r.monevUrl) ? `<a href="${escHtml(safeHref(r.monevUrl))}" target="_blank" rel="noopener noreferrer">Buka</a>` : `<span class="badge badge-green">Lengkap</span>`) : `<span class="badge badge-slate">Belum</span>`}</td>
+                    <td>${r.semhasUrl ? (safeHref(r.semhasUrl) ? `<a href="${escHtml(safeHref(r.semhasUrl))}" target="_blank" rel="noopener noreferrer">Buka</a>` : `<span class="badge badge-green">Lengkap</span>`) : `<span class="badge badge-slate">Belum</span>`}</td>
+                    <td>${r.finalUrl || r.spjUrl ? (safeHref(r.finalUrl || r.spjUrl) ? `<a href="${escHtml(safeHref(r.finalUrl || r.spjUrl))}" target="_blank" rel="noopener noreferrer">Buka</a>` : `<span class="badge badge-green">Lengkap</span>`) : `<span class="badge badge-slate">Belum</span>`}</td>
+                    <td>${r.t2Done ? (safeHref(r.t2Proof) ? `<a href="${escHtml(safeHref(r.t2Proof))}" target="_blank" rel="noopener noreferrer" class="badge badge-green">Cair (Buka)</a>` : `<span class="badge badge-green">Cair</span>`) : `<span class="badge badge-slate">Belum</span>`}</td>
+                    <td><span class="badge ${r.hasOutput ? "badge-green" : "badge-gold"}">${escHtml(r.outputLabel)}</span></td>
+                    <td><span class="badge ${r.isComplete ? "badge-green" : "badge-gold"}">${escHtml(r.statusLabel)}</span></td>
+                  </tr>`
+                    )
+                    .join("")
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  const rerender = () => renderAdminExecutionMatrix(container, ctx);
+  container.querySelector("#adm-exec-year")?.addEventListener("change", (e) => {
+    matrixState.yearFilter = e.target.value;
+    rerender();
+  });
+  container.querySelector("#adm-exec-domain")?.addEventListener("change", (e) => {
+    matrixState.domainFilter = e.target.value;
+    rerender();
+  });
+  container.querySelector("#adm-exec-status")?.addEventListener("change", (e) => {
+    matrixState.statusFilter = e.target.value;
+    rerender();
+  });
+  container.querySelector("#adm-exec-search")?.addEventListener("input", (e) => {
+    matrixState.search = e.target.value;
+    rerender();
+    const inp = container.querySelector("#adm-exec-search");
+    if (inp) {
+      inp.focus();
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+    }
+  });
+  container.querySelector("#btn-adm-export-exec-xls")?.addEventListener("click", () => {
+    downloadExcelXmlTable({
+      filename: `Matriks_Progres_Pelaksanaan_MIRA_${new Date().toISOString().slice(0, 10)}.xls`,
+      sheetName: "Matriks_Pelaksanaan",
+      headers: [
+        "Tahun",
+        "Bidang",
+        "Judul",
+        "Ketua",
+        "No. SK / Kontrak",
+        "T1 (70%)",
+        "Logbook",
+        "Lap. Kemajuan",
+        "Monev",
+        "Semhas",
+        "Lap. Akhir & SPJ",
+        "T2 (30%)",
+        "Luaran",
+        "Status Progres",
+      ],
+      rows: filtered.map((r) => [
+        String(r.year || "-"),
+        r.domain === "pkm" ? "PkM" : "Penelitian",
+        r.title,
+        r.leaderName,
+        r.skContract,
+        r.t1Done ? r.t1Proof || "Cair" : "Belum",
+        r.logbookUrl || "Belum",
+        r.progressUrl || "Belum",
+        r.monevUrl || "Belum",
+        r.semhasUrl || "Belum",
+        r.finalUrl || r.spjUrl || "Belum",
+        r.t2Done ? r.t2Proof || "Cair" : "Belum",
+        r.outputLabel,
+        r.statusLabel,
+      ]),
+    });
+    onToast(`Matriks Progres (${filtered.length} baris) berhasil diekspor ke Excel (.xls).`);
+  });
+}
+
+export function renderAdminReviewsRecap(container, ctx) {
+  const { authAdapter, catalog, state, onToast } = ctx;
+  if (!authAdapter?.isAdmin()) {
+    container.innerHTML = renderAdminBlockedCardHtml();
+    return;
+  }
+
+  const lecturersDir = catalog?.lecturers_directory || [];
+  const wfSubs = loadWorkflowSubmissions(catalog);
+  const valQueue = Array.isArray(catalog?.validator_queue) ? catalog.validator_queue : [];
+  const histSummary = Array.isArray(catalog?.internal_projects_summary) ? catalog.internal_projects_summary : [];
+
+  const revState = (state.adminReviewsRecap = state.adminReviewsRecap || {
+    stageFilter: "all",
+    domainFilter: "all",
+    passingFilter: "all",
+    search: "",
+    detailKey: null,
+  });
+
+  const rows = [];
+  const seenKeys = new Set();
+
+  const pushStageRowsFromSub = (sub) => {
+    const cluster = resolveLecturerClusterClient(lecturersDir.find((d) => d.key === sub.leader?.key) || sub.leader || {});
+    const reviews = Array.isArray(sub.reviews) ? sub.reviews : [];
+    const stages = Array.from(new Set(reviews.map((r) => String(r.stage || "proposal").toLowerCase())));
+    if (stages.length === 0 && (sub.r1_score != null || sub.average_score != null || ["blind_review", "review_completed", "funded", "rejected"].includes(sub.workflow_state))) {
+      stages.push("proposal");
+    }
+    for (const st of stages) {
+      const stReviews = reviews.filter((r) => String(r.stage || "proposal").toLowerCase() === st);
+      const scores = stReviews.map((r) => Number(r.bima_score ?? r.bima_score_700 ?? Math.round(Number(r.weighted_score_7 || 0) * 100)));
+      const r1 = scores[0] ?? (st === "proposal" ? sub.r1_score : null) ?? null;
+      const r2 = scores[1] ?? (st === "proposal" ? sub.r2_score : null) ?? null;
+      const r3 = scores[2] ?? (st === "proposal" ? sub.r3_score : null) ?? null;
+      const vals = [r1, r2, r3].filter((v) => v != null && Number.isFinite(Number(v)));
+      const avg = vals.length > 0 ? Number((vals.reduce((a, b) => a + Number(b), 0) / vals.length).toFixed(2)) : (st === "proposal" && sub.average_score != null ? Number(sub.average_score) : null);
+      const key = `${sub.submission_id}:${st}`;
+      seenKeys.add(key);
+      rows.push({
+        key,
+        scheme: sub.grant_call_code || (sub.domain === "pkm" ? "MIRA-PKM-2026-1" : "MIRA-RES-2026-1"),
+        year: Number(sub.implementation_year || sub.proposal_year || 2026),
+        domain: sub.domain === "pkm" ? "pkm" : "research",
+        title: sub.title || "(Tanpa Judul)",
+        leaderName: sub.leader?.name || "-",
+        cluster,
+        stage: st,
+        r1,
+        r2,
+        r3,
+        avg,
+        passingScore: 450,
+        abovePassing: avg != null ? avg >= 450 : null,
+        reviews: stReviews,
+      });
+    }
+  };
+
+  for (const s of wfSubs) pushStageRowsFromSub(s);
+
+  for (const v of valQueue) {
+    const key = `${v.submission_id}:proposal`;
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    const vals = [v.r1_score, v.r2_score, v.r3_score].filter((x) => x != null && Number.isFinite(Number(x)));
+    const avg = vals.length > 0 ? Number((vals.reduce((a, b) => a + Number(b), 0) / vals.length).toFixed(2)) : v.average_score ?? null;
+    rows.push({
+      key,
+      scheme: v.grant_call_code || v.scheme_name || "-",
+      year: 2026,
+      domain: v.domain === "pkm" ? "pkm" : "research",
+      title: v.title || "(Tanpa Judul)",
+      leaderName: v.leader_name || "-",
+      cluster: "-",
+      stage: "proposal",
+      r1: v.r1_score ?? null,
+      r2: v.r2_score ?? null,
+      r3: v.r3_score ?? null,
+      avg,
+      passingScore: Number(v.passing_score || 450),
+      abovePassing: avg != null ? avg >= Number(v.passing_score || 450) : null,
+      reviews: [],
+    });
+  }
+
+  for (const h of histSummary) {
+    if (h.average_score == null) continue;
+    const key = `HIST-${h.domain}-${h.id}:proposal`;
+    if (seenKeys.has(key)) continue;
+    const avgVal = Number(h.average_score) <= 100 ? Number(((Number(h.average_score) / 100) * 700).toFixed(2)) : Number(h.average_score);
+    rows.push({
+      key,
+      scheme: h.scheme_name || "-",
+      year: Number(h.implementation_year || h.proposal_year || 0),
+      domain: h.domain === "pkm" ? "pkm" : "research",
+      title: h.title || "(Tanpa Judul)",
+      leaderName: h.leader_name || "-",
+      cluster: "-",
+      stage: "proposal",
+      r1: null,
+      r2: null,
+      r3: null,
+      avg: avgVal,
+      passingScore: 450,
+      abovePassing: avgVal >= 450,
+      reviews: [],
+    });
+  }
+
+  const filtered = rows.filter((r) => {
+    if (revState.stageFilter !== "all" && r.stage !== revState.stageFilter) return false;
+    if (revState.domainFilter !== "all" && r.domain !== revState.domainFilter) return false;
+    if (revState.passingFilter === "above" && r.abovePassing !== true) return false;
+    if (revState.passingFilter === "below" && r.abovePassing !== false) return false;
+    if (revState.search.trim()) {
+      const q = revState.search.trim().toLowerCase();
+      if (!`${r.title} ${r.leaderName} ${r.scheme}`.toLowerCase().includes(q)) return false;
+    }
+    return true;
+  });
+
+  const detailRow = revState.detailKey ? rows.find((r) => r.key === revState.detailKey) : null;
+  const stageBadgeText = (st) => (st === "monev" ? "Monev" : st === "semhas" ? "Seminar Hasil" : "Proposal");
+
+  container.innerHTML = `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">${svgIcon("scale")} Rekap Penilaian Reviewer (Skala 700 MIRA &amp; Passing Grade)</h2>
+          <p class="card-subtitle">Rekapitulasi nilai R1, R2, R3, rata-rata skala 700, status Passing Grade (&ge; 450), serta rincian komentar reviewer per usulan.</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-adm-export-reviews-xls">${svgIcon("download")} Ekspor Rekap Penilaian (.xls)</button>
+      </div>
+
+      <div class="grid-4" style="margin-bottom:14px;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="adm-rev-stage">Tahap Penilaian</label>
+          <select class="form-select" id="adm-rev-stage">
+            <option value="all" ${revState.stageFilter === "all" ? "selected" : ""}>Semua Tahap</option>
+            <option value="proposal" ${revState.stageFilter === "proposal" ? "selected" : ""}>Proposal (5 Kriteria MIRA)</option>
+            <option value="monev" ${revState.stageFilter === "monev" ? "selected" : ""}>Monev</option>
+            <option value="semhas" ${revState.stageFilter === "semhas" ? "selected" : ""}>Seminar Hasil</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="adm-rev-domain">Bidang</label>
+          <select class="form-select" id="adm-rev-domain">
+            <option value="all" ${revState.domainFilter === "all" ? "selected" : ""}>Semua Bidang</option>
+            <option value="research" ${revState.domainFilter === "research" ? "selected" : ""}>Penelitian</option>
+            <option value="pkm" ${revState.domainFilter === "pkm" ? "selected" : ""}>PkM</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="adm-rev-passing">Passing Grade (450)</label>
+          <select class="form-select" id="adm-rev-passing">
+            <option value="all" ${revState.passingFilter === "all" ? "selected" : ""}>Semua</option>
+            <option value="above" ${revState.passingFilter === "above" ? "selected" : ""}>Lolos Passing Grade (&ge; 450)</option>
+            <option value="below" ${revState.passingFilter === "below" ? "selected" : ""}>Di Bawah Passing Grade (&lt; 450)</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="adm-rev-search">Cari Judul / Ketua</label>
+          <input type="search" class="form-control" id="adm-rev-search" value="${escHtml(revState.search)}" placeholder="Ketik kata kunci..." />
+        </div>
+      </div>
+
+      <div class="table-wrap" style="max-height:460px;overflow:auto;">
+        <table class="mira-table">
+          <thead>
+            <tr>
+              <th>Skema &amp; Tahun</th>
+              <th>Judul &amp; Ketua</th>
+              <th>Klaster</th>
+              <th>Tahap</th>
+              <th>Skor R1</th>
+              <th>Skor R2</th>
+              <th>Skor R3</th>
+              <th>Rata-Rata (Skala 700)</th>
+              <th>Status Passing Grade</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              filtered.length === 0
+                ? `<tr><td colspan="10"><div class="empty-state-box"><p>Belum ada hasil penilaian reviewer yang cocok dengan filter saat ini.</p></div></td></tr>`
+                : filtered
+                    .slice(0, 80)
+                    .map(
+                      (r) => `
+                  <tr>
+                    <td><b>${escHtml(r.scheme)}</b><div style="font-size:12px;color:var(--text-muted);">${escHtml(r.year || "-")} &bull; ${r.domain === "pkm" ? "PkM" : "Penelitian"}</div></td>
+                    <td><b>${escHtml(r.title)}</b><div style="font-size:12px;color:var(--text-muted);">${escHtml(r.leaderName)}</div></td>
+                    <td>${escHtml(r.cluster)}</td>
+                    <td><span class="badge badge-blue">${escHtml(stageBadgeText(r.stage))}</span></td>
+                    <td>${escHtml(r.r1 ?? "-")}</td>
+                    <td>${escHtml(r.r2 ?? "-")}</td>
+                    <td>${escHtml(r.r3 ?? "-")}</td>
+                    <td><b>${escHtml(r.avg ?? "-")}</b></td>
+                    <td>${r.abovePassing == null ? `<span class="badge badge-slate">Belum Lengkap</span>` : r.abovePassing ? `<span class="badge badge-green">Lolos (&ge; 450)</span>` : `<span class="badge badge-red">Di Bawah Passing</span>`}</td>
+                    <td><button type="button" class="btn btn-outline btn-sm" data-adm-rev-detail="${escHtml(r.key)}">${svgIcon("eye")} Lihat Detail</button></td>
+                  </tr>`
+                    )
+                    .join("")
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    ${
+      detailRow
+        ? `<div class="mira-modal-backdrop" id="adm-rev-detail-backdrop">
+             <div class="mira-modal" role="dialog" aria-modal="true" aria-labelledby="adm-rev-detail-title">
+               <div class="mira-modal-header">
+                 <h3 class="mira-modal-title" id="adm-rev-detail-title">Rincian Penilaian Reviewer (${escHtml(stageBadgeText(detailRow.stage))})</h3>
+                 <button type="button" class="mira-modal-close" id="btn-adm-rev-detail-close" aria-label="Tutup dialog">${svgIcon("x")}</button>
+               </div>
+               <div class="mira-modal-body" style="max-height:70vh;overflow-y:auto;">
+                 <p style="margin:0 0 4px;font-weight:700;color:var(--bima-navy);">${escHtml(detailRow.title)}</p>
+                 <p style="margin:0 0 12px;font-size:12.5px;color:var(--text-secondary);">Ketua: <b>${escHtml(detailRow.leaderName)}</b> &bull; Rata-rata Skor MIRA: <b>${escHtml(detailRow.avg ?? "-")} / 700</b></p>
+                 ${
+                   detailRow.reviews.length === 0
+                     ? `<div class="alert alert-info" style="margin-bottom:0;">Rincian per kriteria belum tercatat untuk usulan ini.</div>`
+                     : detailRow.reviews
+                         .map(
+                           (rv, idx) => `
+                       <div class="mira-dossier-box" style="margin-bottom:10px;">
+                         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                           <b>Reviewer ${idx + 1} (${escHtml(rv.reviewer?.name || rv.reviewer_key || "-")})</b>
+                           <span class="badge badge-blue">Skor MIRA: ${escHtml(rv.bima_score ?? rv.bima_score_700 ?? "-")} &bull; ${escHtml(rv.recommendation_label || rv.recommendation || "-")}</span>
+                         </div>
+                         ${
+                           Array.isArray(rv.criteria_scores) && rv.criteria_scores.length > 0
+                             ? `<ul style="margin:0 0 8px 18px;font-size:12.5px;">
+                                  ${rv.criteria_scores.map((cs) => `<li><b>${escHtml(cs.criterion_code)}:</b> ${escHtml(cs.label)} &mdash; Skor ${escHtml(cs.raw_score)}/7 (Bobot ${escHtml(cs.weight_percent)}%)</li>`).join("")}
+                                </ul>`
+                             : ""
+                         }
+                         <div style="font-size:12.5px;color:var(--text-primary);"><b>Komentar:</b> ${escHtml(rv.overall_comment || "Tidak ada komentar.")}</div>
+                       </div>`
+                         )
+                         .join("")
+                 }
+               </div>
+               <div class="mira-modal-footer">
+                 <button type="button" class="btn btn-primary btn-sm" id="btn-adm-rev-detail-ok">Tutup</button>
+               </div>
+             </div>
+           </div>`
+        : ""
+    }
+  `;
+
+  const rerender = () => renderAdminReviewsRecap(container, ctx);
+
+  if (state._admEscHandler && typeof document !== "undefined") {
+    document.removeEventListener("keydown", state._admEscHandler);
+    state._admEscHandler = null;
+  }
+  if (detailRow && typeof document !== "undefined") {
+    state._admEscHandler = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        revState.detailKey = null;
+        document.removeEventListener("keydown", state._admEscHandler);
+        state._admEscHandler = null;
+        rerender();
+      }
+    };
+    document.addEventListener("keydown", state._admEscHandler);
+    container.querySelector("#btn-adm-rev-detail-close")?.focus();
+  }
+
+  container.querySelector("#adm-rev-stage")?.addEventListener("change", (e) => {
+    revState.stageFilter = e.target.value;
+    rerender();
+  });
+  container.querySelector("#adm-rev-domain")?.addEventListener("change", (e) => {
+    revState.domainFilter = e.target.value;
+    rerender();
+  });
+  container.querySelector("#adm-rev-passing")?.addEventListener("change", (e) => {
+    revState.passingFilter = e.target.value;
+    rerender();
+  });
+  container.querySelector("#adm-rev-search")?.addEventListener("input", (e) => {
+    revState.search = e.target.value;
+    rerender();
+    const inp = container.querySelector("#adm-rev-search");
+    if (inp) {
+      inp.focus();
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+    }
+  });
+  container.querySelectorAll("[data-adm-rev-detail]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      revState.detailKey = btn.getAttribute("data-adm-rev-detail");
       rerender();
+    });
+  });
+  const closeDetail = () => {
+    revState.detailKey = null;
+    rerender();
+  };
+  container.querySelector("#btn-adm-rev-detail-close")?.addEventListener("click", closeDetail);
+  container.querySelector("#btn-adm-rev-detail-ok")?.addEventListener("click", closeDetail);
+  container.querySelector("#adm-rev-detail-backdrop")?.addEventListener("click", (e) => {
+    if (e.target?.id === "adm-rev-detail-backdrop") closeDetail();
+  });
+  container.querySelector("#btn-adm-export-reviews-xls")?.addEventListener("click", () => {
+    downloadExcelXmlTable({
+      filename: `Rekap_Penilaian_Reviewer_MIRA_${new Date().toISOString().slice(0, 10)}.xls`,
+      sheetName: "Rekap_Penilaian",
+      headers: ["Skema", "Tahun", "Bidang", "Judul", "Ketua", "Klaster", "Tahap", "Skor R1", "Skor R2", "Skor R3", "Rata-Rata (700)", "Status Passing Grade"],
+      rows: filtered.map((r) => [
+        r.scheme,
+        String(r.year || "-"),
+        r.domain === "pkm" ? "PkM" : "Penelitian",
+        r.title,
+        r.leaderName,
+        r.cluster,
+        stageBadgeText(r.stage),
+        r.r1 != null ? String(r.r1) : "-",
+        r.r2 != null ? String(r.r2) : "-",
+        r.r3 != null ? String(r.r3) : "-",
+        r.avg != null ? String(r.avg) : "-",
+        r.abovePassing == null ? "Belum Lengkap" : r.abovePassing ? "Lolos (>= 450)" : "Di Bawah Passing (< 450)",
+      ]),
+    });
+    onToast(`Rekap Penilaian (${filtered.length} baris) berhasil diekspor ke Excel (.xls).`);
+  });
+}
+
+function openPrintableSkWindow(sub, onToast) {
+  const t1Amt = Number(sub.t1_amount_idr || Math.round(Number(sub.approved_budget_idr || 0) * 0.7));
+  const t2Amt = Number(sub.t2_amount_idr || Math.max(0, Number(sub.approved_budget_idr || 0) - t1Amt));
+  const html = `<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<title>SK & Ringkasan Kontrak Hibah — ${escHtml(sub.submission_id)}</title>
+<style>
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #0f172a; margin: 28px; line-height: 1.5; }
+  h1, h2 { color: #1e3a8a; margin: 0 0 8px; }
+  .box { border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; font-size: 13px; }
+  th { background: #eff6ff; color: #1e3a8a; }
+  @media print { .no-print { display: none; } }
+</style>
+</head>
+<body>
+  <div class="no-print" style="margin-bottom:14px;">
+    <button type="button" onclick="window.print()" style="padding:8px 14px;font-weight:700;cursor:pointer;">Cetak / Simpan PDF</button>
+  </div>
+  <h1>RINGKASAN PENETAPAN SK, KONTRAK &amp; PENCAIRAN HIBAH MIRA</h1>
+  <p>LP2M Institut Teknologi dan Bisnis Asia Malang &bull; Kode Usulan: <b>${escHtml(sub.submission_id)}</b></p>
+  <div class="box">
+    <table>
+      <tbody>
+        <tr><th width="220">Judul Kegiatan</th><td><b>${escHtml(sub.title || "-")}</b></td></tr>
+        <tr><th>Ketua Pengusul</th><td>${escHtml(sub.leader?.name || "-")} (${escHtml(sub.leader?.prodi || "-")})</td></tr>
+        <tr><th>Skema &amp; Bidang</th><td>${escHtml(sub.grant_call_code || "-")} (${sub.domain === "pkm" ? "PkM" : "Penelitian"})</td></tr>
+        <tr><th>Nomor SK Hibah</th><td><b>${escHtml(sub.sk_number || "Belum diterbitkan")}</b> (${escHtml(sub.sk_date || "-")})</td></tr>
+        <tr><th>Nomor Kontrak Hibah</th><td><b>${escHtml(sub.contract_number || "Belum diterbitkan")}</b></td></tr>
+        <tr><th>Pagu Disetujui WR I</th><td><b>${escHtml(formatIdr(sub.approved_budget_idr || 0))}</b> (Usulan awal: ${escHtml(formatIdr(sub.total_rab_idr || 0))})</td></tr>
+        <tr><th>Termin 1 (70%)</th><td>${escHtml(formatIdr(t1Amt))} &mdash; Status: <b>${sub.t1_status === "disbursed" ? "Sudah Cair" : "Menunggu"}</b> ${sub.t1_transfer_date ? `(${escHtml(sub.t1_transfer_date)})` : ""}</td></tr>
+        <tr><th>Termin 2 (30%)</th><td>${escHtml(formatIdr(t2Amt))} &mdash; Status: <b>${sub.t2_status === "disbursed" ? "Sudah Cair" : "Menunggu"}</b> ${sub.t2_transfer_date ? `(${escHtml(sub.t2_transfer_date)})` : ""}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</body>
+</html>`;
+
+  if (typeof globalThis.open === "function") {
+    const win = globalThis.open("", "_blank");
+    if (win) {
+      win.document.write(html);
+      win.document.close();
+      return;
+    }
+  }
+  if (typeof onToast === "function") {
+    onToast("Jendela cetak diblokir peramban; izinkan pop-up untuk mencetak SK/Kontrak.", true);
+  }
+}
+
+export function renderAdminValidationDisbursement(container, ctx) {
+  const { authAdapter, catalog, state, onToast } = ctx;
+  if (!authAdapter?.isAdmin()) {
+    container.innerHTML = renderAdminBlockedCardHtml();
+    return;
+  }
+
+  const wfSubs = loadWorkflowSubmissions(catalog);
+  const decidedSubs = wfSubs.filter((s) => {
+    const wf = String(s.workflow_state || "").toLowerCase();
+    return wf === "rejected" || ADMIN_FUNDED_STATES.has(wf);
+  });
+
+  const valAdmState = (state.adminValDisb = state.adminValDisb || {
+    filter: "all",
+    search: "",
+    editSubId: null,
+  });
+
+  const filtered = decidedSubs.filter((s) => {
+    const wf = String(s.workflow_state || "").toLowerCase();
+    const isFunded = ADMIN_FUNDED_STATES.has(wf);
+    const t1Paid = String(s.t1_status || "").toLowerCase() === "disbursed";
+    const t2Paid = String(s.t2_status || "").toLowerCase() === "disbursed";
+    if (valAdmState.filter === "funded" && !isFunded) return false;
+    if (valAdmState.filter === "rejected" && wf !== "rejected") return false;
+    if (valAdmState.filter === "unpaid_t1" && (!isFunded || t1Paid)) return false;
+    if (valAdmState.filter === "unpaid_t2" && (!isFunded || t2Paid)) return false;
+    if (valAdmState.search.trim()) {
+      const q = valAdmState.search.trim().toLowerCase();
+      if (!`${s.title || ""} ${s.leader?.name || ""} ${s.sk_number || ""} ${s.contract_number || ""}`.toLowerCase().includes(q)) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  const editSub = valAdmState.editSubId ? decidedSubs.find((s) => s.submission_id === valAdmState.editSubId) : null;
+  const fundedCount = decidedSubs.filter((s) => ADMIN_FUNDED_STATES.has(String(s.workflow_state || "").toLowerCase())).length;
+  const rejectedCount = decidedSubs.filter((s) => s.workflow_state === "rejected").length;
+  const totalApprovedSum = decidedSubs
+    .filter((s) => ADMIN_FUNDED_STATES.has(String(s.workflow_state || "").toLowerCase()))
+    .reduce((acc, s) => acc + Math.max(0, Number(s.approved_budget_idr || 0)), 0);
+
+  container.innerHTML = `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">${svgIcon("shield")} Validasi WR I, SK/Kontrak &amp; Pencairan Termin (70% / 30%)</h2>
+          <p class="card-subtitle">Kelola keputusan pendanaan WR I (Didanai &amp; Ditolak beserta alasan), terbitkan No. SK &amp; Kontrak, cetak ringkasan SK, dan catat bukti transfer Termin 1 (70%) &amp; Termin 2 (30%).</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-adm-export-val-xls">${svgIcon("download")} Ekspor Rekap Pendanaan &amp; Termin (.xls)</button>
+      </div>
+
+      <div class="grid-3" style="margin-bottom:16px;">
+        <div class="kpi-card green">
+          <div class="kpi-label">Usulan Didanai WR I</div>
+          <div class="kpi-value">${escHtml(fundedCount)}</div>
+          <div class="kpi-sub">Total pagu: ${escHtml(formatIdr(totalApprovedSum))}</div>
+        </div>
+        <div class="kpi-card warn">
+          <div class="kpi-label">Usulan Ditolak WR I</div>
+          <div class="kpi-value">${escHtml(rejectedCount)}</div>
+          <div class="kpi-sub">Disertai alasan keputusan WR I</div>
+        </div>
+        <div class="kpi-card gold">
+          <div class="kpi-label">Menunggu Pencairan T1 / T2</div>
+          <div class="kpi-value">${escHtml(decidedSubs.filter((s) => ADMIN_FUNDED_STATES.has(s.workflow_state) && (s.t1_status !== "disbursed" || s.t2_status !== "disbursed")).length)}</div>
+          <div class="kpi-sub">Usulan aktif memerlukan proses termin</div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
+        ${[
+          ["all", `Semua Keputusan (${decidedSubs.length})`],
+          ["funded", `Didanai (${fundedCount})`],
+          ["rejected", `Ditolak (${rejectedCount})`],
+          ["unpaid_t1", "Belum Cair T1 (70%)"],
+          ["unpaid_t2", "Belum Cair T2 (30%)"],
+        ]
+          .map(
+            ([fk, fl]) =>
+              `<button type="button" class="btn btn-sm ${valAdmState.filter === fk ? "btn-primary" : "btn-outline"}" data-adm-val-filter="${fk}">${escHtml(fl)}</button>`
+          )
+          .join("")}
+        <label class="sr-only" for="adm-val-search">Cari usulan, ketua, atau nomor SK</label>
+        <input type="search" class="form-control" style="max-width:280px;margin-left:auto;" id="adm-val-search" value="${escHtml(valAdmState.search)}" placeholder="Cari judul, ketua, atau No. SK..." />
+      </div>
+
+      <div class="table-wrap">
+        <table class="mira-table">
+          <thead>
+            <tr>
+              <th>Skema &amp; Tahun</th>
+              <th>Judul &amp; Ketua</th>
+              <th>Keputusan &amp; Alasan WR I</th>
+              <th>Pagu Usulan vs Disetujui</th>
+              <th>Termin 1 (70%)</th>
+              <th>Termin 2 (30%)</th>
+              <th>SK &amp; Kontrak</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              filtered.length === 0
+                ? `<tr><td colspan="8"><div class="empty-state-box"><p>Belum ada keputusan Validasi WR I yang sesuai dengan filter saat ini.</p></div></td></tr>`
+                : filtered
+                    .map((s) => {
+                      const isFunded = ADMIN_FUNDED_STATES.has(String(s.workflow_state || "").toLowerCase());
+                      const appBudget = Number(s.approved_budget_idr || 0);
+                      const t1Amt = Number(s.t1_amount_idr || Math.round(appBudget * 0.7));
+                      const t2Amt = Number(s.t2_amount_idr || Math.max(0, appBudget - t1Amt));
+                      const t1Paid = String(s.t1_status || "").toLowerCase() === "disbursed";
+                      const t2Paid = String(s.t2_status || "").toLowerCase() === "disbursed";
+                      return `
+                        <tr>
+                          <td><b>${escHtml(s.grant_call_code || "-")}</b><div style="font-size:12px;color:var(--text-muted);">${escHtml(s.implementation_year || s.proposal_year || 2026)}</div></td>
+                          <td><b>${escHtml(s.title || "-")}</b><div style="font-size:12px;color:var(--text-muted);">${escHtml(s.leader?.name || "-")}</div></td>
+                          <td>
+                            <span class="badge ${isFunded ? "badge-green" : "badge-red"}">${isFunded ? "Didanai" : "Ditolak"}</span>
+                            <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">${escHtml(s.decision_reason || s.decision_notes || "-")}</div>
+                          </td>
+                          <td>
+                            <div style="font-size:12px;color:var(--text-muted);">Usulan: ${escHtml(formatIdr(s.total_rab_idr || 0))}</div>
+                            <b>Disetujui: ${escHtml(formatIdr(appBudget))}</b>
+                          </td>
+                          <td>
+                            ${
+                              isFunded
+                                ? `<div><b>${escHtml(formatIdr(t1Amt))}</b></div>
+                                   <span class="badge ${t1Paid ? "badge-green" : "badge-gold"}">${t1Paid ? "Sudah Cair" : "Menunggu"}</span>
+                                   <div style="margin-top:4px;">${renderProofCellHtml(s.t1_proof_url, "Bukti T1")}</div>`
+                                : "-"
+                            }
+                          </td>
+                          <td>
+                            ${
+                              isFunded
+                                ? `<div><b>${escHtml(formatIdr(t2Amt))}</b></div>
+                                   <span class="badge ${t2Paid ? "badge-green" : "badge-slate"}">${t2Paid ? "Sudah Cair" : "Menunggu"}</span>
+                                   <div style="margin-top:4px;">${renderProofCellHtml(s.t2_proof_url, "Bukti T2")}</div>`
+                                : "-"
+                            }
+                          </td>
+                          <td>
+                            ${
+                              isFunded
+                                ? `<div style="font-size:12px;">SK: <b>${escHtml(s.sk_number || "-")}</b></div>
+                                   <div style="font-size:12px;">Kontrak: <b>${escHtml(s.contract_number || "-")}</b></div>`
+                                : "-"
+                            }
+                          </td>
+                          <td>
+                            ${
+                              isFunded
+                                ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+                                     <button type="button" class="btn btn-primary btn-sm" data-adm-edit-disb="${escHtml(s.submission_id)}">${svgIcon("sliders")} Kelola SK &amp; Termin</button>
+                                     <button type="button" class="btn btn-outline btn-sm" data-adm-print-sk="${escHtml(s.submission_id)}">${svgIcon("printer")} Cetak SK / Ringkasan</button>
+                                   </div>`
+                                : `<span style="font-size:12px;color:var(--text-muted);">Selesai (Ditolak)</span>`
+                            }
+                          </td>
+                        </tr>`;
+                    })
+                    .join("")
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    ${
+      editSub
+        ? `<div class="mira-modal-backdrop" id="adm-disb-backdrop">
+             <div class="mira-modal" role="dialog" aria-modal="true" aria-labelledby="adm-disb-title">
+               <div class="mira-modal-header">
+                 <h3 class="mira-modal-title" id="adm-disb-title">Kelola SK, Kontrak &amp; Pencairan Termin</h3>
+                 <button type="button" class="mira-modal-close" id="btn-adm-disb-close" aria-label="Tutup dialog">${svgIcon("x")}</button>
+               </div>
+               <form id="form-adm-disb">
+                 <div class="mira-modal-body" style="max-height:72vh;overflow-y:auto;">
+                   <p style="margin:0 0 10px;font-weight:700;color:var(--bima-navy);">${escHtml(editSub.title)}</p>
+                   <div class="grid-3" style="margin-bottom:12px;">
+                     <div class="form-group" style="margin-bottom:0;">
+                       <label class="form-label" for="adm-disb-sk">No. SK Hibah</label>
+                       <input type="text" class="form-control" id="adm-disb-sk" value="${escHtml(editSub.sk_number || "")}" placeholder="SK-LP2M/2026/..." />
+                     </div>
+                     <div class="form-group" style="margin-bottom:0;">
+                       <label class="form-label" for="adm-disb-contract">No. Kontrak Hibah</label>
+                       <input type="text" class="form-control" id="adm-disb-contract" value="${escHtml(editSub.contract_number || "")}" placeholder="KONTRAK-LP2M/2026/..." />
+                     </div>
+                     <div class="form-group" style="margin-bottom:0;">
+                       <label class="form-label" for="adm-disb-sk-date">Tanggal SK</label>
+                       <input type="date" class="form-control" id="adm-disb-sk-date" value="${escHtml(editSub.sk_date || "")}" />
+                     </div>
+                   </div>
+
+                   <div class="mira-dossier-box" style="margin-bottom:10px;">
+                     <strong style="display:block;margin-bottom:8px;color:var(--bima-navy);">Termin 1 (70% &mdash; ${escHtml(formatIdr(editSub.t1_amount_idr || Math.round(Number(editSub.approved_budget_idr || 0) * 0.7)))})</strong>
+                     <div class="grid-2" style="margin-bottom:8px;">
+                       <div class="form-group" style="margin-bottom:0;">
+                         <label class="form-label" for="adm-disb-t1-status">Status Termin 1</label>
+                         <select class="form-select" id="adm-disb-t1-status">
+                           <option value="pending" ${editSub.t1_status !== "disbursed" ? "selected" : ""}>Menunggu</option>
+                           <option value="disbursed" ${editSub.t1_status === "disbursed" ? "selected" : ""}>Sudah Cair</option>
+                         </select>
+                       </div>
+                       <div class="form-group" style="margin-bottom:0;">
+                         <label class="form-label" for="adm-disb-t1-date">Tanggal Transfer T1</label>
+                         <input type="date" class="form-control" id="adm-disb-t1-date" value="${escHtml(editSub.t1_transfer_date || "")}" />
+                       </div>
+                     </div>
+                     <div class="form-group" style="margin-bottom:0;">
+                       <label class="form-label" for="adm-disb-t1-proof">Tautan (https://) atau Nama Berkas Bukti Transfer T1</label>
+                       <input type="text" class="form-control" id="adm-disb-t1-proof" value="${escHtml(editSub.t1_proof_url || "")}" placeholder="https://drive.google.com/... atau Bukti_Transfer_T1.pdf" />
+                     </div>
+                   </div>
+
+                   <div class="mira-dossier-box" style="margin-bottom:0;">
+                     <strong style="display:block;margin-bottom:8px;color:var(--bima-navy);">Termin 2 (30% &mdash; ${escHtml(formatIdr(editSub.t2_amount_idr || Math.max(0, Number(editSub.approved_budget_idr || 0) - Math.round(Number(editSub.approved_budget_idr || 0) * 0.7))))})</strong>
+                     <div class="grid-2" style="margin-bottom:8px;">
+                       <div class="form-group" style="margin-bottom:0;">
+                         <label class="form-label" for="adm-disb-t2-status">Status Termin 2</label>
+                         <select class="form-select" id="adm-disb-t2-status">
+                           <option value="pending" ${editSub.t2_status !== "disbursed" ? "selected" : ""}>Menunggu</option>
+                           <option value="disbursed" ${editSub.t2_status === "disbursed" ? "selected" : ""}>Sudah Cair</option>
+                         </select>
+                       </div>
+                       <div class="form-group" style="margin-bottom:0;">
+                         <label class="form-label" for="adm-disb-t2-date">Tanggal Transfer T2</label>
+                         <input type="date" class="form-control" id="adm-disb-t2-date" value="${escHtml(editSub.t2_transfer_date || "")}" />
+                       </div>
+                     </div>
+                     <div class="form-group" style="margin-bottom:0;">
+                       <label class="form-label" for="adm-disb-t2-proof">Tautan (https://) atau Nama Berkas Bukti Transfer T2</label>
+                       <input type="text" class="form-control" id="adm-disb-t2-proof" value="${escHtml(editSub.t2_proof_url || "")}" placeholder="https://drive.google.com/... atau Bukti_Transfer_T2.pdf" />
+                     </div>
+                   </div>
+                 </div>
+                 <div class="mira-modal-footer">
+                   <button type="button" class="btn btn-outline btn-sm" id="btn-adm-disb-cancel">Batal</button>
+                   <button type="submit" class="btn btn-primary btn-sm">${svgIcon("save")} Simpan SK &amp; Pencairan Termin</button>
+                 </div>
+               </form>
+             </div>
+           </div>`
+        : ""
+    }
+  `;
+
+  const rerender = () => renderAdminValidationDisbursement(container, ctx);
+
+  if (state._admEscHandler && typeof document !== "undefined") {
+    document.removeEventListener("keydown", state._admEscHandler);
+    state._admEscHandler = null;
+  }
+  if (editSub && typeof document !== "undefined") {
+    state._admEscHandler = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        valAdmState.editSubId = null;
+        document.removeEventListener("keydown", state._admEscHandler);
+        state._admEscHandler = null;
+        rerender();
+      }
+    };
+    document.addEventListener("keydown", state._admEscHandler);
+    container.querySelector("#adm-disb-sk")?.focus();
+  }
+
+  container.querySelectorAll("[data-adm-val-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      valAdmState.filter = btn.getAttribute("data-adm-val-filter") || "all";
+      rerender();
+    });
+  });
+
+  container.querySelector("#adm-val-search")?.addEventListener("input", (e) => {
+    valAdmState.search = e.target.value;
+    rerender();
+    const inp = container.querySelector("#adm-val-search");
+    if (inp) {
+      inp.focus();
+      inp.setSelectionRange(inp.value.length, inp.value.length);
     }
   });
 
-  container.querySelectorAll("[data-adm-ext-dppm]").forEach((btn) => {
+  container.querySelectorAll("[data-adm-edit-disb]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      state.admExtDppmKey = btn.getAttribute("data-adm-ext-dppm");
+      valAdmState.editSubId = btn.getAttribute("data-adm-edit-disb");
       rerender();
     });
   });
-  container.querySelector("#btn-adm-ext-dppm-close")?.addEventListener("click", closeAdmDppmModal);
-  container.querySelector("#btn-adm-ext-dppm-ok")?.addEventListener("click", closeAdmDppmModal);
-  container.querySelector("#adm-ext-dppm-backdrop")?.addEventListener("click", (e) => {
-    if (e.target?.id === "adm-ext-dppm-backdrop") closeAdmDppmModal();
+
+  container.querySelectorAll("[data-adm-print-sk]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const sid = btn.getAttribute("data-adm-print-sk");
+      const target = decidedSubs.find((s) => s.submission_id === sid);
+      if (target) openPrintableSkWindow(target, onToast);
+    });
   });
 
-  container.querySelectorAll("[data-adm-ext-verify]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const extKey = btn.getAttribute("data-adm-ext-verify");
-      const nextSt = btn.getAttribute("data-adm-ext-st");
-      const overlay = loadAdminExternalOverlay();
-      const all = [...(catalog?.external_grants || []), ...overlay];
-      const map = new Map(all.map((it) => [normalizeExternalRecord(it).external_key, normalizeExternalRecord(it)]));
-      const target = map.get(extKey);
-      if (target) {
-        target.verification_status = nextSt;
-        target.verified_at = new Date().toISOString();
-        map.set(extKey, target);
-        saveAdminExternalOverlay(Array.from(map.values()));
-        onToast(`Status verifikasi diperbarui menjadi ${EXTERNAL_VERIFICATION_LABELS[nextSt] || nextSt}.`);
-        rerender();
-      }
+  const closeDisbModal = () => {
+    valAdmState.editSubId = null;
+    rerender();
+  };
+  container.querySelector("#btn-adm-disb-close")?.addEventListener("click", closeDisbModal);
+  container.querySelector("#btn-adm-disb-cancel")?.addEventListener("click", closeDisbModal);
+  container.querySelector("#adm-disb-backdrop")?.addEventListener("click", (e) => {
+    if (e.target?.id === "adm-disb-backdrop") closeDisbModal();
+  });
+
+  container.querySelector("#form-adm-disb")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!editSub) return;
+    const t1ProofChk = validateProofInput(container.querySelector("#adm-disb-t1-proof")?.value || "");
+    if (!t1ProofChk.ok) {
+      onToast(t1ProofChk.error, true);
+      return;
+    }
+    const t2ProofChk = validateProofInput(container.querySelector("#adm-disb-t2-proof")?.value || "");
+    if (!t2ProofChk.ok) {
+      onToast(t2ProofChk.error, true);
+      return;
+    }
+
+    const contractData = {
+      submission_id: editSub.submission_id,
+      sk_number: container.querySelector("#adm-disb-sk")?.value?.trim() || "",
+      contract_number: container.querySelector("#adm-disb-contract")?.value?.trim() || "",
+      sk_date: container.querySelector("#adm-disb-sk-date")?.value?.trim() || "",
+      t1_status: container.querySelector("#adm-disb-t1-status")?.value || "pending",
+      t1_transfer_date: container.querySelector("#adm-disb-t1-date")?.value?.trim() || "",
+      t1_proof_url: t1ProofChk.value,
+      t2_status: container.querySelector("#adm-disb-t2-status")?.value || "pending",
+      t2_transfer_date: container.querySelector("#adm-disb-t2-date")?.value?.trim() || "",
+      t2_proof_url: t2ProofChk.value,
+    };
+
+    applyContractDisbursementToSubmission(editSub.submission_id, contractData, catalog);
+    await syncWorkflowToLocalServer("/api/local/save-disbursement", contractData);
+    valAdmState.editSubId = null;
+    onToast("Data SK, Kontrak & Pencairan Termin berhasil disimpan dan disinkronkan ke Beranda Dosen.");
+    rerender();
+  });
+
+  container.querySelector("#btn-adm-export-val-xls")?.addEventListener("click", () => {
+    downloadExcelXmlTable({
+      filename: `Rekap_Validasi_WRI_Termin_MIRA_${new Date().toISOString().slice(0, 10)}.xls`,
+      sheetName: "Validasi_Termin",
+      headers: [
+        "Kode Usulan",
+        "Skema",
+        "Tahun",
+        "Judul",
+        "Ketua",
+        "Keputusan WR I",
+        "Alasan Keputusan",
+        "Pagu Usulan (Rp)",
+        "Pagu Disetujui (Rp)",
+        "No. SK",
+        "No. Kontrak",
+        "T1 (70%)",
+        "Status T1",
+        "Bukti T1",
+        "T2 (30%)",
+        "Status T2",
+        "Bukti T2",
+      ],
+      rows: filtered.map((s) => {
+        const isFunded = ADMIN_FUNDED_STATES.has(String(s.workflow_state || "").toLowerCase());
+        const appB = Number(s.approved_budget_idr || 0);
+        const t1A = Number(s.t1_amount_idr || Math.round(appB * 0.7));
+        const t2A = Number(s.t2_amount_idr || Math.max(0, appB - t1A));
+        return [
+          s.submission_id,
+          s.grant_call_code || "-",
+          String(s.implementation_year || s.proposal_year || 2026),
+          s.title || "-",
+          s.leader?.name || "-",
+          isFunded ? "Didanai" : "Ditolak",
+          s.decision_reason || s.decision_notes || "-",
+          String(Math.round(Number(s.total_rab_idr || 0))),
+          String(Math.round(appB)),
+          s.sk_number || "-",
+          s.contract_number || "-",
+          String(isFunded ? t1A : 0),
+          isFunded ? (s.t1_status === "disbursed" ? "Sudah Cair" : "Menunggu") : "-",
+          s.t1_proof_url || "-",
+          String(isFunded ? t2A : 0),
+          isFunded ? (s.t2_status === "disbursed" ? "Sudah Cair" : "Menunggu") : "-",
+          s.t2_proof_url || "-",
+        ];
+      }),
     });
+    onToast(`Rekap Validasi WR I & Termin (${filtered.length} baris) berhasil diekspor ke Excel (.xls).`);
   });
 }

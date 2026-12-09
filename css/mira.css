@@ -1983,3 +1983,121 @@ table.mira-table tr:last-child td {
     break-inside: avoid;
   }
 }
+
+/* Phase 2 Lecturer UX Enhancements (DESIGN.md WCAG 2.1 AA) */
+.mira-tl-step-date {
+  font-size: 10px;
+  line-height: 1.25;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.nav-item.is-locked {
+  color: var(--text-muted);
+  background: #f8fafc;
+  border-color: var(--border-subtle);
+}
+
+.nav-lock-badge {
+  margin-left: auto;
+  font-size: 10.5px;
+  padding: 2px 7px;
+  flex-shrink: 0;
+}
+
+.sdg-extra-fieldset {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-muted);
+  padding: 12px 14px;
+  margin: 0 0 14px;
+}
+
+.sdg-chips-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px;
+}
+
+.sdg-chip-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.sdg-chip-label:hover {
+  border-color: var(--bima-blue);
+  background: var(--bima-soft);
+}
+
+.sdg-chip-label.is-checked {
+  border-color: var(--bima-blue);
+  background: #eff6ff;
+  color: #1e3a8a;
+}
+
+.sdg-chip-label.is-primary {
+  border-color: #f59e0b;
+  background: var(--warn-bg);
+  color: #78350f;
+  cursor: not-allowed;
+}
+
+.sdg-chip-label input[type="checkbox"] {
+  accent-color: var(--bima-blue);
+  flex-shrink: 0;
+}
+
+.co-invite-section {
+  border-left: 4px solid var(--mira-amber);
+}
+
+.co-invite-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  padding: 14px 16px;
+}
+
+.exec-stages-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.exec-stage-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  padding: 14px 16px;
+}
+
+.exec-stage-card.is-locked {
+  background: var(--bg-muted);
+  border-style: dashed;
+}
+
+.exec-stage-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.exec-stage-head > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}

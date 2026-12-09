@@ -31,7 +31,7 @@ export const MIRA_TIMELINE_STAGES = [
     label: "Review 2 Reviewer",
     shortLabel: "Review 2 Reviewer",
     actor: "Reviewer 1 & Reviewer 2 (Double-Blind)",
-    deliverable: "Plotting klaster (FTD / FEB & Pascasarjana), deklarasi bebas COI, penilaian 5 kriteria BIMA (Passing Grade >= 450), Hard Gate 2/2 selesai.",
+    deliverable: "Plotting klaster (FTD / FEB & Pascasarjana), deklarasi bebas COI, penilaian 5 kriteria MIRA (Passing Grade >= 450), Hard Gate 2/2 selesai.",
     states: ["blind_review"],
   },
   {
@@ -40,7 +40,7 @@ export const MIRA_TIMELINE_STAGES = [
     label: "Validasi RAB (WR I)",
     shortLabel: "Validasi RAB (WR I)",
     actor: "Validator (Wakil Rektor I)",
-    deliverable: "Evaluasi skor R1/R2 (opsi R3 bila selisih > 100 BIMA), rasionalisasi item RAB, penetapan final Didanai atau Tidak Didanai.",
+    deliverable: "Evaluasi skor R1/R2 (opsi R3 bila selisih > 100 poin MIRA), rasionalisasi item RAB, penetapan final Didanai atau Tidak Didanai.",
     states: ["review_completed", "rejected"],
   },
   {
@@ -136,12 +136,43 @@ export function resolveTimelinePosition({
   };
 }
 
+const TIMELINE_STAGE_TO_PHASE_KEY = [
+  "submission",
+  "desk_eval",
+  "review",
+  "validation",
+  "contract_t1",
+  "monev",
+  "semhas",
+  "final_report_t2",
+];
+
+function resolveStageDateLabel(stageIdx, scheduleDates) {
+  if (!scheduleDates || typeof scheduleDates !== "object") return "";
+  const map = scheduleDates.phaseDates && typeof scheduleDates.phaseDates === "object"
+    ? scheduleDates.phaseDates
+    : scheduleDates;
+  const phaseKey = TIMELINE_STAGE_TO_PHASE_KEY[stageIdx];
+  if (!phaseKey) return "";
+  const entry = map[phaseKey];
+  if (stageIdx === 5 && map.progress_report?.rangeLabel && entry?.rangeLabel) {
+    const startPart = String(map.progress_report.rangeLabel).split("–")[0]?.trim();
+    const endPart = String(entry.rangeLabel).split("–")[1]?.trim();
+    if (startPart && endPart) return `${startPart} – ${endPart}`;
+  }
+  if (entry && typeof entry === "object") {
+    return String(entry.rangeLabel || "").trim();
+  }
+  return typeof entry === "string" ? entry.trim() : "";
+}
+
 export function renderTimelineWidgetHtml({
   idPrefix = "mira-tl",
   workflowState = "draft",
   completedReviews = 0,
   revisionDueAt = "",
   administrativeStatus = "",
+  scheduleDates = null,
   title = "Timeline Progres 8-Tahap Siklus Hibah MIRA (Hulu ke Hilir)",
   subtitle = "Klik setiap tahap untuk melihat aktor pelaksana, syarat wajib, dan posisi terkini.",
   selectedStageIdx = null,
@@ -159,6 +190,7 @@ export function renderTimelineWidgetHtml({
       ? Number(selectedStageIdx)
       : pos.activeIdx;
   const selStage = MIRA_TIMELINE_STAGES[selIdx] || MIRA_TIMELINE_STAGES[0];
+  const selDateLabel = resolveStageDateLabel(selIdx, scheduleDates);
 
   const statusPill = pos.isReturned
     ? `<span class="badge badge-gold">Perbaikan 7 Hari${pos.revisionDueAt ? ` (${escHtml(pos.revisionDueAt.slice(0, 10))})` : ""}</span>`
@@ -229,6 +261,8 @@ export function renderTimelineWidgetHtml({
                   ? `<span class="mira-tl-step-sub is-warn">Batas 7 Hari</span>`
                   : "";
 
+            const stageDateLabel = resolveStageDateLabel(idx, scheduleDates);
+
             return `
               <li class="mira-tl-step" data-tl-status="${stepStatus}">
                 <button
@@ -242,6 +276,7 @@ export function renderTimelineWidgetHtml({
                   <span class="mira-tl-step-meta">
                     ${isNow ? `<span class="mira-tl-now-pill">${escHtml(nowText)}</span>` : ""}
                     <span class="mira-tl-step-label">${escHtml(st.label)}</span>
+                    ${stageDateLabel ? `<span class="mira-tl-step-date">${escHtml(stageDateLabel)}</span>` : ""}
                     ${extraSub}
                   </span>
                 </button>
@@ -253,7 +288,10 @@ export function renderTimelineWidgetHtml({
       <div class="mira-tl-detail" aria-live="polite">
         <div class="mira-tl-detail-head">
           <strong>Tahap ${selStage.num}: ${escHtml(selStage.label)}</strong>
-          <span class="badge badge-blue">Aktor: ${escHtml(selStage.actor)}</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            ${selDateLabel ? `<span class="badge badge-slate">${escHtml(selDateLabel)}</span>` : ""}
+            <span class="badge badge-blue">Aktor: ${escHtml(selStage.actor)}</span>
+          </div>
         </div>
         <p class="mira-tl-detail-body">${escHtml(selStage.deliverable)}</p>
       </div>
