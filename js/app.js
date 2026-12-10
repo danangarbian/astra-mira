@@ -34,11 +34,13 @@ import {
 } from "./proposal-wizard.js";
 import {
   applyEffectiveRolesToLecturer,
+  clearBrowserRoleOverrides,
   getRoleAssignedBy,
   isLecturerReviewer,
   isLecturerValidator,
   renderReviewerPage,
   renderValidatorPage,
+  saveBrowserRoleOverrides,
 } from "./reviewer-panel.js";
 import { bindTimelineWidgetHandlers, renderTimelineWidgetHtml } from "./timeline-widget.js";
 import {
@@ -92,6 +94,9 @@ const appState = {
   dashTimeline: { state: "draft", completedReviews: 0, selectedIdxByDomain: {} },
   execTimelineIdx: null,
   localWorkflowSynced: false,
+  lanMode: false,
+  rawLecturer: null,
+  lastHydratedDigest: "",
 };
 
 export function resolveMenuFromHash(hashStr = "") {
@@ -308,21 +313,54 @@ async function fetchCatalog(forceReload = false) {
   return appState.catalog;
 }
 
-async function hydrateWorkflowFromLocalServer() {
+async function hydrateWorkflowFromLocalServer(forceRefresh = false) {
   if (typeof globalThis.fetch !== "function") return false;
   try {
     const resp = await globalThis.fetch("/api/local/workflow-state", { cache: "no-store" });
     if (!resp.ok) return false;
     const data = await resp.json().catch(() => null);
     if (!data || data.ok === false) return false;
+
+    appState.localWorkflowSynced = true;
+    appState.lanMode = Boolean(data.lan_mode);
+
+    const digest = JSON.stringify({
+      s: Array.isArray(data.submissions) ? data.submissions : null,
+      sc: data.schedule || null,
+      r: "uat_role_overrides" in data ? data.uat_role_overrides : undefined,
+    });
+    const changed = forceRefresh || digest !== appState.lastHydratedDigest;
+    appState.lastHydratedDigest = digest;
+
     if (Array.isArray(data.submissions)) {
       saveWorkflowSubmissions(data.submissions);
     }
     if (data.schedule && typeof data.schedule === "object") {
       saveCycleSchedule(data.schedule);
     }
-    appState.localWorkflowSynced = true;
-    return true;
+    if ("uat_role_overrides" in data) {
+      if (
+        data.uat_role_overrides &&
+        typeof data.uat_role_overrides === "object" &&
+        (Array.isArray(data.uat_role_overrides.reviewers) || Array.isArray(data.uat_role_overrides.validators))
+      ) {
+        saveBrowserRoleOverrides(data.uat_role_overrides);
+      } else if (data.uat_role_overrides === null) {
+        clearBrowserRoleOverrides();
+      }
+    }
+
+    let rolesChanged = false;
+    if (appState.lecturer && !authAdapter.isAdmin()) {
+      const prevRev = isLecturerReviewer(appState.lecturer);
+      const prevVal = isLecturerValidator(appState.lecturer);
+      const baseLec = appState.rawLecturer || appState.lecturer;
+      appState.lecturer = applyEffectiveRolesToLecturer(baseLec);
+      const nextRev = isLecturerReviewer(appState.lecturer);
+      const nextVal = isLecturerValidator(appState.lecturer);
+      rolesChanged = prevRev !== nextRev || prevVal !== nextVal;
+    }
+    return { ok: true, changed, rolesChanged };
   } catch {
     return false;
   }
@@ -331,6 +369,7 @@ async function hydrateWorkflowFromLocalServer() {
 async function loadAuthenticatedLecturer(session) {
   const catalog = await fetchCatalog();
   if (session?.role === "admin_lp2m") {
+    appState.rawLecturer = null;
     appState.lecturer = {
       schema_version: "1.0",
       roles: { is_reviewer: true, is_validator: true, assigned_by: "Admin LP2M" },
@@ -373,6 +412,7 @@ async function loadAuthenticatedLecturer(session) {
     throw new Error(`Gagal memuat data dosen ${match.key} (HTTP ${resp.status}).`);
   }
   const rawLecturer = await resp.json();
+  appState.rawLecturer = rawLecturer;
   appState.lecturer = applyEffectiveRolesToLecturer(rawLecturer);
   appState.catalog = catalog;
   appState.reviewState = null;
@@ -1465,6 +1505,19 @@ export function buildSidebarMenus({ isAdmin = false, canReview = false, canValid
   ];
 }
 
+function syncFromLocalServerAndRefresh(targetMenu) {
+  if (!appState.localWorkflowSynced) return;
+  hydrateWorkflowFromLocalServer().then((res) => {
+    if (!res || !authAdapter.isAuthenticated() || !appState.lecturer) return;
+    if (targetMenu && appState.activeMenu !== targetMenu) return;
+    if (res.rolesChanged) {
+      renderApp();
+    } else if (res.changed) {
+      renderActiveContent();
+    }
+  });
+}
+
 function navigateToMenu(menuId) {
   let nextMenu = menuId;
   if (authAdapter.isAdmin() && nextMenu === "dashboard") {
@@ -1479,6 +1532,7 @@ function navigateToMenu(menuId) {
     globalThis.location.hash = targetHash;
   }
   renderActiveContent();
+  syncFromLocalServerAndRefresh(nextMenu);
 }
 
 function renderActiveContent() {
@@ -1657,6 +1711,11 @@ function renderApp() {
           <div class="topbar-right">
             ${renderAppSwitcherHtml(eco, "topbar")}
             ${
+              appState.localWorkflowSynced
+                ? `<button type="button" class="btn btn-outline btn-sm" id="btn-sync-refresh" title="Tarik pembaruan data terbaru dari server lokal/LAN">${svgIcon("refresh")} Segarkan</button>`
+                : ""
+            }
+            ${
               isAdmin
                 ? `<span class="badge badge-green">Mode Eksekutif LP2M</span>`
                 : `<span class="badge badge-gold">Skor SINTA 3Th: ${escHtml(formatNum(appState.lecturer.vega_track_record?.sinta_score_3yr))}</span>`
@@ -1687,9 +1746,31 @@ function renderApp() {
     setSidebarOpen(false, true);
   });
 
+  root.querySelector("#btn-sync-refresh")?.addEventListener("click", async () => {
+    const btn = root.querySelector("#btn-sync-refresh");
+    if (btn) btn.disabled = true;
+    try {
+      const res = await hydrateWorkflowFromLocalServer(true);
+      if (res && res.ok) {
+        if (res.rolesChanged) {
+          renderApp();
+        } else {
+          renderActiveContent();
+        }
+        showToast("Data terbaru berhasil disinkronkan dari server.");
+      } else {
+        showToast("Server lokal/LAN tidak terjangkau.", true);
+      }
+    } finally {
+      const curBtn = root.querySelector("#btn-sync-refresh");
+      if (curBtn) curBtn.disabled = false;
+    }
+  });
+
   root.querySelector("#btn-mira-logout")?.addEventListener("click", () => {
     authAdapter.logout();
     appState.activeMenu = "dashboard";
+    appState.rawLecturer = null;
     appState.lecturer = null;
     appState.proposalDraft = null;
     appState.reviewState = null;
@@ -1748,6 +1829,7 @@ if (typeof window !== "undefined") {
     if (target && target !== appState.activeMenu) {
       appState.activeMenu = target;
       renderActiveContent();
+      syncFromLocalServerAndRefresh(target);
     }
   });
 

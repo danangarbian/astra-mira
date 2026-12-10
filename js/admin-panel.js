@@ -24,6 +24,7 @@ import {
   loadWorkflowSubmissions,
   resolveActiveScheduleGates,
   saveCycleSchedule,
+  saveWorkflowSubmissions,
   syncWorkflowToLocalServer,
 } from "./workflow-store.js";
 
@@ -245,6 +246,9 @@ export function renderAdminPage(container, ctx) {
 
   const localStatus = state.localStatus || null;
   const localActive = Boolean(localStatus?.local_control);
+  const lanMode = Boolean(localStatus?.lan_mode);
+  const lanUrls = Array.isArray(localStatus?.lan_urls) ? localStatus.lan_urls : [];
+  const isLoopbackClient = localStatus?.is_loopback_client !== false;
   const jobState = localStatus?.job || state.localJobState || { running: false, step: "idle" };
   const jobLines = state.localJobLines || [];
 
@@ -289,7 +293,7 @@ export function renderAdminPage(container, ctx) {
           <button type="button" class="btn btn-outline btn-sm" id="btn-adm-refresh-status">${svgIcon("refresh")} Cek Server Lokal</button>
           <button type="button" class="btn btn-gold btn-sm" id="btn-adm-save-browser">${svgIcon("save")} Simpan Sesi Browser (Pratinjau Perangkat Ini)</button>
           <button type="button" class="btn btn-outline btn-sm" id="btn-adm-dl-roles">${svgIcon("download")} Unduh Daftar Penugasan</button>
-          <button type="button" class="btn btn-primary btn-sm" id="btn-adm-save-roles" ${localActive && !jobState.running ? "" : "disabled"}>${svgIcon("zap")} Simpan Permanen &amp; Rebuild Cepat</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-adm-save-roles" ${localActive && isLoopbackClient && !jobState.running ? "" : "disabled"}>${svgIcon("zap")} Simpan Permanen &amp; Rebuild Cepat</button>
         </div>
       </div>
 
@@ -300,6 +304,31 @@ export function renderAdminPage(container, ctx) {
         <button type="button" class="btn btn-outline btn-sm" data-adm-goto="reviewer">${svgIcon("scale")} Rekap Penilaian Reviewer</button>
         <button type="button" class="btn btn-outline btn-sm" data-adm-goto="validator">${svgIcon("shield")} Validasi WR I &amp; Pencairan Termin</button>
       </div>
+
+      ${
+        localActive && lanMode
+          ? `<div class="alert alert-info" role="status" id="adm-lan-uat-banner" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+               <div>
+                 <strong>${svgIcon("globe")} Mode UAT Multi-Perangkat LAN Aktif</strong>
+                 <div style="font-size:12.5px;margin-top:4px;">
+                   <b>Alamat LAN UAT</b> untuk tim penguji (laptop/HP di Wi-Fi atau Hotspot yang sama):
+                   ${
+                     lanUrls.length > 0
+                       ? lanUrls.map((u) => `<code style="margin-right:6px;">${escHtml(u)}</code>`).join("")
+                       : `<code>http://&lt;IP-LAN-PC-Host&gt;:${escHtml(localStatus?.port || 8099)}</code>`
+                   }
+                 </div>
+                 <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">
+                   Perubahan peran lewat <b>Simpan Sesi Browser</b>, pengajuan usulan, review, dan validasi WR I otomatis tersinkron antar-perangkat.
+                   ${isLoopbackClient ? "" : " (Reset Data Sesi UAT hanya dapat dijalankan dari PC Host <code>127.0.0.1</code>.)"}
+                 </div>
+               </div>
+               <button type="button" class="btn btn-danger btn-sm" id="btn-adm-reset-uat-session" ${isLoopbackClient ? "" : "disabled"}>
+                 ${svgIcon("trash")} Reset Data Sesi UAT
+               </button>
+             </div>`
+          : ""
+      }
 
       ${
         browserOverride
@@ -480,7 +509,7 @@ export function renderAdminPage(container, ctx) {
       </div>
 
       ${
-        localActive
+        localActive && isLoopbackClient
           ? `
         <div class="grid-2" style="align-items:end;margin-bottom:12px;">
           <div class="form-group" style="margin-bottom:0;">
@@ -538,7 +567,12 @@ export function renderAdminPage(container, ctx) {
           </div>
           <pre class="adm-job-log" id="adm-job-log">${escHtml(jobLines.length ? jobLines.join("\n") : "Belum ada aktivitas tugas pada sesi ini.")}</pre>
         </div>`
-          : `
+          : localActive && !isLoopbackClient
+            ? `
+        <div class="alert alert-info" style="margin-bottom:0;">
+          <b>Mode UAT LAN (Perangkat Jaringan):</b> Pengaturan repo lokal, rebuild permanen, dan Commit &amp; Push GitHub terkunci demi keamanan dan hanya dapat dijalankan langsung dari PC Host (<code>http://127.0.0.1:${escHtml(localStatus?.port || 8099)}</code>).
+        </div>`
+            : `
         <div class="alert alert-info" style="margin-bottom:0;">
           <b>Mode Web Statis (GitHub Pages):</b> Server kontrol lokal tidak aktif pada origin ini.
           Gunakan tombol <b>Simpan Sesi Browser (Pratinjau Perangkat Ini)</b> untuk langsung menguji akun Reviewer/Validator pada browser ini, atau unduh daftar penugasan dan jalankan <b><code>BUKA_MIRA_WEB.bat</code></b> (<code>http://127.0.0.1:8099</code>) untuk <b>Simpan Permanen &amp; Push GitHub</b>.
@@ -686,20 +720,64 @@ export function renderAdminPage(container, ctx) {
     });
   });
 
-  container.querySelector("#btn-adm-save-browser")?.addEventListener("click", () => {
+  container.querySelector("#btn-adm-save-browser")?.addEventListener("click", async () => {
     const payload = buildRoleAssignmentsPayload(draft, lecturersDir);
     const saved = saveBrowserRoleOverrides(payload);
     if (!saved) {
       onToast("Penyimpanan browser tidak tersedia.", true);
       return;
     }
+    const syncRes = await syncWorkflowToLocalServer("/api/local/save-uat-roles", payload);
     draft.dirty = false;
     state.adminFeedback = {
       ok: true,
-      message: `Penugasan (${saved.reviewers.length} Reviewer, ${saved.validators.length} Validator) disimpan di sesi browser ini. Saat dosen tersebut login di browser ini, menu Reviewer/Validator langsung aktif.`,
+      message: `Penugasan (${saved.reviewers.length} Reviewer, ${saved.validators.length} Validator) disimpan di sesi browser ini${
+        syncRes?.synced
+          ? " & disinkronkan ke perangkat UAT LAN."
+          : ". Saat dosen tersebut login di browser ini, menu Reviewer/Validator langsung aktif."
+      }`,
     };
-    onToast("Penugasan disimpan pada sesi browser ini!");
+    onToast(syncRes?.synced ? "Penugasan disimpan & disiarkan ke sesi UAT LAN!" : "Penugasan disimpan pada sesi browser ini!");
     rerender();
+  });
+
+  container.querySelector("#btn-adm-reset-uat-session")?.addEventListener("click", (e) => {
+    const doResetUat = async () => {
+      const res = await fetchLocalApiJson("/api/local/reset-uat-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      if (!res.ok) {
+        const errMsg = res.data?.error || "Gagal mereset data sesi UAT.";
+        state.adminFeedback = { ok: false, message: errMsg };
+        onToast(errMsg, true);
+        rerender();
+        return;
+      }
+      clearBrowserRoleOverrides();
+      saveWorkflowSubmissions([]);
+      state.adminRoleDraft = createInitialRoleDraft(lecturersDir, null);
+      state.adminFeedback = {
+        ok: true,
+        message: "Data sesi UAT (usulan uji coba & penugasan peran sementara) berhasil direset bersih tanpa menyentuh database utama.",
+      };
+      onToast("Data sesi UAT berhasil direset bersih!");
+      rerender();
+    };
+    if (typeof openConfirmModal === "function") {
+      openConfirmModal({
+        title: "Konfirmasi Reset Data Sesi UAT",
+        message:
+          "Bersihkan seluruh usulan uji coba dan penugasan peran sementara pada sesi UAT LAN? Data resmi di database utama dan riwayat hibah eksternal tetap aman.",
+        confirmLabel: "Ya, Reset Data UAT",
+        confirmVariant: "danger",
+        triggerEl: e.currentTarget,
+        onConfirm: doResetUat,
+      });
+    } else {
+      doResetUat();
+    }
   });
 
   container.querySelector("#btn-adm-clear-browser")?.addEventListener("click", (e) => {
