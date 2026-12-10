@@ -283,26 +283,17 @@ export function renderAdminPage(container, ctx) {
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
             <h2 class="card-title">${svgIcon("sliders")} Panel Admin LP2M — Pusat Kontrol Ekosistem MIRA</h2>
-            <span class="badge badge-green">Sesi Resmi Admin LP2M</span>
             ${draft.dirty ? `<span class="badge badge-gold">Perubahan Peran Belum Disimpan</span>` : ""}
             ${browserOverride ? `<span class="badge badge-blue">Pratinjau Browser Aktif</span>` : ""}
           </div>
-          <p class="card-subtitle">Kelola penugasan resmi Reviewer &amp; Validator (WR I), jadwal siklus hibah TA ${escHtml(schedDraft.academic_year)}, sinkronisasi repo GitHub <code>astra-mira</code>, &amp; token sandi dosen.</p>
+          <p class="card-subtitle">Kelola penugasan resmi Reviewer &amp; Validator (WR I), jadwal siklus hibah TA ${escHtml(schedDraft.academic_year)}, sinkronisasi repositori, serta pembaruan kata sandi dosen.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn btn-outline btn-sm" id="btn-adm-refresh-status">${svgIcon("refresh")} Cek Server Lokal</button>
-          <button type="button" class="btn btn-gold btn-sm" id="btn-adm-save-browser">${svgIcon("save")} Simpan Sesi Browser (Pratinjau Perangkat Ini)</button>
+          <button type="button" class="btn btn-gold btn-sm" id="btn-adm-save-browser">${svgIcon("save")} Simpan Sesi Browser</button>
           <button type="button" class="btn btn-outline btn-sm" id="btn-adm-dl-roles">${svgIcon("download")} Unduh Daftar Penugasan</button>
           <button type="button" class="btn btn-primary btn-sm" id="btn-adm-save-roles" ${localActive && isLoopbackClient && !jobState.running ? "" : "disabled"}>${svgIcon("zap")} Simpan Permanen &amp; Rebuild Cepat</button>
         </div>
-      </div>
-
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
-        <button type="button" class="btn btn-outline btn-sm" data-adm-goto="proposal">${svgIcon("file-text")} Buka Usulan Hibah (Rekap &amp; Desk Eval)</button>
-        <button type="button" class="btn btn-outline btn-sm" data-adm-goto="external">${svgIcon("globe")} Buka Rekap Hibah Eksternal</button>
-        <button type="button" class="btn btn-outline btn-sm" data-adm-goto="execution">${svgIcon("clipboard")} Matriks Progres Pelaksanaan</button>
-        <button type="button" class="btn btn-outline btn-sm" data-adm-goto="reviewer">${svgIcon("scale")} Rekap Penilaian Reviewer</button>
-        <button type="button" class="btn btn-outline btn-sm" data-adm-goto="validator">${svgIcon("shield")} Validasi WR I &amp; Pencairan Termin</button>
       </div>
 
       ${
@@ -2227,12 +2218,12 @@ function openPrintableSkWindow(sub, onToast) {
 <meta charset="utf-8" />
 <title>SK & Ringkasan Kontrak Hibah — ${escHtml(sub.submission_id)}</title>
 <style>
-  body { font-family: "Segoe UI", Arial, sans-serif; color: #0f172a; margin: 28px; line-height: 1.5; }
-  h1, h2 { color: #1e3a8a; margin: 0 0 8px; }
+  body { font-family: "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif; color: #0f172a; margin: 28px; line-height: 1.5; }
+  h1, h2 { color: #1b3b6f; margin: 0 0 8px; }
   .box { border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; }
   table { width: 100%; border-collapse: collapse; margin-top: 8px; }
   th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; font-size: 13px; }
-  th { background: #eff6ff; color: #1e3a8a; }
+  th { background: #edf2fa; color: #1b3b6f; }
   @media print { .no-print { display: none; } }
 </style>
 </head>

@@ -117,7 +117,7 @@ export function avatarFallbackDataUri(name) {
         ? parts[0].slice(0, 2).toUpperCase()
         : (parts[0][0] + parts[1][0]).toUpperCase();
   const safeInit = init.replace(/[^A-Z0-9]/g, "") || "MR";
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="48" fill="#1e3a8a"/><circle cx="48" cy="48" r="44" fill="none" stroke="#f59e0b" stroke-width="3"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#fef3c7" font-family="Segoe UI,Arial,sans-serif" font-weight="700" font-size="32">${safeInit}</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="48" fill="#1b3b6f"/><circle cx="48" cy="48" r="44" fill="none" stroke="#c9d8ee" stroke-width="2"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="Plus Jakarta Sans,Segoe UI,Arial,sans-serif" font-weight="600" font-size="30">${safeInit}</text></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
@@ -139,20 +139,50 @@ const DEFAULT_ECOSYSTEM_URLS = {
   mira: "https://danangarbian.github.io/astra-mira/",
 };
 
-function renderAppSwitcherHtml(eco = {}, variant = "topbar") {
+function renderConstellationStripHtml(eco = {}) {
   const astraUrl = safeHref(eco?.astra) || DEFAULT_ECOSYSTEM_URLS.astra;
   const lyraUrl = safeHref(eco?.lyra) || DEFAULT_ECOSYSTEM_URLS.lyra;
   const vegaUrl = safeHref(eco?.vega) || DEFAULT_ECOSYSTEM_URLS.vega;
   const miraUrl = safeHref(eco?.mira) || DEFAULT_ECOSYSTEM_URLS.mira;
-  const cls = variant === "drawer" ? "app-switcher app-switcher-drawer" : "app-switcher topbar-app-switcher";
   return `
-    <nav class="${cls}" aria-label="Pengalih Portal Ekosistem ASTRA">
-      ${variant === "topbar" ? `<span class="switcher-label">Ekosistem ASTRA:</span>` : ""}
-      <a class="switcher-pill" href="${escHtml(astraUrl)}" target="_blank" rel="noopener noreferrer" title="ASTRA — Akreditasi &amp; IKU">ASTRA</a>
-      <a class="switcher-pill" href="${escHtml(lyraUrl)}" target="_blank" rel="noopener noreferrer" title="LYRA — Direktori Jurnal &amp; CFP">LYRA</a>
-      <a class="switcher-pill" href="${escHtml(vegaUrl)}" target="_blank" rel="noopener noreferrer" title="VEGA — Profil Peneliti &amp; Publikasi">VEGA</a>
-      <a class="switcher-pill active" href="${escHtml(miraUrl)}" aria-current="page" title="MIRA — Hibah Riset &amp; PkM (Halaman Aktif)">MIRA</a>
-    </nav>
+    <div class="constellation-strip">
+      <div class="container">
+        <nav class="constellation-bar" aria-label="Navigasi Ekosistem ASTRA">
+          <span class="constellation-label">Ekosistem ASTRA</span>
+          <div class="constellation-links">
+            <a class="constellation-link" href="${escHtml(astraUrl)}" target="_blank" rel="noopener noreferrer" title="ASTRA — Akreditasi &amp; IKU">ASTRA</a>
+            <a class="constellation-link" href="${escHtml(lyraUrl)}" target="_blank" rel="noopener noreferrer" title="LYRA — Direktori Jurnal &amp; CFP">LYRA</a>
+            <a class="constellation-link" href="${escHtml(vegaUrl)}" target="_blank" rel="noopener noreferrer" title="VEGA — Profil Peneliti &amp; Publikasi">VEGA</a>
+            <a class="constellation-link is-active" href="${escHtml(miraUrl)}" aria-current="page" title="MIRA — Hibah Riset &amp; PkM (Halaman Aktif)">MIRA</a>
+          </div>
+        </nav>
+      </div>
+    </div>
+  `;
+}
+
+function renderPortalFooterHtml(eco = {}) {
+  const astraUrl = safeHref(eco?.astra) || DEFAULT_ECOSYSTEM_URLS.astra;
+  const lyraUrl = safeHref(eco?.lyra) || DEFAULT_ECOSYSTEM_URLS.lyra;
+  const vegaUrl = safeHref(eco?.vega) || DEFAULT_ECOSYSTEM_URLS.vega;
+  const miraUrl = safeHref(eco?.mira) || DEFAULT_ECOSYSTEM_URLS.mira;
+  return `
+    <footer class="mira-footer">
+      <div class="container footer-inner">
+        <span>MIRA Portal — LP2M Institut Teknologi dan Bisnis Asia Malang</span>
+        <span aria-hidden="true">&bull;</span>
+        <span class="footer-links">
+          Ekosistem ASTRA:
+          <a href="${escHtml(astraUrl)}" target="_blank" rel="noopener noreferrer">ASTRA</a>
+          <span aria-hidden="true">&middot;</span>
+          <a href="${escHtml(lyraUrl)}" target="_blank" rel="noopener noreferrer">LYRA</a>
+          <span aria-hidden="true">&middot;</span>
+          <a href="${escHtml(vegaUrl)}" target="_blank" rel="noopener noreferrer">VEGA</a>
+          <span aria-hidden="true">&middot;</span>
+          <a href="${escHtml(miraUrl)}" aria-current="page">MIRA</a>
+        </span>
+      </div>
+    </footer>
   `;
 }
 
@@ -422,24 +452,16 @@ async function loadAuthenticatedLecturer(session) {
 function renderLoginScreen(root, errorMsg = "") {
   root.innerHTML = `
     <div class="login-screen">
-      <header class="login-topbar">
-        <div class="login-brand-row">
-          <img src="assets/mira-emblem.png" alt="MIRA" width="40" height="40" class="mira-emblem-img" />
-          <div>
-            <div class="login-brand-title">MIRA</div>
-            <div class="login-brand-sub">Management of Institutional Research &amp; Academic-grants &bull; LP2M ITB Asia Malang</div>
-          </div>
-        </div>
-        ${renderAppSwitcherHtml(appState.catalog?.ecosystem_links || {}, "topbar")}
-      </header>
+      ${renderConstellationStripHtml(appState.catalog?.ecosystem_links || {})}
 
       <main class="login-center">
         <section class="login-card" aria-label="Masuk Portal Dosen MIRA">
           <div class="login-card-header">
-            <img src="assets/mira-emblem.png" alt="Logo MIRA" width="72" height="72" class="mira-emblem-img" />
+            <div class="login-logo-wrap">
+              <img src="assets/mira-emblem.png" alt="Logo MIRA" width="64" height="64" />
+            </div>
             <h1>Masuk Portal Hibah MIRA</h1>
-            <p>Management of Institutional Research &amp; Academic-grants<br/>LP2M Institut Teknologi dan Bisnis Asia Malang</p>
-            <span class="login-pill">Akun Terpadu Ekosistem ASTRA (LYRA &bull; VEGA &bull; MIRA)</span>
+            <p class="login-subtitle">Management of Institutional Research &amp; Academic-grants &middot; LP2M ITB Asia Malang</p>
           </div>
 
           ${errorMsg ? `<div class="alert alert-danger" role="alert">${escHtml(errorMsg)}</div>` : ""}
@@ -474,13 +496,12 @@ function renderLoginScreen(root, errorMsg = "") {
               </div>
             </div>
 
-            <button type="submit" class="btn btn-primary btn-block" id="btn-login-submit">Masuk ke Portal MIRA &rarr;</button>
+            <button type="submit" class="btn btn-primary btn-block" id="btn-login-submit">Masuk ke Portal MIRA</button>
           </form>
 
-          <div class="login-help-box">
-            Gunakan NIDN, NUPTK, atau username resmi <code>admin_lp2m</code> serta kata sandi akun Ekosistem ASTRA (terhubung dengan LYRA &amp; VEGA).
-            Lupa kata sandi? Hubungi Admin LP2M untuk reset sandi bawaan.
-          </div>
+          <p class="login-help-note">
+            Masuk dengan NIDN, NUPTK, atau username resmi <code>admin_lp2m</code> dan kata sandi akun Ekosistem ASTRA (terpadu dengan LYRA dan VEGA). Hubungi Admin LP2M bila memerlukan reset kata sandi.
+          </p>
         </section>
       </main>
     </div>
@@ -700,43 +721,64 @@ export function renderDashboardPage(container, overrideCtx = null) {
   const coInviteCardHtml = renderCoLecturerInvitationsCardHtml(allSubs, lecturer);
   const activePhaseRange = gates.phaseDates?.[gates.activePhaseKey]?.rangeLabel || "-";
   const submissionRange = gates.phaseDates?.submission?.rangeLabel || "1 Sep – 15 Okt 2026";
+  const profileMetaLine = [
+    p.prodi || "-",
+    p.fakultas || "-",
+    p.jabfung || "Dosen",
+    p.pendidikan ? `Pendidikan ${p.pendidikan}` : "",
+    p.sinta_id ? `SINTA ID ${p.sinta_id}` : "",
+  ]
+    .filter(Boolean)
+    .join(" \u00B7 ");
 
   container.innerHTML = `
     <div class="card">
       <div class="profile-hero">
         <img class="profile-avatar" src="${escHtml(avatarSrc)}" alt="${escHtml(p.display_name || p.name)}" id="dash-avatar-img" />
         <div class="profile-info">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
-            <div>
-              <h2>${escHtml(p.display_name || p.name)}</h2>
-              <div class="profile-meta-row">
-                <span class="badge badge-blue">${escHtml(p.prodi || "-")} &bull; ${escHtml(p.fakultas || "-")}</span>
-                <span class="badge badge-gold">${escHtml(p.jabfung || "Dosen")}</span>
-                ${p.pendidikan ? `<span class="badge badge-slate">Pendidikan: ${escHtml(p.pendidikan)}</span>` : ""}
-                ${p.sinta_id ? `<span class="badge badge-green">SINTA ID: ${escHtml(p.sinta_id)}</span>` : ""}
-                ${canReview ? `<span class="badge badge-green">${svgIcon("scale")} Reviewer &bull; Ditunjuk ${escHtml(assignedBy)}</span>` : ""}
-                ${canValidate ? `<span class="badge badge-green">${svgIcon("shield")} Validator &bull; Ditunjuk ${escHtml(assignedBy)}</span>` : ""}
-              </div>
-            </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              ${safeHref(eco.vega) ? `<a class="btn btn-outline btn-sm" href="${escHtml(eco.vega)}" target="_blank" rel="noopener noreferrer">${svgIcon("external-link")} Portal VEGA</a>` : ""}
-              ${safeHref(eco.lyra) ? `<a class="btn btn-outline btn-sm" href="${escHtml(eco.lyra)}" target="_blank" rel="noopener noreferrer">${svgIcon("external-link")} Portal LYRA</a>` : ""}
-              ${safeHref(eco.astra) ? `<a class="btn btn-outline btn-sm" href="${escHtml(eco.astra)}" target="_blank" rel="noopener noreferrer">${svgIcon("external-link")} Portal ASTRA</a>` : ""}
-            </div>
-          </div>
+          <h2>${escHtml(p.display_name || p.name)}</h2>
+          <p class="profile-meta-line">${escHtml(profileMetaLine)}</p>
+          ${
+            canReview || canValidate
+              ? `<div class="profile-meta-row">
+                   ${canReview ? `<span class="badge badge-green">${svgIcon("scale")} Reviewer &bull; Ditunjuk ${escHtml(assignedBy)}</span>` : ""}
+                   ${canValidate ? `<span class="badge badge-green">${svgIcon("shield")} Validator &bull; Ditunjuk ${escHtml(assignedBy)}</span>` : ""}
+                 </div>`
+              : ""
+          }
 
-          <div class="vega-metrics-strip">
-            <div class="vega-pill">Skor SINTA 3 Tahun: <strong>${escHtml(formatNum(tr.sinta_score_3yr))}</strong></div>
-            <div class="vega-pill">Skor SINTA Keseluruhan: <strong>${escHtml(formatNum(tr.sinta_score_overall))}</strong></div>
-            <div class="vega-pill">Peringkat Afiliasi (3 Tahun): <strong>#${escHtml(tr.affil_rank_3yr ?? "-")}</strong></div>
-            <div class="vega-pill">Dokumen Scopus: <strong>${escHtml(formatNum(cnt.scopus))}</strong> (Indeks-H: <strong>${escHtml(formatNum(tr.h_index_scopus))}</strong>)</div>
-            <div class="vega-pill">Dokumen Garuda: <strong>${escHtml(formatNum(cnt.garuda))}</strong></div>
-            <div class="vega-pill">Dokumen Google Scholar: <strong>${escHtml(formatNum(cnt.gs))}</strong> (Indeks-H: <strong>${escHtml(formatNum(tr.h_index_gs))}</strong>)</div>
+          <div class="hero-stats" aria-label="Ringkasan Kinerja Publikasi VEGA">
+            <div class="stat-chip">
+              <span class="stat-val">${escHtml(formatNum(tr.sinta_score_3yr))}</span>
+              <span class="stat-lbl">Skor SINTA 3Th</span>
+            </div>
+            <div class="stat-chip">
+              <span class="stat-val">${escHtml(formatNum(tr.sinta_score_overall))}</span>
+              <span class="stat-lbl">Skor SINTA Total</span>
+            </div>
+            <div class="stat-chip">
+              <span class="stat-val">#${escHtml(tr.affil_rank_3yr ?? "-")}</span>
+              <span class="stat-lbl">Peringkat Afiliasi</span>
+            </div>
+            <div class="stat-chip">
+              <span class="stat-val">${escHtml(formatNum(cnt.scopus))}</span>
+              <span class="stat-lbl">Scopus</span>
+              <span class="stat-sub-inline">(H-${escHtml(formatNum(tr.h_index_scopus))})</span>
+            </div>
+            <div class="stat-chip">
+              <span class="stat-val">${escHtml(formatNum(cnt.garuda))}</span>
+              <span class="stat-lbl">Garuda</span>
+            </div>
+            <div class="stat-chip">
+              <span class="stat-val">${escHtml(formatNum(cnt.gs))}</span>
+              <span class="stat-lbl">Google Scholar</span>
+              <span class="stat-sub-inline">(H-${escHtml(formatNum(tr.h_index_gs))})</span>
+            </div>
           </div>
 
           ${
             discAlerts.length > 0
-              ? `<div class="alert alert-danger" role="alert" style="margin-top:12px;margin-bottom:0;">
+              ? `<div class="alert alert-danger" role="alert" style="margin-top:14px;margin-bottom:0;">
                   <b>Peringatan Audit Jurnal Discontinued (${discAlerts.length} temuan pada rekam jejak VEGA):</b>
                   Hindari pengiriman artikel baru ke jurnal berstatus Scopus Discontinued. Gunakan tombol <b>Cek Mutu di LYRA</b> saat mengajukan usulan.
                 </div>`
@@ -746,11 +788,11 @@ export function renderDashboardPage(container, overrideCtx = null) {
       </div>
     </div>
 
-    <div class="alert ${gates.submissionWindowOpen ? "alert-success" : "alert-info"}" role="status" id="dash-schedule-banner" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+    <div class="alert ${gates.submissionWindowOpen ? "alert-success" : "alert-info"}" role="status" id="dash-schedule-banner" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
       <div>
-        <strong>${svgIcon("clipboard")} Jadwal Resmi Siklus Hibah TA ${escHtml(gates.academic_year)}:</strong>
+        <strong>${svgIcon("clipboard")} Jadwal Siklus Hibah TA ${escHtml(gates.academic_year)}:</strong>
         ${escHtml(gates.scheduleSummary)} (${escHtml(activePhaseRange)})
-        <div style="font-size:12px;margin-top:3px;">
+        <div style="font-size:0.8rem;margin-top:3px;">
           Jendela Penerimaan Usulan (${escHtml(submissionRange)}):
           <b>${gates.submissionWindowOpen ? "DIBUKA" : "DITUTUP"}</b>
         </div>
@@ -784,7 +826,7 @@ export function renderDashboardPage(container, overrideCtx = null) {
             selectedStageIdx: selIdx,
             title: tl.title,
             subtitle: s
-              ? "Progres langsung tersinkron dengan status pengajuan, review, penetapan WR I, serta jadwal resmi LP2M."
+              ? "Progres tersinkron langsung dengan status pengajuan, review, penetapan WR I, dan jadwal resmi LP2M."
               : "Belum ada usulan aktif dikirim pada siklus ini. Klik setiap tahap untuk melihat jadwal dan ketentuan.",
             showDemoBar: false,
           })}
@@ -830,7 +872,7 @@ export function renderDashboardPage(container, overrideCtx = null) {
         : ""
     }
 
-    <div class="grid-4" style="margin-bottom:18px;">
+    <div class="grid-4" style="margin-bottom:20px;">
       <div class="kpi-card"><div class="kpi-label">Penelitian Saya</div><div class="kpi-value">${escHtml(formatNum(researches.length))}</div><div class="kpi-sub">Rekam LP2M (Ketua/Anggota)</div></div>
       <div class="kpi-card gold"><div class="kpi-label">PkM Saya</div><div class="kpi-value">${escHtml(formatNum(pkms.length))}</div><div class="kpi-sub">Pengabdian kepada Masyarakat</div></div>
       <div class="kpi-card green"><div class="kpi-label">Aktivitas Tertaut Luaran</div><div class="kpi-value">${escHtml(formatNum(linkedActCount))}</div><div class="kpi-sub">Dari ${escHtml(formatNum(allActivities.length))} kegiatan</div></div>
@@ -840,21 +882,18 @@ export function renderDashboardPage(container, overrideCtx = null) {
     <div class="card">
       <div class="card-header">
         <div>
-          <h3 class="card-title">${svgIcon("file-text")} Gelombang Hibah Aktif (TA 2026/2027)</h3>
-          <p class="card-subtitle">Jadwal 8 tahapan pelaksanaan, batas pagu anggaran, serta kuota pengusulan (maks. 1&times; Ketua &amp; 2&times; Anggota per bidang).</p>
+          <h3 class="card-title">${svgIcon("file-text")} Gelombang Hibah Aktif (TA ${escHtml(gates.academic_year)})</h3>
+          <p class="card-subtitle">Jadwal 8 tahapan pelaksanaan, pagu anggaran, serta kuota pengusulan (maks. 1&times; Ketua &amp; 2&times; Anggota per bidang).</p>
         </div>
       </div>
-      <div class="quota-strip-card" id="dash-quota-strip" style="margin-bottom:14px;">
-        <div class="quota-strip-header">
-          <strong>${svgIcon("shield")} Kuota Pengusulan Hibah Anda (Penelitian &amp; PkM Terpisah)</strong>
-          <span class="quota-strip-note">Draf belum dikirim &amp; usulan ditolak tidak memotong kuota aktif.</span>
-        </div>
-        <div class="quota-pills-row">
+      <div class="quota-summary-bar" id="dash-quota-strip">
+        <span class="quota-summary-title">${svgIcon("shield")} Kuota Pengusulan Anda (Penelitian &amp; PkM Terpisah)</span>
+        <div class="quota-summary-items">
           ${callQuotas
             .map(
               (item) => `
-            <div class="quota-pill ${!item.mine.can_be_leader ? "is-full" : ""}">
-              <span><b>${escHtml(item.domainLabel)}:</b> Kuota Anda: Ketua <b>${item.mine.leader_used}/${item.mine.leader_max}</b> &bull; Anggota <b>${item.mine.member_used}/${item.mine.member_max}</b></span>
+            <div class="quota-inline-item">
+              <span><strong>${escHtml(item.domainLabel)}:</strong> <span class="quota-inline-counts">Ketua <strong>${item.mine.leader_used}/${item.mine.leader_max}</strong> &middot; Anggota <strong>${item.mine.member_used}/${item.mine.member_max}</strong></span></span>
               ${!item.mine.can_be_leader ? `<span class="badge badge-red">Ketua Penuh</span>` : `<span class="badge badge-green">Tersedia</span>`}
             </div>`
             )
@@ -869,26 +908,26 @@ export function renderDashboardPage(container, overrideCtx = null) {
             const domKey = String(gc.domain || "research").toLowerCase();
             const domInExec = !isAdmin && myLeaderSubs.some((s) => String(s.domain || "").toLowerCase() === domKey && EXECUTION_ACTIVE_STATES.has(String(s.workflow_state || "").toLowerCase()));
             const gcLocked = !isAdmin && (!gates.submissionWindowOpen || domInExec);
-            const statusText = domInExec ? "SIKLUS BERJALAN" : gates.submissionWindowOpen ? "BUKA" : "DITUTUP";
+            const statusText = domInExec ? "Siklus Berjalan" : gates.submissionWindowOpen ? "Buka" : "Ditutup";
             const statusBadgeCls = domInExec ? "badge-blue" : gates.submissionWindowOpen ? "badge-green" : "badge-slate";
             return `
-          <div style="border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:16px;background:var(--bg-muted);">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+          <div class="grant-call-panel">
+            <div class="grant-call-head">
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 <span class="badge ${gc.domain === "pkm" ? "badge-gold" : "badge-blue"}">${escHtml(gc.code)}</span>
                 <span class="badge ${statusBadgeCls}">${escHtml(statusText)}</span>
               </div>
               <button type="button" class="btn btn-primary btn-sm" data-apply-gc="${gc.id}" ${gcLocked ? "disabled" : ""}>${svgIcon(gcLocked ? "lock" : "plus")} ${gcLocked ? (domInExec ? "Sedang Berjalan" : "Penerimaan Ditutup") : "Ajukan Usulan"}</button>
             </div>
-            <strong style="font-size:15px;color:var(--bima-navy);display:block;margin-bottom:6px;">${escHtml(gc.title)}</strong>
-            <div style="font-size:12.5px;margin-bottom:8px;">
-              Pagu Maksimal: <b>${escHtml(formatIdr(gc.max_budget_idr))}</b> &bull;
-              Min. Mahasiswa: <b>${escHtml(gc.min_students)}</b> &bull;
-              Termin: <b>${escHtml(gc.termin_1_percent)}% / ${escHtml(gc.termin_2_percent)}%</b> &bull;
+            <h4 class="grant-call-title">${escHtml(gc.title)}</h4>
+            <div class="grant-call-specs">
+              Pagu Maksimal: <b>${escHtml(formatIdr(gc.max_budget_idr))}</b> &middot;
+              Min. Mahasiswa: <b>${escHtml(gc.min_students)}</b> &middot;
+              Termin: <b>${escHtml(gc.termin_1_percent)}% / ${escHtml(gc.termin_2_percent)}%</b> &middot;
               ${Number(gc.requires_partner) === 1 ? "Wajib Mitra" : "Mitra Opsional"}
             </div>
             <div class="quota-call-inline ${!qMine.can_be_leader ? "is-full" : ""}">
-              <span>Kuota Anda: <b>Ketua ${qMine.leader_used}/${qMine.leader_max}</b> &bull; <b>Anggota ${qMine.member_used}/${qMine.member_max}</b></span>
+              <span class="quota-inline-counts">Kuota Anda: <b>Ketua ${qMine.leader_used}/${qMine.leader_max}</b> &middot; <b>Anggota ${qMine.member_used}/${qMine.member_max}</b></span>
               ${!qMine.can_be_leader ? `<span class="badge badge-red">Kuota Ketua Penuh</span>` : `<span class="badge badge-slate">Maks. ${qMine.leader_max} Ketua &middot; ${qMine.member_max} Anggota</span>`}
             </div>
             <div class="table-wrap">
@@ -915,7 +954,7 @@ export function renderDashboardPage(container, overrideCtx = null) {
       <div class="card-header">
         <div>
           <h3 class="card-title">${svgIcon("folder")} Template Resmi Dokumen Hibah (.docx &mdash; ${(catalog.templates || []).length} Berkas)</h3>
-          <p class="card-subtitle">Terpisah rapi antara domain Penelitian (${researchTemplates.length} dokumen) dan Pengabdian kepada Masyarakat / PkM (${pkmTemplates.length} dokumen).</p>
+          <p class="card-subtitle">Terpisah rapi antara bidang Penelitian (${researchTemplates.length} dokumen) dan Pengabdian kepada Masyarakat / PkM (${pkmTemplates.length} dokumen).</p>
         </div>
       </div>
       <div class="grid-2">
@@ -929,7 +968,7 @@ export function renderDashboardPage(container, overrideCtx = null) {
 
         <section class="template-domain-panel pkm" aria-label="Template Hibah Pengabdian kepada Masyarakat">
           <div class="template-domain-header">
-            <h4>Template Hibah Pengabdian kepada Masyarakat / PkM (${pkmTemplates.length} Dokumen)</h4>
+            <h4>Template Hibah PkM (${pkmTemplates.length} Dokumen)</h4>
             <span class="badge badge-gold">PkM</span>
           </div>
           ${renderTemplateDomainTable(pkmTemplates)}
@@ -1451,28 +1490,6 @@ export function renderExecutionPage(container, overrideCtx = null) {
   container.querySelector("#btn-print-exec")?.addEventListener("click", () => globalThis.print());
 }
 
-function setSidebarOpen(isOpen, restoreFocus = false) {
-  appState.sidebarOpen = Boolean(isOpen);
-  const sidebar = document.getElementById("mira-sidebar");
-  const scrim = document.getElementById("mira-sidebar-scrim");
-  const menuBtn = document.getElementById("btn-mobile-menu");
-  const closeBtn = document.getElementById("btn-close-sidebar");
-
-  sidebar?.classList.toggle("open", appState.sidebarOpen);
-  scrim?.classList.toggle("open", appState.sidebarOpen);
-  if (scrim) {
-    scrim.setAttribute("aria-hidden", appState.sidebarOpen ? "false" : "true");
-  }
-  if (menuBtn) {
-    menuBtn.setAttribute("aria-expanded", appState.sidebarOpen ? "true" : "false");
-  }
-  if (appState.sidebarOpen && closeBtn && typeof closeBtn.focus === "function") {
-    closeBtn.focus();
-  } else if (!appState.sidebarOpen && restoreFocus && menuBtn && typeof menuBtn.focus === "function") {
-    menuBtn.focus();
-  }
-}
-
 export function buildSidebarMenus({ isAdmin = false, canReview = false, canValidate = false, lockInfo = {} } = {}) {
   const locked = !isAdmin && Boolean(lockInfo?.locked);
   return [
@@ -1526,7 +1543,6 @@ function navigateToMenu(menuId) {
     nextMenu = "dashboard";
   }
   appState.activeMenu = nextMenu;
-  setSidebarOpen(false, false);
   const targetHash = MENU_TO_HASH[nextMenu];
   if (targetHash && globalThis.location && globalThis.location.hash !== targetHash) {
     globalThis.location.hash = targetHash;
@@ -1574,7 +1590,7 @@ function renderActiveContent() {
     : {
         dashboard: "Beranda Dosen & Gelombang Hibah TA 2026/2027",
         admin: "Panel Admin LP2M",
-        proposal: "Usulan Hibah Penelitian & PkM (Wizard 4-Langkah MIRA)",
+        proposal: "Usulan Hibah Penelitian & PkM",
         external: "Hibah Eksternal (BIMA · BRIN · Kedaireka · Industri · Luar Negeri)",
         linker: "Tautan Penelitian / PkM ↔ Publikasi & HKI",
         execution: "Pelaksanaan, Monev & Laporan Termin",
@@ -1630,7 +1646,7 @@ function renderActiveContent() {
         <div class="card">
           <div class="card-header">
             <h2 class="card-title">${svgIcon("key")} Akun &amp; Keamanan Admin LP2M</h2>
-            <span class="badge badge-green">Sesi Resmi Admin LP2M</span>
+            <span class="badge badge-green">Admin LP2M</span>
           </div>
           <div class="alert alert-info" style="margin-bottom:0;">
             Akun <code>admin_lp2m</code> menggunakan kredensial sinkron dengan <b>VEGA Web</b>.
@@ -1660,70 +1676,70 @@ function renderApp() {
   const lockInfo = getSubmissionLockInfo(appState.catalog, appState.lecturer, isAdmin);
 
   const menus = buildSidebarMenus({ isAdmin, canReview, canValidate, lockInfo });
+  const identityMeta = isAdmin
+    ? "Admin LP2M · ITB Asia Malang"
+    : `${p.prodi || "-"} · ${p.fakultas || "-"}`;
 
   root.innerHTML = `
-    <div class="mira-shell">
-      <div class="sidebar-scrim ${appState.sidebarOpen ? "open" : ""}" id="mira-sidebar-scrim" aria-hidden="${appState.sidebarOpen ? "false" : "true"}"></div>
-      <aside class="mira-sidebar ${appState.sidebarOpen ? "open" : ""}" id="mira-sidebar" aria-label="Navigasi Samping MIRA">
-        <div class="sidebar-brand">
-          <div class="sidebar-brand-left">
-            <img src="assets/mira-emblem.png" alt="MIRA" width="38" height="38" class="mira-emblem-img" />
-            <div class="sidebar-brand-text">
-              <strong>MIRA</strong>
-              <span>Management of Institutional Research &amp; Academic-grants</span>
+    <div class="mira-app-shell">
+      <header class="mira-header">
+        ${renderConstellationStripHtml(eco)}
+
+        <div class="masthead-body">
+          <div class="container">
+            <div class="header-top">
+              <div class="brand-wrap">
+                <img src="assets/mira-emblem.png" alt="Logo MIRA" class="brand-emblem" width="44" height="44" />
+                <div class="brand-text">
+                  <h1 class="brand-title">MIRA <span class="brand-tag">Ekosistem ASTRA</span></h1>
+                  <p class="brand-sub">Portal Hibah Penelitian &amp; Pengabdian &middot; LP2M ITB Asia Malang</p>
+                </div>
+              </div>
+
+              <div class="header-controls">
+                <div class="lecturer-identity">
+                  <strong>${escHtml(p.display_name || p.name)}</strong>
+                  <span>${escHtml(identityMeta)}</span>
+                </div>
+                ${
+                  isAdmin
+                    ? `<span class="mode-pill mode-pill-emerald">Admin LP2M</span>`
+                    : `<span class="mode-pill mode-pill-sapphire">Skor SINTA 3Th: ${escHtml(formatNum(appState.lecturer.vega_track_record?.sinta_score_3yr))}</span>`
+                }
+                ${
+                  appState.localWorkflowSynced
+                    ? `<button type="button" class="btn btn-outline btn-sm" id="btn-sync-refresh" title="Tarik pembaruan data terbaru dari server lokal/LAN">${svgIcon("refresh")} Segarkan</button>`
+                    : ""
+                }
+                <button type="button" class="btn btn-outline btn-sm" id="btn-mira-logout">${svgIcon("log-out")} Keluar</button>
+              </div>
             </div>
           </div>
-          <button type="button" class="sidebar-close-btn" id="btn-close-sidebar" aria-label="Tutup menu navigasi">${svgIcon("x")}</button>
         </div>
+      </header>
 
-        <div class="sidebar-user-mini">
-          <div class="name">${escHtml(p.display_name || p.name)}</div>
-          <div class="meta">${escHtml(p.prodi || "-")} &bull; ${escHtml(p.fakultas || "-")}</div>
-        </div>
+      <main class="mira-main">
+        <div class="container">
+          <nav class="mira-nav-bar" aria-label="Menu Utama Portal MIRA">
+            ${menus
+              .map(
+                (m) => `
+              <button type="button" class="mira-nav-tab ${appState.activeMenu === m.id ? "active" : ""} ${m.locked ? "is-locked" : ""}" data-nav-menu="${m.id}" ${m.visible ? "" : 'hidden aria-hidden="true"'}>
+                ${svgIcon(m.icon)}<span>${escHtml(m.label)}</span>${m.locked ? `<span class="nav-lock-badge">${escHtml(m.lockBadge || "Ditutup")}</span>` : ""}
+              </button>`
+              )
+              .join("")}
+          </nav>
 
-        <nav class="sidebar-nav" aria-label="Menu Utama MIRA">
-          ${menus
-            .map(
-              (m) => `
-            <button type="button" class="nav-item ${appState.activeMenu === m.id ? "active" : ""} ${m.locked ? "is-locked" : ""}" data-nav-menu="${m.id}" ${m.visible ? "" : 'hidden aria-hidden="true"'}>
-              ${svgIcon(m.icon)}<span>${escHtml(m.label)}</span>${m.locked ? `<span class="badge badge-slate nav-lock-badge">${escHtml(m.lockBadge || "Ditutup")}</span>` : ""}
-            </button>`
-            )
-            .join("")}
-        </nav>
-
-        <div class="sidebar-footer">
-          <div class="sidebar-eco-heading">Ekosistem ASTRA (4 Portal)</div>
-          ${renderAppSwitcherHtml(eco, "drawer")}
-          <button type="button" class="btn btn-outline btn-sm btn-block" id="btn-mira-logout">${svgIcon("log-out")} Keluar Akun</button>
-        </div>
-      </aside>
-
-      <div class="mira-main-wrap">
-        <header class="mira-topbar">
-          <div class="topbar-left">
-            <button type="button" class="mobile-menu-btn" id="btn-mobile-menu" aria-expanded="${appState.sidebarOpen ? "true" : "false"}" aria-controls="mira-sidebar" aria-label="Buka menu navigasi">${svgIcon("menu")} Menu</button>
-            <div>
-              <div class="topbar-title" id="mira-topbar-title">Beranda Dosen</div>
-              <div class="topbar-sub">LP2M Institut Teknologi dan Bisnis Asia Malang &bull; Terhubung VEGA &amp; LYRA</div>
-            </div>
+          <div class="mira-page-head">
+            <h2 class="mira-page-title" id="mira-topbar-title">Beranda Dosen</h2>
           </div>
-          <div class="topbar-right">
-            ${renderAppSwitcherHtml(eco, "topbar")}
-            ${
-              appState.localWorkflowSynced
-                ? `<button type="button" class="btn btn-outline btn-sm" id="btn-sync-refresh" title="Tarik pembaruan data terbaru dari server lokal/LAN">${svgIcon("refresh")} Segarkan</button>`
-                : ""
-            }
-            ${
-              isAdmin
-                ? `<span class="badge badge-green">Mode Eksekutif LP2M</span>`
-                : `<span class="badge badge-gold">Skor SINTA 3Th: ${escHtml(formatNum(appState.lecturer.vega_track_record?.sinta_score_3yr))}</span>`
-            }
-          </div>
-        </header>
-        <main class="mira-content" id="mira-main-content"></main>
-      </div>
+
+          <div class="mira-content" id="mira-main-content"></div>
+        </div>
+      </main>
+
+      ${renderPortalFooterHtml(eco)}
     </div>
   `;
 
@@ -1732,18 +1748,6 @@ function renderApp() {
       const mId = btn.getAttribute("data-nav-menu");
       navigateToMenu(mId);
     });
-  });
-
-  root.querySelector("#btn-mobile-menu")?.addEventListener("click", () => {
-    setSidebarOpen(!appState.sidebarOpen, false);
-  });
-
-  root.querySelector("#btn-close-sidebar")?.addEventListener("click", () => {
-    setSidebarOpen(false, true);
-  });
-
-  root.querySelector("#mira-sidebar-scrim")?.addEventListener("click", () => {
-    setSidebarOpen(false, true);
   });
 
   root.querySelector("#btn-sync-refresh")?.addEventListener("click", async () => {
@@ -1776,7 +1780,6 @@ function renderApp() {
     appState.reviewState = null;
     appState.validatorState = null;
     appState.adminRoleDraft = null;
-    setSidebarOpen(false, false);
     if (globalThis.location) {
       globalThis.location.hash = "#/dashboard";
     }
@@ -1830,15 +1833,6 @@ if (typeof window !== "undefined") {
       appState.activeMenu = target;
       renderActiveContent();
       syncFromLocalServerAndRefresh(target);
-    }
-  });
-
-  window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && appState.sidebarOpen) {
-      const modalOpen = Boolean(document.getElementById("mira-modal-root")?.innerHTML?.trim());
-      if (!modalOpen) {
-        setSidebarOpen(false, true);
-      }
     }
   });
 }

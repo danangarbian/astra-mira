@@ -830,14 +830,14 @@ export function buildPrintableProposalHtml(draftOrSub, grantCall = null, catalog
   return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8" />
     <title>Ringkasan Kompilasi Usulan MIRA — ${escHtml(draft?.title || "Draf")}</title>
     <style>
-      body{font-family:Segoe UI,Arial,sans-serif;font-size:12.5px;color:#0f172a;padding:24px;max-width:900px;margin:0 auto;line-height:1.5;}
-      h1{font-size:18px;color:#1e3a8a;margin:0 0 4px;}
-      h3{font-size:14px;color:#1e3a8a;margin:16px 0 6px;border-left:4px solid #f59e0b;padding-left:8px;}
-      .sub{color:#475569;margin-bottom:14px;border-bottom:2px solid #f59e0b;padding-bottom:8px;}
+      body{font-family:"Plus Jakarta Sans","Segoe UI",Arial,sans-serif;font-size:12.5px;color:#0f172a;padding:24px;max-width:900px;margin:0 auto;line-height:1.5;}
+      h1{font-size:18px;color:#0f172a;margin:0 0 4px;}
+      h3{font-size:14px;color:#1b3b6f;margin:16px 0 6px;border-bottom:1px solid #e2e6ee;padding-bottom:4px;}
+      .sub{color:#475569;margin-bottom:14px;border-bottom:1px solid #cbd5e1;padding-bottom:8px;}
       table{width:100%;border-collapse:collapse;margin:8px 0 14px;}
       th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;vertical-align:top;}
-      th{background:#f1f5f9;color:#0f172a;}
-      .print-btn{padding:8px 14px;background:#1d4ed8;color:#fff;border:none;border-radius:6px;font-weight:700;cursor:pointer;}
+      th{background:#f8fafc;color:#0f172a;}
+      .print-btn{padding:8px 14px;background:#1b3b6f;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;}
       .url-txt{word-break:break-all;font-size:11.5px;color:#334155;}
       @media print{.no-print{display:none;}body{padding:0;}}
     </style></head><body>

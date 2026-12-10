@@ -288,7 +288,7 @@ export function renderOutputLinkerPage(container, ctx) {
 
                 ${
                   dbLinked.length > 0 || userLinked.length > 0
-                    ? `<div style="margin-top:10px;padding:8px 10px;background:#f0fdf4;border:1px solid #86efac;border-radius:var(--radius-sm);font-size:12.5px;">
+                    ? `<div style="margin-top:10px;padding:10px 12px;background:var(--emerald-tint);border:1px solid var(--emerald-border);border-radius:var(--radius-sm);font-size:12.5px;">
                         <b>Luaran Tertaut:</b>
                         <ul style="margin:4px 0 0 18px;padding:0;">
                           ${dbLinked.map((dp) => `<li>[LP2M DB] <b>${escHtml(dp.title)}</b> (${escHtml(dp.year || "-")}, ${escHtml(dp.venue || "-")})</li>`).join("")}
@@ -300,7 +300,7 @@ export function renderOutputLinkerPage(container, ctx) {
 
                 ${
                   showRecs && recs.length > 0
-                    ? `<div style="margin-top:10px;padding:8px 10px;background:var(--mira-gold-soft);border:1px solid #f59e0b;border-radius:var(--radius-sm);font-size:12.5px;">
+                    ? `<div style="margin-top:10px;padding:10px 12px;background:var(--amber-tint);border:1px solid var(--amber-border);border-radius:var(--radius-sm);font-size:12.5px;">
                         <b>Rekomendasi Kemiripan Judul:</b>
                         ${recs
                           .map(
