@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-09T08:27:57Z",
+  "generated_at": "2026-12-14T12:51:33Z",
   "institution": {
     "name": "Institut Teknologi dan Bisnis Asia Malang",
     "code": "072023",
@@ -17,59 +17,62 @@
   },
   "cycle_schedule": {
     "schema_version": "1.0",
+    "period_id": "003",
     "academic_year": "2026/2027",
-    "mode": "calendar",
+    "period_start": "2026-12-06",
+    "period_end": "2026-12-19",
+    "mode": "auto",
     "override_phase": "submission",
-    "updated_at": "2026-09-01T00:00:00Z",
+    "updated_at": "2026-12-14T04:44:30Z",
     "phases": {
       "submission": {
-        "start": "2026-09-01",
-        "end": "2026-10-15",
+        "start": "2026-12-06",
+        "end": "2026-12-19",
         "label": "Penerimaan Usulan"
       },
       "desk_eval": {
-        "start": "2026-10-16",
-        "end": "2026-10-22",
+        "start": "2026-12-13",
+        "end": "2026-12-19",
         "label": "Desk Evaluation LP2M"
       },
       "review": {
-        "start": "2026-10-23",
-        "end": "2026-11-05",
+        "start": "2026-12-06",
+        "end": "2026-12-19",
         "label": "Blind Review Substansi"
       },
       "validation": {
         "start": "2026-11-06",
-        "end": "2026-11-12",
+        "end": "2026-12-19",
         "label": "Validasi RAB & Penetapan WR I"
       },
       "contract_t1": {
-        "start": "2026-11-13",
-        "end": "2026-11-20",
+        "start": "2026-12-06",
+        "end": "2026-12-19",
         "label": "Kontrak & Pencairan Termin 1 (70%)"
       },
       "execution": {
-        "start": "2026-11-21",
+        "start": "2026-12-06",
         "end": "2027-01-31",
         "label": "Pelaksanaan Hibah & Logbook"
       },
       "progress_report": {
-        "start": "2027-02-01",
-        "end": "2027-02-10",
+        "start": "2026-12-06",
+        "end": "2026-12-19",
         "label": "Unggah Laporan Kemajuan"
       },
       "monev": {
-        "start": "2027-02-11",
-        "end": "2027-02-15",
+        "start": "2026-12-06",
+        "end": "2026-12-19",
         "label": "Monitoring & Evaluasi (Monev)"
       },
       "semhas": {
-        "start": "2027-04-15",
-        "end": "2027-05-15",
+        "start": "2026-12-06",
+        "end": "2026-12-19",
         "label": "Seminar Hasil (Semhas)"
       },
       "final_report_t2": {
-        "start": "2027-05-16",
-        "end": "2027-06-15",
+        "start": "2026-12-06",
+        "end": "2026-12-19",
         "label": "Laporan Akhir, Luaran & Termin 2 (30%)"
       }
     }
@@ -83,7 +86,7 @@
       "funding_source": "internal",
       "academic_period_id": 1,
       "scheme_name": "Penelitian Dosen Internal",
-      "max_budget_idr": 7000000,
+      "max_budget_idr": 12500000,
       "min_students": 2,
       "requires_partner": 0,
       "termin_1_percent": 70,
@@ -104,8 +107,12 @@
       "max_member_proposals": 2,
       "created_by": null,
       "created_at": "2026-12-05 08:56:18",
-      "updated_at": "2026-12-07 16:32:58",
-      "passing_score": 450
+      "updated_at": "2026-12-14 03:44:14",
+      "passing_score": null,
+      "period_code": "003",
+      "period_label": "TA 2026/2027",
+      "period_start_on": "2026-09-01",
+      "period_end_on": "2027-08-31"
     },
     {
       "id": 2,
@@ -115,7 +122,7 @@
       "funding_source": "internal",
       "academic_period_id": 1,
       "scheme_name": "PkM Kemitraan Internal",
-      "max_budget_idr": 7000000,
+      "max_budget_idr": 7500000,
       "min_students": 2,
       "requires_partner": 1,
       "termin_1_percent": 70,
@@ -136,8 +143,2510 @@
       "max_member_proposals": 2,
       "created_by": null,
       "created_at": "2026-12-05 08:56:18",
-      "updated_at": "2026-12-07 16:32:59",
-      "passing_score": 450
+      "updated_at": "2026-12-14 03:44:14",
+      "passing_score": null,
+      "period_code": "003",
+      "period_label": "TA 2026/2027",
+      "period_start_on": "2026-09-01",
+      "period_end_on": "2027-08-31"
+    }
+  ],
+  "scheme_groups": {
+    "research": [
+      {
+        "code": "PP",
+        "name": "Penelitian Pemula (PP)",
+        "label": "Penelitian Pemula (PP)",
+        "domain": "research",
+        "target_output": "Laporan penelitian, jurnal nasional terakreditasi Sinta 5-6",
+        "max_budget_idr": 2000000,
+        "default_output_type": "Jurnal Nasional Terakreditasi SINTA 5–6"
+      },
+      {
+        "code": "PM",
+        "name": "Penelitian Madya (PM)",
+        "label": "Penelitian Madya (PM)",
+        "domain": "research",
+        "target_output": "Laporan penelitian, jurnal nasional terakreditasi Sinta 3-4",
+        "max_budget_idr": 3000000,
+        "default_output_type": "Jurnal Nasional Terakreditasi SINTA 3–4"
+      },
+      {
+        "code": "PPK",
+        "name": "Penelitian Peningkatan Kompetensi (PPK)",
+        "label": "Penelitian Peningkatan Kompetensi (PPK)",
+        "domain": "research",
+        "target_output": "Laporan penelitian, jurnal nasional terakreditasi Sinta 1-2, Jurnal Internasional Terindeks DOAJ, Jurnal Internasional Bereputasi Scopus/WoS",
+        "max_budget_idr": 4000000,
+        "default_output_type": "Jurnal Nasional Terakreditasi SINTA 1–2"
+      },
+      {
+        "code": "PKI",
+        "name": "Penelitian Kolaborasi Internasional (PKI)",
+        "label": "Penelitian Kolaborasi Internasional (PKI)",
+        "domain": "research",
+        "target_output": "Laporan penelitian, Jurnal Internasional Bereputasi Scopus/WoS, MoU/MoA Kolaborasi",
+        "max_budget_idr": 12500000,
+        "default_output_type": "Jurnal Internasional Bereputasi (Scopus Q1)"
+      }
+    ],
+    "pkm": [
+      {
+        "code": "PKMP",
+        "name": "Program Kemitraan Masyarakat Pemula (PKMP)",
+        "label": "Program Kemitraan Masyarakat Pemula (PKMP)",
+        "domain": "pkm",
+        "target_output": "Laporan pengabdian",
+        "max_budget_idr": 1500000,
+        "default_output_type": "Teknologi Tepat Guna / Produk Terapan Mitra"
+      },
+      {
+        "code": "PKM",
+        "name": "Program Kemitraan Masyarakat (PKM)",
+        "label": "Program Kemitraan Masyarakat (PKM)",
+        "domain": "pkm",
+        "target_output": "Laporan pengabdian, jurnal nasional terakreditasi Sinta 1-6",
+        "max_budget_idr": 2000000,
+        "default_output_type": "Jurnal Nasional Terakreditasi SINTA 3–4"
+      },
+      {
+        "code": "PKMI",
+        "name": "PKM Kolaborasi Internasional (PKMI)",
+        "label": "PKM Kolaborasi Internasional (PKMI)",
+        "domain": "pkm",
+        "target_output": "Laporan pengabdian, jurnal internasional pengabdian masyarakat",
+        "max_budget_idr": 7500000,
+        "default_output_type": "Jurnal Internasional / Open Access (DOAJ)"
+      }
+    ]
+  },
+  "faculty_prodi_map": {
+    "Fakultas Teknologi dan Desain": [
+      "Teknik Informatika",
+      "Sistem Komputer",
+      "Desain Komunikasi Visual"
+    ],
+    "Fakultas Ekonomi dan Bisnis": [
+      "Akuntansi",
+      "Manajemen"
+    ],
+    "Magister Manajemen": [
+      "Magister Manajemen"
+    ]
+  },
+  "science_taxonomy": [
+    {
+      "rumpun": "Rumpun Ilmu Formal",
+      "pohon": "Komputer",
+      "cabang": "Ilmu Komputer atau Informatika"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Formal",
+      "pohon": "Komputer",
+      "cabang": "Manajemen Basis Data"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Formal",
+      "pohon": "Komputer",
+      "cabang": "Rekayasa Teknologi Informasi"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Formal",
+      "pohon": "Komputer",
+      "cabang": "Teknologi Informasi"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Formal",
+      "pohon": "Matematika",
+      "cabang": "Matematika Terapan"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Humaniora",
+      "pohon": "Seni",
+      "cabang": "Film dan Televisi"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Humaniora",
+      "pohon": "Seni",
+      "cabang": "Kajian Seni"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Humaniora",
+      "pohon": "Seni",
+      "cabang": "Penciptaan Seni"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Humaniora",
+      "pohon": "Seni",
+      "cabang": "Seni Rupa"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Sosial",
+      "pohon": "Ekonomi",
+      "cabang": "Ekonomi"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Sosial",
+      "pohon": "Psikologi",
+      "cabang": "Psikologi"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Terapan",
+      "pohon": "Arsitektur, Desain, dan Perencanaan - Desain",
+      "cabang": "Desain Komunikasi Visual"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Terapan",
+      "pohon": "Bisnis - Bisnis",
+      "cabang": "Manajemen dan Kewirausahaan"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Terapan",
+      "pohon": "Bisnis - Ilmu atau Sains Akuntansi",
+      "cabang": "Akuntansi"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Terapan",
+      "pohon": "Bisnis - Ilmu atau Sains Akuntansi",
+      "cabang": "Ilmu atau Sains Akuntansi"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Terapan",
+      "pohon": "Bisnis - Ilmu atau Sains Manajemen",
+      "cabang": "Ilmu atau Sains Manajemen"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Terapan",
+      "pohon": "Bisnis - Ilmu atau Sains Manajemen",
+      "cabang": "Manajemen"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Terapan",
+      "pohon": "Bisnis - Ilmu atau Sains Manajemen",
+      "cabang": "Manajemen Keuangan"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Terapan",
+      "pohon": "Bisnis - Ilmu atau Sains Manajemen",
+      "cabang": "Manajemen Pemasaran"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Terapan",
+      "pohon": "Bisnis - Ilmu atau Sains Manajemen",
+      "cabang": "Manajemen Sumber Daya Manusia"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Terapan",
+      "pohon": "Bisnis - Ilmu atau Sains Manajemen",
+      "cabang": "Pemasaran, Inovasi dan Teknologi"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Terapan",
+      "pohon": "Pendidikan",
+      "cabang": "Pendidikan Ekonomi"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Terapan",
+      "pohon": "Pendidikan",
+      "cabang": "Pendidikan Matematika"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Terapan",
+      "pohon": "Pendidikan",
+      "cabang": "Teknologi Pendidikan"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Terapan",
+      "pohon": "Teknik atau Rekayasa",
+      "cabang": "Rekayasa Elektro"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Terapan",
+      "pohon": "Teknik atau Rekayasa",
+      "cabang": "Rekayasa Fisika"
+    },
+    {
+      "rumpun": "Rumpun Ilmu Terapan",
+      "pohon": "Teknik atau Rekayasa - Rekayasa Komputer",
+      "cabang": "Teknologi Rekayasa Jaringan"
+    }
+  ],
+  "institutional_roadmaps": [
+    {
+      "code": "RM-ITB-ASIA-01",
+      "title": "Transformasi Digital, Kecerdasan Buatan & Sistem Informasi Cerdas",
+      "domain": "integrated",
+      "period": "2025-2040"
+    },
+    {
+      "code": "RM-ITB-ASIA-02",
+      "title": "Kewirausahaan Inovatif, Penguatan UMKM & Ekonomi Kreatif",
+      "domain": "integrated",
+      "period": "2025-2040"
+    },
+    {
+      "code": "RM-ITB-ASIA-03",
+      "title": "Tata Kelola Bisnis, Keuangan Berkelanjutan & Akuntansi Digital",
+      "domain": "integrated",
+      "period": "2025-2040"
+    },
+    {
+      "code": "RM-ITB-ASIA-04",
+      "title": "Desain Komunikasi Visual, Industri Kreatif & Budaya Lokal",
+      "domain": "integrated",
+      "period": "2025-2040"
+    },
+    {
+      "code": "RM-ITB-ASIA-05",
+      "title": "Pemberdayaan Masyarakat, Desa Digital & Ketahanan Sosial-Ekonomi",
+      "domain": "integrated",
+      "period": "2025-2040"
+    },
+    {
+      "code": "RM-ITB-ASIA-06",
+      "title": "Pendidikan Tinggi Adaptif, Literasi Digital & Pengembangan SDM",
+      "domain": "integrated",
+      "period": "2025-2040"
+    },
+    {
+      "code": "RM-ITB-ASIA-07",
+      "title": "Teknologi Hijau, Lingkungan & Pembangunan Berkelanjutan (SDGs)",
+      "domain": "integrated",
+      "period": "2025-2040"
+    }
+  ],
+  "partners": [
+    {
+      "id": 143,
+      "partner_code": "LPPM-PARTNER-000143",
+      "name": "22 Sport Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 105,
+      "partner_code": "LPPM-PARTNER-000105",
+      "name": "Akadasia Pte. Ltd, Singapore",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 2,
+      "partner_code": "LPPM-PARTNER-000002",
+      "name": "Akademi Komunitas Toyota Indonesia",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 187,
+      "partner_code": "LPPM-PARTNER-000187",
+      "name": "Aliansi Pengelola Jurnal Berintegritas Indonesia (Aljebi)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 5,
+      "partner_code": "LPPM-PARTNER-000005",
+      "name": "American Public University System, Inc.,",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 92,
+      "partner_code": "LPPM-PARTNER-000092",
+      "name": "APTIKOM",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 216,
+      "partner_code": "KERMA-NAT-0216",
+      "name": "Asosiasi Pendidikan Tinggi Informatika dan Komputer (APTIKOM)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 219,
+      "partner_code": "KERMA-NAT-0219",
+      "name": "Asosiasi Pengelola Jurnal Informatik dan Komputer (APJIKOM)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 52,
+      "partner_code": "LPPM-PARTNER-000052",
+      "name": "Badan Otonom Himpunan Pengusaha Muda Indonesia Womenpreneur Badan Pengurus Daerah Jawa Timur (Banom Womenpreneur BPD HIPMI Jatim)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 160,
+      "partner_code": "LPPM-PARTNER-000160",
+      "name": "Bebek Duro 17",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 223,
+      "partner_code": "KERMA-NAT-0223",
+      "name": "BeSS Resort & Waterpark Hotel and Convention",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 55,
+      "partner_code": "LPPM-PARTNER-000055",
+      "name": "BMKG Kabupaten Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 227,
+      "partner_code": "KERMA-NAT-0227",
+      "name": "BNI Cabang Pasar Besar",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 159,
+      "partner_code": "LPPM-PARTNER-000159",
+      "name": "Bucan",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 54,
+      "partner_code": "LPPM-PARTNER-000054",
+      "name": "Cambodia University of Science and Technology Kamboja",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 192,
+      "partner_code": "LPPM-PARTNER-000192",
+      "name": "Coban Kedung Darmo",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 50,
+      "partner_code": "LPPM-PARTNER-000050",
+      "name": "CV Altiora Advanced Edutech",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 190,
+      "partner_code": "LPPM-PARTNER-000190",
+      "name": "CV Sanggar Indonesia",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 154,
+      "partner_code": "LPPM-PARTNER-000154",
+      "name": "CV. Mumtaz Sejahtera",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 40,
+      "partner_code": "LPPM-PARTNER-000040",
+      "name": "Desa Kasri",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 37,
+      "partner_code": "LPPM-PARTNER-000037",
+      "name": "Desa Kesamben",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 28,
+      "partner_code": "LPPM-PARTNER-000028",
+      "name": "Desa Pesanggrahan",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 174,
+      "partner_code": "LPPM-PARTNER-000174",
+      "name": "Desa Senggreng",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 6,
+      "partner_code": "LPPM-PARTNER-000006",
+      "name": "Desa Sumberejo",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 212,
+      "partner_code": "KERMA-NAT-0212",
+      "name": "Desa Sumberejo Batu",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 191,
+      "partner_code": "LPPM-PARTNER-000191",
+      "name": "Dicoding Indonesia",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 88,
+      "partner_code": "LPPM-PARTNER-000088",
+      "name": "DINKES Kota Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 25,
+      "partner_code": "LPPM-PARTNER-000025",
+      "name": "DP3AP2KB",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 165,
+      "partner_code": "LPPM-PARTNER-000165",
+      "name": "D’Pizza Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 80,
+      "partner_code": "LPPM-PARTNER-000080",
+      "name": "Elecomp Indonesia",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 79,
+      "partner_code": "LPPM-PARTNER-000079",
+      "name": "Excito Haunted House",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 108,
+      "partner_code": "LPPM-PARTNER-000108",
+      "name": "Faculty of Computing and Meta-Technology Universiti Pendidikan Sultan Idris, Malaysia",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 41,
+      "partner_code": "LPPM-PARTNER-000041",
+      "name": "Fak Ilmu Pendidikan Univ. Hasyim Asy'ari Tebuireng Jombang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 97,
+      "partner_code": "LPPM-PARTNER-000097",
+      "name": "Fakultas Bisnis dan Desain Kreatif Institut Bisnis dan Teknologi Indonesia (INSTIKI BALI)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 179,
+      "partner_code": "LPPM-PARTNER-000179",
+      "name": "Fakultas Ilmu Pendidikan Univ. Hasyim Asy'ari Tebuireng Jombang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 166,
+      "partner_code": "LPPM-PARTNER-000166",
+      "name": "Fakultas Teknik Elektro dan Teknologi Informasi Institut Teknologi Adhi Tama Surabaya (ITATS Surabaya)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 98,
+      "partner_code": "LPPM-PARTNER-000098",
+      "name": "Fakultas Teknologi dan Informatika Institut Bisnis dan Teknologi Indonesia (INSTIKI BALI)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 30,
+      "partner_code": "LPPM-PARTNER-000030",
+      "name": "Fakultas Teknologi Elektro dan Informatika Cerdas Institut Teknologi Sepuluh Nopember",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 185,
+      "partner_code": "LPPM-PARTNER-000185",
+      "name": "Firma Wajib Pajak",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 66,
+      "partner_code": "LPPM-PARTNER-000066",
+      "name": "Grand Mercure Malang Mirama",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 101,
+      "partner_code": "LPPM-PARTNER-000101",
+      "name": "Hatyai University Thailand",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 78,
+      "partner_code": "LPPM-PARTNER-000078",
+      "name": "Historyka.ID",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 220,
+      "partner_code": "KERMA-NAT-0220",
+      "name": "Hotel Harper Kupang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 224,
+      "partner_code": "KERMA-NAT-0224",
+      "name": "Ikatan Konsultan Pajak Indonesia (IKPI)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 112,
+      "partner_code": "LPPM-PARTNER-000112",
+      "name": "Iloilo Science and Technology University (ISAT U)",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 221,
+      "partner_code": "KERMA-NAT-0221",
+      "name": "Impact Plus Media (MOA)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 11,
+      "partner_code": "LPPM-PARTNER-000011",
+      "name": "Indonesian Chef Association",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 114,
+      "partner_code": "LPPM-PARTNER-000114",
+      "name": "Inkubator Bisnis P2KIB - BPU UNISMA",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 138,
+      "partner_code": "LPPM-PARTNER-000138",
+      "name": "Inpidea 2D Digital Animation Malaysia",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 26,
+      "partner_code": "LPPM-PARTNER-000026",
+      "name": "Inspidea Digital 2D Animation Malaysia",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 239,
+      "partner_code": "KERMA-INT-0239",
+      "name": "Inspidea Malaysia",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 133,
+      "partner_code": "LPPM-PARTNER-000133",
+      "name": "Institut Bisnis dan Teknologi Indonesia (Instiki Bali)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 99,
+      "partner_code": "LPPM-PARTNER-000099",
+      "name": "Institut Bisnis dan Teknologi Indonesia (INSTIKI)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 89,
+      "partner_code": "LPPM-PARTNER-000089",
+      "name": "Institut Teknologi & Bisnis Nobel Indonesia",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 10,
+      "partner_code": "LPPM-PARTNER-000010",
+      "name": "Institut Teknologi dan Bisnis Widya Gama Lumajang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 53,
+      "partner_code": "LPPM-PARTNER-000053",
+      "name": "Institut Teknologi dan Sains Mandala",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 32,
+      "partner_code": "LPPM-PARTNER-000032",
+      "name": "Institut Teknologi Sepuluh Nopember (ITS Surabaya)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 248,
+      "partner_code": "KERMA-INT-0248",
+      "name": "Intact Base (Taiwan - Indonesia)",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 234,
+      "partner_code": "KERMA-INT-0234",
+      "name": "ISAT U, Philippines",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 150,
+      "partner_code": "LPPM-PARTNER-000150",
+      "name": "ITB Sarana Global Tangerang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 131,
+      "partner_code": "LPPM-PARTNER-000131",
+      "name": "Jago Ternak",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 175,
+      "partner_code": "LPPM-PARTNER-000175",
+      "name": "JCI East Java",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 115,
+      "partner_code": "LPPM-PARTNER-000115",
+      "name": "Jixanindo Prima Consulting",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 171,
+      "partner_code": "LPPM-PARTNER-000171",
+      "name": "Jurnal Capital Universitas PGRI Madiun",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 86,
+      "partner_code": "LPPM-PARTNER-000086",
+      "name": "JV Partner Indonesia",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 161,
+      "partner_code": "LPPM-PARTNER-000161",
+      "name": "Kaisty Ecoprint",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 198,
+      "partner_code": "KERMA-NAT-0198",
+      "name": "Kali Cemplong",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 125,
+      "partner_code": "LPPM-PARTNER-000125",
+      "name": "Kampung Wisata De Berran",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 95,
+      "partner_code": "LPPM-PARTNER-000095",
+      "name": "Kantor Akuntan Publik Drs. Suprihadi & Rekan Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 180,
+      "partner_code": "LPPM-PARTNER-000180",
+      "name": "Kantor Kerjasama dan Urusan Internasional Universitas Kristen Petra",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 222,
+      "partner_code": "KERMA-NAT-0222",
+      "name": "Kemalang Interior (MOA)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 189,
+      "partner_code": "LPPM-PARTNER-000189",
+      "name": "Kemenristekdikti",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 60,
+      "partner_code": "LPPM-PARTNER-000060",
+      "name": "Kolej Komuniti Arau",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 167,
+      "partner_code": "LPPM-PARTNER-000167",
+      "name": "KPU Kota Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 22,
+      "partner_code": "LPPM-PARTNER-000022",
+      "name": "Kunkwan International Mandarin Training Centre Malaysia",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 130,
+      "partner_code": "LPPM-PARTNER-000130",
+      "name": "Kunkwan International Mandarin Training Malaysia",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 110,
+      "partner_code": "LPPM-PARTNER-000110",
+      "name": "Lembaga Sertifikasi Profesi Ekonomi dan Bisnis Kreatif",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 90,
+      "partner_code": "LPPM-PARTNER-000090",
+      "name": "Lembaga Sertifikasi Profesi Informatika",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 38,
+      "partner_code": "LPPM-PARTNER-000038",
+      "name": "LKP Andalas Trenggalek",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 49,
+      "partner_code": "LPPM-PARTNER-000049",
+      "name": "Malang Creative Center",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 210,
+      "partner_code": "KERMA-NAT-0210",
+      "name": "Malang Creative Center (MCC)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 1,
+      "partner_code": "LPPM-PARTNER-000001",
+      "name": "Malang Creative Fusion",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 214,
+      "partner_code": "KERMA-NAT-0214",
+      "name": "MI Hidayatullah Pringu Bululawang Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Sekolah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Sekolah"
+    },
+    {
+      "id": 31,
+      "partner_code": "LPPM-PARTNER-000031",
+      "name": "Mickrotik Academy",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 85,
+      "partner_code": "LPPM-PARTNER-000085",
+      "name": "Mie Mami",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 4,
+      "partner_code": "LPPM-PARTNER-000004",
+      "name": "MO's Entertainment",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 42,
+      "partner_code": "LPPM-PARTNER-000042",
+      "name": "MUI Kota Batu",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 151,
+      "partner_code": "LPPM-PARTNER-000151",
+      "name": "Nanhua University Taiwan",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 18,
+      "partner_code": "LPPM-PARTNER-000018",
+      "name": "National Central University Taoyuan Taiwan",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 17,
+      "partner_code": "LPPM-PARTNER-000017",
+      "name": "National Taiwan Ocean University (NTOU)",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 195,
+      "partner_code": "LPPM-PARTNER-000195",
+      "name": "Ngalam Innovation HUB",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 206,
+      "partner_code": "KERMA-NAT-0206",
+      "name": "Nortis Academy",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 242,
+      "partner_code": "KERMA-INT-0242",
+      "name": "NTOU (National Taiwan Ocean University)",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 144,
+      "partner_code": "LPPM-PARTNER-000144",
+      "name": "Nueva Ecija University of Science and Technology (NEUST)",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 231,
+      "partner_code": "KERMA-INT-0231",
+      "name": "Nueva Ecija University of Science and Technology, Philipphine",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 82,
+      "partner_code": "LPPM-PARTNER-000082",
+      "name": "Orbits Club & Co-Working Space",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 204,
+      "partner_code": "KERMA-NAT-0204",
+      "name": "Orbits Club & Coworking",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 48,
+      "partner_code": "LPPM-PARTNER-000048",
+      "name": "Outlet Es Teh Poci",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 228,
+      "partner_code": "KERMA-INT-0228",
+      "name": "Pangasinan State University",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 128,
+      "partner_code": "LPPM-PARTNER-000128",
+      "name": "Pelanusa (Pelangi Nusantara)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 83,
+      "partner_code": "LPPM-PARTNER-000083",
+      "name": "Pemerintah Desa Giripurno",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 3,
+      "partner_code": "LPPM-PARTNER-000003",
+      "name": "Pemerintah Kabupaten Lamandau",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 211,
+      "partner_code": "KERMA-NAT-0211",
+      "name": "Pemerintahan Desa Plaosan",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 12,
+      "partner_code": "LPPM-PARTNER-000012",
+      "name": "Pemerintahan Desa Plaosan, Kecamatan Wonosari, Kabupaten Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 213,
+      "partner_code": "KERMA-NAT-0213",
+      "name": "Pemerintahan Kabupaten Lamandau",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 136,
+      "partner_code": "LPPM-PARTNER-000136",
+      "name": "Penerbit Literasi Nusantara (Litnus)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 203,
+      "partner_code": "KERMA-NAT-0203",
+      "name": "Perkumpulan Sosial Ekonomi Akselerator Lab",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 84,
+      "partner_code": "LPPM-PARTNER-000084",
+      "name": "Perkumpulan Sosial Ekonomi Akselerator LAB (SEAL)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 173,
+      "partner_code": "LPPM-PARTNER-000173",
+      "name": "Piranha Smart Center",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Sekolah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Sekolah"
+    },
+    {
+      "id": 207,
+      "partner_code": "KERMA-NAT-0207",
+      "name": "PKBM Kartini",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Sekolah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Sekolah"
+    },
+    {
+      "id": 27,
+      "partner_code": "LPPM-PARTNER-000027",
+      "name": "PMI Kota Batu",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 215,
+      "partner_code": "KERMA-NAT-0215",
+      "name": "Politeknik Angkatan Darat (POLTEKAD)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 158,
+      "partner_code": "LPPM-PARTNER-000158",
+      "name": "Politeknik Melaka Malaysia",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 233,
+      "partner_code": "KERMA-INT-0233",
+      "name": "Politeknik Merlimau Malaysia",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 232,
+      "partner_code": "KERMA-INT-0232",
+      "name": "Politeknik Mersing Johor Malaysia",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 62,
+      "partner_code": "LPPM-PARTNER-000062",
+      "name": "Politeknik Negeri Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 9,
+      "partner_code": "LPPM-PARTNER-000009",
+      "name": "Politeknik Praktisi Bandung",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 59,
+      "partner_code": "LPPM-PARTNER-000059",
+      "name": "Politeknik Sandakan Sabah",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 103,
+      "partner_code": "LPPM-PARTNER-000103",
+      "name": "Politeknik Sultan Abdul Halim Mu'adzam Shah",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 229,
+      "partner_code": "KERMA-INT-0229",
+      "name": "Politeknik Sultan Azlan Syah",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 235,
+      "partner_code": "KERMA-INT-0235",
+      "name": "Politeknik Tuanku Sultanah Bahiyah Malaysia",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 58,
+      "partner_code": "LPPM-PARTNER-000058",
+      "name": "Politeknik Tuanku Syed Sirajuddin",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 135,
+      "partner_code": "LPPM-PARTNER-000135",
+      "name": "Politeknik Tuanku Syed Sirajuddin (PTSS)",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 230,
+      "partner_code": "KERMA-INT-0230",
+      "name": "Politeknik Tuanku Syed Sirajuddin (PTSS), Malaysia",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 61,
+      "partner_code": "LPPM-PARTNER-000061",
+      "name": "Pondok Pesantren Yatim Dhuafa Al- Ikhlas Singosari Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 197,
+      "partner_code": "KERMA-NAT-0197",
+      "name": "PPYD Al-Ikhlas Singosari malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Sekolah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Sekolah"
+    },
+    {
+      "id": 134,
+      "partner_code": "LPPM-PARTNER-000134",
+      "name": "Prodi S1 Pendidikan Teknik Informatika Department Teknik Elektro dan Informatika Universitas Negeri Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 177,
+      "partner_code": "LPPM-PARTNER-000177",
+      "name": "Program Studi Akuntansi Fakultas Ekonomi dan Bisnis Universiats Multi Data Palembang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 178,
+      "partner_code": "LPPM-PARTNER-000178",
+      "name": "Program Studi Manajemen Fakultas Ekonomi dan Bisnis Universitas Multi Data Palembang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 176,
+      "partner_code": "LPPM-PARTNER-000176",
+      "name": "Program Studi Pendidikan Matematika Fakultas Ilmu Pendidikan Universitas Hasyim Asy'ari Tebu Ireng Jombang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 140,
+      "partner_code": "LPPM-PARTNER-000140",
+      "name": "Program Studi S1 Teknik Informatika Department Teknik Elektro dan Informatika Universitas Negeri Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 139,
+      "partner_code": "LPPM-PARTNER-000139",
+      "name": "Program Studi S3 Teknik Elektro dan Informatika Department Teknik Elektro dan Informatika Universitas Negeri Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 8,
+      "partner_code": "LPPM-PARTNER-000008",
+      "name": "PT Buku Loka Literasi Bangsa",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 93,
+      "partner_code": "LPPM-PARTNER-000093",
+      "name": "PT Cyberindo Aditama",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 7,
+      "partner_code": "LPPM-PARTNER-000007",
+      "name": "PT Demi Indonesia Wasesayasa (Disway Malang)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 81,
+      "partner_code": "LPPM-PARTNER-000081",
+      "name": "PT Elecomp Indonesia",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 202,
+      "partner_code": "KERMA-NAT-0202",
+      "name": "PT Gleamore Digital Indonesia",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 87,
+      "partner_code": "LPPM-PARTNER-000087",
+      "name": "PT Gleamore Digital Solution",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 172,
+      "partner_code": "LPPM-PARTNER-000172",
+      "name": "PT Media Masyah Publika",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 181,
+      "partner_code": "LPPM-PARTNER-000181",
+      "name": "PT Putra Tunggal Otopart",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 183,
+      "partner_code": "LPPM-PARTNER-000183",
+      "name": "PT Sumber Kurnia Alam",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 14,
+      "partner_code": "LPPM-PARTNER-000014",
+      "name": "PT Valbury Asia Futures",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 184,
+      "partner_code": "LPPM-PARTNER-000184",
+      "name": "PT. Ajidharmamas Tritunggal Sakti",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 20,
+      "partner_code": "LPPM-PARTNER-000020",
+      "name": "PT. Akademi Timur Laut (Nortis Academy)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 146,
+      "partner_code": "LPPM-PARTNER-000146",
+      "name": "PT. Artificial Intelegensia Indonesia",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 152,
+      "partner_code": "LPPM-PARTNER-000152",
+      "name": "PT. Asuransi Sinar Mas",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 69,
+      "partner_code": "LPPM-PARTNER-000069",
+      "name": "PT. Bangun Cinta Alam",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 21,
+      "partner_code": "LPPM-PARTNER-000021",
+      "name": "PT. Bank Muamalat Indonesia Tbk.",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 13,
+      "partner_code": "LPPM-PARTNER-000013",
+      "name": "PT. Bank Perekonomian Rakyat Kawan",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 77,
+      "partner_code": "LPPM-PARTNER-000077",
+      "name": "PT. Bima Digital Indonesia",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 33,
+      "partner_code": "LPPM-PARTNER-000033",
+      "name": "PT. Digital Solusi Group",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 47,
+      "partner_code": "LPPM-PARTNER-000047",
+      "name": "PT. Digtive Global Media",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 117,
+      "partner_code": "LPPM-PARTNER-000117",
+      "name": "PT. Dutabudi Tulusrejo",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 188,
+      "partner_code": "LPPM-PARTNER-000188",
+      "name": "PT. Frisdea Tech Indonesia",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 75,
+      "partner_code": "LPPM-PARTNER-000075",
+      "name": "PT. Inclusive Finance Group (Dana Cita)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 127,
+      "partner_code": "LPPM-PARTNER-000127",
+      "name": "PT. Indogetjob International Solution",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 29,
+      "partner_code": "LPPM-PARTNER-000029",
+      "name": "PT. ISHK Medica",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 91,
+      "partner_code": "LPPM-PARTNER-000091",
+      "name": "PT. Kinobi Indonesia",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 218,
+      "partner_code": "KERMA-NAT-0218",
+      "name": "PT. Kinobi Technologies Indonesia",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 111,
+      "partner_code": "LPPM-PARTNER-000111",
+      "name": "PT. Mahesa Bina Persada (Altissia)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 104,
+      "partner_code": "LPPM-PARTNER-000104",
+      "name": "PT. Mega Ozora Venture",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 182,
+      "partner_code": "LPPM-PARTNER-000182",
+      "name": "PT. Mentari Books Indonesia",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 46,
+      "partner_code": "LPPM-PARTNER-000046",
+      "name": "PT. Rekber Transaksi Aman",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 137,
+      "partner_code": "LPPM-PARTNER-000137",
+      "name": "PT. UOB Kay Hian Sekuritas",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 217,
+      "partner_code": "KERMA-NAT-0217",
+      "name": "PT. Veloce Indonesia Jaya (VELSICURO)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 76,
+      "partner_code": "LPPM-PARTNER-000076",
+      "name": "PT. Winnicode Garuda Teknologi",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 113,
+      "partner_code": "LPPM-PARTNER-000113",
+      "name": "PT. Zahir Internasional",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 170,
+      "partner_code": "LPPM-PARTNER-000170",
+      "name": "Pulosari 17 Education Center",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 209,
+      "partner_code": "KERMA-NAT-0209",
+      "name": "Recosta",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 16,
+      "partner_code": "LPPM-PARTNER-000016",
+      "name": "Recosta Kurniawan",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 15,
+      "partner_code": "LPPM-PARTNER-000015",
+      "name": "Rumah BUMN Kota Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 155,
+      "partner_code": "LPPM-PARTNER-000155",
+      "name": "Salim Excellence Center (SEC)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 164,
+      "partner_code": "LPPM-PARTNER-000164",
+      "name": "Sambalila",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 199,
+      "partner_code": "KERMA-NAT-0199",
+      "name": "SAMBALILLA",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 23,
+      "partner_code": "LPPM-PARTNER-000023",
+      "name": "San Fransisco Bay Univeristy",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 71,
+      "partner_code": "LPPM-PARTNER-000071",
+      "name": "Satyabhama Institute of Science and Technology, India",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 194,
+      "partner_code": "LPPM-PARTNER-000194",
+      "name": "SD Negeri 1 Taji Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Sekolah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Sekolah"
+    },
+    {
+      "id": 193,
+      "partner_code": "LPPM-PARTNER-000193",
+      "name": "SD Negeri 2 Taji Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Sekolah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Sekolah"
+    },
+    {
+      "id": 72,
+      "partner_code": "LPPM-PARTNER-000072",
+      "name": "Sekretariat Jenderal Kementerian Sosial Republik Indonesia",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 129,
+      "partner_code": "LPPM-PARTNER-000129",
+      "name": "Sevima Educational Platfrom for Universities",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 240,
+      "partner_code": "KERMA-INT-0240",
+      "name": "SFBU (San Fransisco Bay University)",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 51,
+      "partner_code": "LPPM-PARTNER-000051",
+      "name": "SMK Kartanegara Wates Kediri",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 94,
+      "partner_code": "LPPM-PARTNER-000094",
+      "name": "SMK Mahardika Karangploso Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Sekolah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Sekolah"
+    },
+    {
+      "id": 68,
+      "partner_code": "LPPM-PARTNER-000068",
+      "name": "SMK Nahyada Global Singosari",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Sekolah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Sekolah"
+    },
+    {
+      "id": 157,
+      "partner_code": "LPPM-PARTNER-000157",
+      "name": "SMKN 1 Punggungrejo Blitar",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Sekolah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Sekolah"
+    },
+    {
+      "id": 168,
+      "partner_code": "LPPM-PARTNER-000168",
+      "name": "SMKN 5 Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Sekolah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Sekolah"
+    },
+    {
+      "id": 102,
+      "partner_code": "LPPM-PARTNER-000102",
+      "name": "SMKN 8 Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Sekolah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Sekolah"
+    },
+    {
+      "id": 45,
+      "partner_code": "LPPM-PARTNER-000045",
+      "name": "Snack Corner",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 44,
+      "partner_code": "LPPM-PARTNER-000044",
+      "name": "STIA Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 57,
+      "partner_code": "LPPM-PARTNER-000057",
+      "name": "STIE Cendikia Bojonegoro",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 186,
+      "partner_code": "LPPM-PARTNER-000186",
+      "name": "STIE Mandala Jember",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 39,
+      "partner_code": "LPPM-PARTNER-000039",
+      "name": "STIKES Kepanjen",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 196,
+      "partner_code": "KERMA-NAT-0196",
+      "name": "STMIK STIKOM Indonesia",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 118,
+      "partner_code": "LPPM-PARTNER-000118",
+      "name": "Sumber Gentong",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 226,
+      "partner_code": "KERMA-NAT-0226",
+      "name": "Sunrise Ads Academy",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 162,
+      "partner_code": "LPPM-PARTNER-000162",
+      "name": "Syarimpon",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 247,
+      "partner_code": "KERMA-INT-0247",
+      "name": "SynergyMinds Asia",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 244,
+      "partner_code": "KERMA-INT-0244",
+      "name": "Tai Gwang INT'L CO., LTD Taiwan",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 124,
+      "partner_code": "LPPM-PARTNER-000124",
+      "name": "Taman Wisata Polamanku",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 74,
+      "partner_code": "LPPM-PARTNER-000074",
+      "name": "Thai Global Business Administration Technological College (TGBC) Thailand",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 141,
+      "partner_code": "LPPM-PARTNER-000141",
+      "name": "The Maple's Beauty",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 201,
+      "partner_code": "KERMA-NAT-0201",
+      "name": "The mapless Beauty",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 163,
+      "partner_code": "LPPM-PARTNER-000163",
+      "name": "Toko Subur Listrik",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 243,
+      "partner_code": "KERMA-INT-0243",
+      "name": "Tomato Cafe Taiwan",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 238,
+      "partner_code": "KERMA-INT-0238",
+      "name": "Trend Global College of Technology and Management Singapore",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 169,
+      "partner_code": "LPPM-PARTNER-000169",
+      "name": "Trent Global College of Technology and Management Singapore",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 237,
+      "partner_code": "KERMA-INT-0237",
+      "name": "UiTM Malaysia",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 36,
+      "partner_code": "LPPM-PARTNER-000036",
+      "name": "Universitas 17 Agustus 1945 Banyuwangi",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 225,
+      "partner_code": "KERMA-NAT-0225",
+      "name": "Universitas Ary Ginanjar",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 200,
+      "partner_code": "KERMA-NAT-0200",
+      "name": "Universitas Bina Nusantara Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 156,
+      "partner_code": "LPPM-PARTNER-000156",
+      "name": "Universitas Bina Nusantara Malang (BINUS)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 100,
+      "partner_code": "LPPM-PARTNER-000100",
+      "name": "Universitas Brawijaya",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 64,
+      "partner_code": "LPPM-PARTNER-000064",
+      "name": "Universitas Budi Darma Tangerang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 70,
+      "partner_code": "LPPM-PARTNER-000070",
+      "name": "Universitas Hayam Wuruk Perbanas",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 109,
+      "partner_code": "LPPM-PARTNER-000109",
+      "name": "Universitas Indonesia",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 65,
+      "partner_code": "LPPM-PARTNER-000065",
+      "name": "Universitas Islam Sumatera",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 67,
+      "partner_code": "LPPM-PARTNER-000067",
+      "name": "Universitas Kristen Petra",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 153,
+      "partner_code": "LPPM-PARTNER-000153",
+      "name": "Universitas Muhammadiyah Banjarmasin",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 34,
+      "partner_code": "LPPM-PARTNER-000034",
+      "name": "Universitas Multi Data Palembang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 35,
+      "partner_code": "LPPM-PARTNER-000035",
+      "name": "Universitas Negeri Malang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 43,
+      "partner_code": "LPPM-PARTNER-000043",
+      "name": "Universitas Negeri Surabaya",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 147,
+      "partner_code": "LPPM-PARTNER-000147",
+      "name": "Universitas Nusa Putra",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 205,
+      "partner_code": "KERMA-NAT-0205",
+      "name": "Universitas Panca Bhakti",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 56,
+      "partner_code": "LPPM-PARTNER-000056",
+      "name": "Universitas Pejuang Republik Indonesia (UPRI) Makasar Sulawesi",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 132,
+      "partner_code": "LPPM-PARTNER-000132",
+      "name": "Universitas Pradita",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 24,
+      "partner_code": "LPPM-PARTNER-000024",
+      "name": "Universitas Presiden",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 106,
+      "partner_code": "LPPM-PARTNER-000106",
+      "name": "Universitas Putra Bangsa",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 148,
+      "partner_code": "LPPM-PARTNER-000148",
+      "name": "Universitas Putra Indonesia (YPTK)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 116,
+      "partner_code": "LPPM-PARTNER-000116",
+      "name": "Universitas Teknologi Sumbawa",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 96,
+      "partner_code": "LPPM-PARTNER-000096",
+      "name": "Universitas Telkom",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 107,
+      "partner_code": "LPPM-PARTNER-000107",
+      "name": "Universitas Trisakti",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 142,
+      "partner_code": "LPPM-PARTNER-000142",
+      "name": "Universitas Wiraraja Sumenep",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 149,
+      "partner_code": "LPPM-PARTNER-000149",
+      "name": "Universitas Yatsi Madani",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 63,
+      "partner_code": "LPPM-PARTNER-000063",
+      "name": "Universiti Muhammadiyah Malaysia",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 145,
+      "partner_code": "LPPM-PARTNER-000145",
+      "name": "Universiti Teknologi Mara Cawangan Kedah",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 236,
+      "partner_code": "KERMA-INT-0236",
+      "name": "UOB Timor Leste",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 73,
+      "partner_code": "LPPM-PARTNER-000073",
+      "name": "Wadhwani Foundation",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Industri / Perusahaan",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Industri / Perusahaan"
+    },
+    {
+      "id": 241,
+      "partner_code": "KERMA-INT-0241",
+      "name": "Wadhwani Foundation California",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 245,
+      "partner_code": "KERMA-INT-0245",
+      "name": "WCC Aeronautical & Technological College",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 246,
+      "partner_code": "KERMA-INT-0246",
+      "name": "WCC World Citi Colleges",
+      "tingkat_mitra": "Internasional",
+      "jenis_mitra": "Universitas / Politeknik",
+      "source_partner_level": "Internasional",
+      "source_partner_type": "Universitas / Politeknik"
+    },
+    {
+      "id": 126,
+      "partner_code": "LPPM-PARTNER-000126",
+      "name": "Wisata Kali Cemplong",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 123,
+      "partner_code": "LPPM-PARTNER-000123",
+      "name": "Wisata Lereng Cempolong",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 122,
+      "partner_code": "LPPM-PARTNER-000122",
+      "name": "Wisata Mahoni Dempok",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 121,
+      "partner_code": "LPPM-PARTNER-000121",
+      "name": "Wisata Pantai Licin",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 120,
+      "partner_code": "LPPM-PARTNER-000120",
+      "name": "Wisata Taman Edukasi Rolak Kedungkandang",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 119,
+      "partner_code": "LPPM-PARTNER-000119",
+      "name": "Wisata Tlogo Land",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Instansi Pemerintah",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Instansi Pemerintah"
+    },
+    {
+      "id": 208,
+      "partner_code": "KERMA-NAT-0208",
+      "name": "Yayasan Insan Lestari Indonesia (iLitterles)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
+    },
+    {
+      "id": 19,
+      "partner_code": "LPPM-PARTNER-000019",
+      "name": "Yayasan Insan Lestari Indonesia (iLitterless)",
+      "tingkat_mitra": "Nasional",
+      "jenis_mitra": "Komunitas / Yayasan / UMKM",
+      "source_partner_level": "Nasional",
+      "source_partner_type": "Komunitas / Yayasan / UMKM"
     }
   ],
   "quota_usage_by_call": {
@@ -410,6 +2919,186 @@
       "max_score": 7
     }
   ],
+  "custom_rubrics": {
+    "schema_version": "1.0",
+    "updated_at": "2026-12-14T04:46:28Z",
+    "stages": {
+      "proposal": [
+        {
+          "id": 1,
+          "stage": "proposal",
+          "sequence": 1,
+          "criterion_code": "R-PROP-1",
+          "label": "Relevansi Masalah & Kebaruan State of the Art",
+          "description": "Ketajaman perumusan masalah, urgensi riset, dan kesesuaian peta jalan keilmuan.",
+          "weight_percent": 25.0,
+          "min_score": 1,
+          "max_score": 7
+        },
+        {
+          "id": 2,
+          "stage": "proposal",
+          "sequence": 2,
+          "criterion_code": "R-PROP-2",
+          "label": "Ketepatan Metodologi & Tahapan Penelitian",
+          "description": "Kesesuaian metode, desain eksperimen/pengumpulan data, serta kejelasan luaran per tahap.",
+          "weight_percent": 25.0,
+          "min_score": 1,
+          "max_score": 7
+        },
+        {
+          "id": 3,
+          "stage": "proposal",
+          "sequence": 3,
+          "criterion_code": "R-PROP-3",
+          "label": "Potensi Luaran Wajib (Jurnal SINTA / Scopus / HKI)",
+          "description": "Kualitas target luaran publikasi terindeks dan keterukuran capaian.",
+          "weight_percent": 25.0,
+          "min_score": 1,
+          "max_score": 7
+        },
+        {
+          "id": 4,
+          "stage": "proposal",
+          "sequence": 4,
+          "criterion_code": "R-PROP-4",
+          "label": "Keterlibatan Mahasiswa & Pemenuhan IKU",
+          "description": "Peran substantif minimal 2 mahasiswa dan relevansi topik terhadap IKU/SDG.",
+          "weight_percent": 15.0,
+          "min_score": 1,
+          "max_score": 7
+        },
+        {
+          "id": 5,
+          "stage": "proposal",
+          "sequence": 5,
+          "criterion_code": "R-PROP-5",
+          "label": "Kewajaran RAB & Justifikasi Anggaran",
+          "description": "Efisiensi komponen biaya, kesesuaian satuan harga, dan kepatuhan pagu.",
+          "weight_percent": 10.0,
+          "min_score": 1,
+          "max_score": 7
+        }
+      ],
+      "monev": [
+        {
+          "id": 6,
+          "stage": "monev",
+          "sequence": 1,
+          "criterion_code": "MONEV-1",
+          "label": "Kemajuan ketercapaian luaran wajib yang dijanjikan",
+          "description": "Progres nyata luaran wajib (artikel jurnal SINTA/Scopus, HKI, atau produk) sesuai target pada usulan dan verifikasi LYRA.",
+          "weight_percent": 40.0,
+          "min_score": 1,
+          "max_score": 7
+        },
+        {
+          "id": 7,
+          "stage": "monev",
+          "sequence": 2,
+          "criterion_code": "MONEV-2",
+          "label": "Kesesuaian penelitian dengan usulan",
+          "description": "Kesesuaian pelaksanaan tahapan metode, jadwal, pelibatan mahasiswa, dan penggunaan anggaran dengan proposal yang disetujui.",
+          "weight_percent": 30.0,
+          "min_score": 1,
+          "max_score": 7
+        },
+        {
+          "id": 8,
+          "stage": "monev",
+          "sequence": 3,
+          "criterion_code": "MONEV-3",
+          "label": "Potensi keberlanjutan hasil penelitian",
+          "description": "Peluang pengembangan riset lanjutan, hilirisasi, adopsi teknologi, dan dampak jangka panjang hasil penelitian.",
+          "weight_percent": 30.0,
+          "min_score": 1,
+          "max_score": 7
+        }
+      ],
+      "semhas": [
+        {
+          "id": 19,
+          "stage": "semhas",
+          "sequence": 1,
+          "criterion_code": "SEMHAS-1",
+          "label": "Kemajuan ketercapaian luaran wajib yang dijanjikan",
+          "description": "Ketercapaian akhir dan mutu substansi luaran wajib (manuskrip submitted/accepted/published, HKI, atau prototipe).",
+          "weight_percent": 40.0,
+          "min_score": 1,
+          "max_score": 7
+        },
+        {
+          "id": 20,
+          "stage": "semhas",
+          "sequence": 2,
+          "criterion_code": "SEMHAS-2",
+          "label": "Kesesuaian penelitian dengan usulan",
+          "description": "Kesesuaian hasil akhir, metodologi, keterlibatan mahasiswa, serta realisasi anggaran/SPJ terhadap proposal disetujui.",
+          "weight_percent": 30.0,
+          "min_score": 1,
+          "max_score": 7
+        },
+        {
+          "id": 21,
+          "stage": "semhas",
+          "sequence": 3,
+          "criterion_code": "SEMHAS-3",
+          "label": "Potensi keberlanjutan hasil penelitian",
+          "description": "Nilai tindak lanjut ke skema kompetitif/hilirisasi, paten/HKI lanjutan, dan manfaat strategis bagi institusi/industri.",
+          "weight_percent": 30.0,
+          "min_score": 1,
+          "max_score": 7
+        }
+      ]
+    }
+  },
+  "reviewer_decrees": {
+    "schema_version": "1.0",
+    "updated_at": "2026-12-14T07:42:30Z",
+    "reviewer_focus": {},
+    "processes": {
+      "proposal": {
+        "sk_number": "0172/E.1/LP2M/ITB-ASIA/XII/2026",
+        "sk_date": "2026-12-14",
+        "st_number": "0214/C.2/LP2M/ITB-ASIA/XII/2026",
+        "st_date": "2026-12-17",
+        "activity_date_range": "",
+        "activity_time": "08.00 WIB - Selesai",
+        "execution_mode": "Offline",
+        "scheme_note": "Hibah Internal Penelitian dan Pengabdian Kepada Masyarakat",
+        "reviewer_keys": [
+          "172612",
+          "6006584"
+        ]
+      },
+      "monev": {
+        "sk_number": "0172/E.1/LP2M/ITB-ASIA/XII/2026",
+        "sk_date": "2026-12-19",
+        "st_number": "0214/C.2/LP2M/ITB-ASIA/XII/2026",
+        "st_date": "2026-12-19",
+        "activity_date_range": "",
+        "activity_time": "08.00 WIB - Selesai",
+        "execution_mode": "Offline",
+        "scheme_note": "Monitoring dan Evaluasi (Monev) Hibah Internal",
+        "reviewer_keys": [
+          "172612"
+        ]
+      },
+      "semhas": {
+        "sk_number": "0172/E.1/LP2M/ITB-ASIA/XII/2026",
+        "sk_date": "2026-12-21",
+        "st_number": "0214/C.2/LP2M/ITB-ASIA/XII/2026",
+        "st_date": "2026-12-21",
+        "activity_date_range": "",
+        "activity_time": "08.00 WIB - Selesai",
+        "execution_mode": "Offline",
+        "scheme_note": "Seminar Hasil (Semhas) Hibah Internal",
+        "reviewer_keys": [
+          "172612"
+        ]
+      }
+    }
+  },
   "taxonomies": {
     "flat": [
       {
@@ -1016,7 +3705,865 @@
       }
     ]
   },
-  "workflow_submissions": [],
+  "workflow_submissions": [
+    {
+      "submission_id": "prop_mxmtlpck_6bzi",
+      "grant_call_id": 2,
+      "grant_call_code": "MIRA-PKM-2026-1",
+      "domain": "pkm",
+      "scheme_code": "PKMP",
+      "scheme_name": "Program Kemitraan Masyarakat Pemula (PKMP)",
+      "scheme_max_budget_idr": 1500000,
+      "scheme_target_output": "Laporan pengabdian",
+      "institutional_roadmap": "Transformasi Digital, Kecerdasan Buatan & Sistem Informasi Cerdas",
+      "group_roadmap": "",
+      "group_name": "NLP & CL",
+      "title": "uji coba pengabdian",
+      "abstract_text": "uji coba pengabdian uji coba pengabdianuji coba pengabdianuji coba pengabdianuji coba pengabdianuji coba pengabdianuji coba pengabdianuji coba pengabdianuji coba pengabdianuji coba pengabdianuji coba pengabdianuji coba pengabdianuji coba pengabdianuji coba pengabdian",
+      "keywords": "uji, coba, pengabdian",
+      "science_taxonomy_id": 3,
+      "tkt_level": 3,
+      "sdg_primary": "SDG 4 - Pendidikan Berkualitas",
+      "sdg_extra": [],
+      "sdg_list": [
+        "SDG 4 - Pendidikan Berkualitas"
+      ],
+      "partner_mode": "directory",
+      "partner_id": 14,
+      "partner_name": "PT Valbury Asia Futures",
+      "partner_statement_url": "",
+      "proposal_year": 2026,
+      "implementation_year": 2027,
+      "leader": {
+        "person_id": 60,
+        "key": "5978888",
+        "name": "Dr. Danang Arbian Sulistyo, S.ST., M.Kom",
+        "prodi": "Teknik Informatika",
+        "fakultas": "FTD",
+        "sinta_id": "5978888"
+      },
+      "co_lecturers": [
+        {
+          "key": "6143915",
+          "name": "Dr. Fadhli Almu'iini Ahda, S.Kom., M.Kom",
+          "prodi": "Teknik Informatika",
+          "sinta_id": "6143915",
+          "approval_status": "approved",
+          "approval_note": "ok",
+          "approval_at": "2026-12-14T05:20:49Z"
+        }
+      ],
+      "students": [
+        {
+          "name": "Paijo",
+          "prodi": "Teknik Informatika"
+        },
+        {
+          "name": "Painem",
+          "prodi": "Teknik Informatika"
+        }
+      ],
+      "rab_items": [
+        {
+          "sequence": 1,
+          "category": "Bahan Habis Pakai & Material Riset",
+          "item_name": "Bahan Penelitian & Pengolahan Data",
+          "volume": 1,
+          "unit": "paket",
+          "unit_price_idr": 1500000,
+          "subtotal_idr": 1500000,
+          "notes": ""
+        }
+      ],
+      "total_rab_idr": 1500000,
+      "target_output_type": "Jurnal Nasional Terakreditasi SINTA 3–4",
+      "target_journal_title": "Pengabdian Jurnal Abdimas",
+      "target_journal_issn": "2987-8470",
+      "target_journal_lyra_status": "SINTA S4",
+      "target_journal_discontinued": false,
+      "proposal_pdf_url": "https://drive.google.com/file/d/1Xw6sST1Uy7kbHaJbxHXnByU11elxFCQ1/view?usp=drive_link",
+      "commitment_pdf_url": "https://drive.google.com/file/d/1hpCSswf7aBMlq5DMXSdSZ9oKrhSqOnd5/view?usp=drive_link",
+      "requires_ethical_clearance": false,
+      "ethical_clearance_pdf_url": "",
+      "workflow_state": "disbursed_t1",
+      "resubmitted_from_revision": false,
+      "submitted_at": "2026-12-14T05:19:54.837Z",
+      "blind_code": "MIRA-BLIND-2026-6BZI",
+      "created_at": "2026-12-14T05:19:54Z",
+      "updated_at": "2026-12-14T07:42:12Z",
+      "assigned_reviewers": [
+        "172612",
+        "6006584"
+      ],
+      "assigned_reviewers_by_stage": {
+        "proposal": [
+          "172612",
+          "6006584"
+        ],
+        "monev": [
+          "172612"
+        ],
+        "semhas": [
+          "172612"
+        ]
+      },
+      "reviews": [
+        {
+          "schema_version": "1.0",
+          "kind": "mira_review_result",
+          "exported_at": "2026-12-14T05:33:49.750Z",
+          "reviewer_key": "172612",
+          "reviewer_slot": "",
+          "reviewer": {
+            "key": "172612",
+            "person_id": 46,
+            "name": "Philip Faster Eka Adipraja, S.Pd., M.Kom., Ph.D"
+          },
+          "blind_code": "MIRA-BLIND-2026-6BZI",
+          "submission_id": "prop_mxmtlpck_6bzi",
+          "grant_call_id": 2,
+          "domain": "pkm",
+          "stage": "proposal",
+          "conflict_declared_clear": true,
+          "weighted_score_7": 5.0,
+          "weighted_score_100": 71.43,
+          "bima_score_700": 500,
+          "recommended_status": "Skor Tertimbang 500 / 700 (5,00 / 7,00)",
+          "recommendation": "layak",
+          "recommendation_label": "Layak Didanai",
+          "overall_comment": "sudah ok",
+          "criteria_scores": [
+            {
+              "criterion_id": 1,
+              "criterion_code": "R-PROP-1",
+              "label": "Relevansi Masalah & Kebaruan State of the Art",
+              "weight_percent": 25,
+              "raw_score": 5,
+              "weighted_score_points": 125,
+              "weighted_score_7": 1.25,
+              "weighted_score_100": 17.86,
+              "note": ""
+            },
+            {
+              "criterion_id": 2,
+              "criterion_code": "R-PROP-2",
+              "label": "Ketepatan Metodologi & Tahapan Penelitian",
+              "weight_percent": 25,
+              "raw_score": 5,
+              "weighted_score_points": 125,
+              "weighted_score_7": 1.25,
+              "weighted_score_100": 17.86,
+              "note": ""
+            },
+            {
+              "criterion_id": 3,
+              "criterion_code": "R-PROP-3",
+              "label": "Potensi Luaran Wajib (Jurnal SINTA / Scopus / HKI)",
+              "weight_percent": 25,
+              "raw_score": 5,
+              "weighted_score_points": 125,
+              "weighted_score_7": 1.25,
+              "weighted_score_100": 17.86,
+              "note": ""
+            },
+            {
+              "criterion_id": 4,
+              "criterion_code": "R-PROP-4",
+              "label": "Keterlibatan Mahasiswa & Pemenuhan IKU",
+              "weight_percent": 15,
+              "raw_score": 5,
+              "weighted_score_points": 75,
+              "weighted_score_7": 0.75,
+              "weighted_score_100": 10.71,
+              "note": ""
+            },
+            {
+              "criterion_id": 5,
+              "criterion_code": "R-PROP-5",
+              "label": "Kewajaran RAB & Justifikasi Anggaran",
+              "weight_percent": 10,
+              "raw_score": 5,
+              "weighted_score_points": 50,
+              "weighted_score_7": 0.5,
+              "weighted_score_100": 7.14,
+              "note": ""
+            }
+          ],
+          "is_simulation": false,
+          "bima_score": 500.0,
+          "submitted_at": "2026-12-14T05:33:49Z"
+        },
+        {
+          "schema_version": "1.0",
+          "kind": "mira_review_result",
+          "exported_at": "2026-12-14T05:36:55.055Z",
+          "reviewer_key": "6006584",
+          "reviewer_slot": "",
+          "reviewer": {
+            "key": "6006584",
+            "person_id": 65,
+            "name": "Dr. Lilis Widayanti, S.Pd., M.Pd"
+          },
+          "blind_code": "MIRA-BLIND-2026-6BZI",
+          "submission_id": "prop_mxmtlpck_6bzi",
+          "grant_call_id": 2,
+          "domain": "pkm",
+          "stage": "proposal",
+          "conflict_declared_clear": true,
+          "weighted_score_7": 5.0,
+          "weighted_score_100": 71.43,
+          "bima_score_700": 500,
+          "recommended_status": "Skor Tertimbang 500 / 700 (5,00 / 7,00)",
+          "recommendation": "layak",
+          "recommendation_label": "Layak Didanai",
+          "overall_comment": "sudah ok banget",
+          "criteria_scores": [
+            {
+              "criterion_id": 1,
+              "criterion_code": "R-PROP-1",
+              "label": "Relevansi Masalah & Kebaruan State of the Art",
+              "weight_percent": 25,
+              "raw_score": 5,
+              "weighted_score_points": 125,
+              "weighted_score_7": 1.25,
+              "weighted_score_100": 17.86,
+              "note": ""
+            },
+            {
+              "criterion_id": 2,
+              "criterion_code": "R-PROP-2",
+              "label": "Ketepatan Metodologi & Tahapan Penelitian",
+              "weight_percent": 25,
+              "raw_score": 5,
+              "weighted_score_points": 125,
+              "weighted_score_7": 1.25,
+              "weighted_score_100": 17.86,
+              "note": ""
+            },
+            {
+              "criterion_id": 3,
+              "criterion_code": "R-PROP-3",
+              "label": "Potensi Luaran Wajib (Jurnal SINTA / Scopus / HKI)",
+              "weight_percent": 25,
+              "raw_score": 5,
+              "weighted_score_points": 125,
+              "weighted_score_7": 1.25,
+              "weighted_score_100": 17.86,
+              "note": ""
+            },
+            {
+              "criterion_id": 4,
+              "criterion_code": "R-PROP-4",
+              "label": "Keterlibatan Mahasiswa & Pemenuhan IKU",
+              "weight_percent": 15,
+              "raw_score": 5,
+              "weighted_score_points": 75,
+              "weighted_score_7": 0.75,
+              "weighted_score_100": 10.71,
+              "note": ""
+            },
+            {
+              "criterion_id": 5,
+              "criterion_code": "R-PROP-5",
+              "label": "Kewajaran RAB & Justifikasi Anggaran",
+              "weight_percent": 10,
+              "raw_score": 5,
+              "weighted_score_points": 50,
+              "weighted_score_7": 0.5,
+              "weighted_score_100": 7.14,
+              "note": ""
+            }
+          ],
+          "is_simulation": false,
+          "bima_score": 500.0,
+          "submitted_at": "2026-12-14T05:36:55Z"
+        }
+      ],
+      "revision_due_at": "",
+      "revision_notes": "",
+      "administrative_status": "passed",
+      "administrative_comment": "ok",
+      "desk_eval": {
+        "decision": "passed",
+        "checklist": {
+          "proposal_file_valid": true,
+          "commitment_file_valid": true,
+          "partner_statement_present": true,
+          "student_requirement_met": true,
+          "requires_ethical_clearance": false,
+          "ethical_clearance_valid": true
+        },
+        "notes": "ok",
+        "revision_due_at": "",
+        "assigned_reviewers": [],
+        "evaluated_at": "2026-12-14T05:29:23Z"
+      },
+      "completed_reviews_count": 2,
+      "r1_score": 500.0,
+      "r2_score": 500.0,
+      "r3_score": null,
+      "average_score": 500.0,
+      "decision_status": "approved",
+      "approved_budget_idr": 1400000,
+      "t1_amount_idr": 980000,
+      "t2_amount_idr": 420000,
+      "decision_reason": "",
+      "decision_notes": "",
+      "rab_adjustments": [
+        {
+          "sequence": 1,
+          "category": "Bahan Habis Pakai & Material Riset",
+          "item_name": "Bahan Penelitian & Pengolahan Data",
+          "requested_subtotal_idr": 1500000,
+          "approved_subtotal_idr": 1500000
+        }
+      ],
+      "validator_decision": {
+        "action": "award",
+        "decision_status": "funded",
+        "approved_budget_idr": 1400000,
+        "t1_amount_idr": 980000,
+        "t2_amount_idr": 420000,
+        "reason": "",
+        "rab_adjustments": [
+          {
+            "sequence": 1,
+            "category": "Bahan Habis Pakai & Material Riset",
+            "item_name": "Bahan Penelitian & Pengolahan Data",
+            "requested_subtotal_idr": 1500000,
+            "approved_subtotal_idr": 1500000
+          }
+        ],
+        "decided_at": "2026-12-14T05:38:23Z"
+      },
+      "sk_number": "0320/C.3/LP2M/ITB-ASIA/XII/2026",
+      "contract_number": "dsafsdf",
+      "sk_date": "2026-12-17",
+      "st_number": "0320/C.3/LP2M/ITB-ASIA/XII/2026",
+      "st_date": "2026-12-17",
+      "t1_status": "disbursed",
+      "t1_proof_url": "",
+      "t1_transfer_date": "2026-12-17",
+      "t2_status": "pending",
+      "t2_proof_url": "",
+      "t2_transfer_date": "",
+      "contract": {
+        "sk_number": "0320/C.3/LP2M/ITB-ASIA/XII/2026",
+        "contract_number": "dsafsdf",
+        "sk_date": "2026-12-17",
+        "st_number": "0320/C.3/LP2M/ITB-ASIA/XII/2026",
+        "st_date": "2026-12-17",
+        "t1_status": "disbursed",
+        "t1_proof_url": "",
+        "t1_transfer_date": "2026-12-17",
+        "t2_status": "pending",
+        "t2_proof_url": "",
+        "t2_transfer_date": "",
+        "updated_at": "2026-12-14T07:25:35Z"
+      },
+      "logbook_url": "https://drive.google.com/drive/u/3/folders/1rKPrYK1qvxyRR4nh_GV88t-6RsOE6rMA",
+      "progress_report_url": "",
+      "monev_material_url": "",
+      "semhas_material_url": "",
+      "final_report_url": "",
+      "spj_url": "",
+      "execution": {
+        "logbook_url": "https://drive.google.com/drive/u/3/folders/1rKPrYK1qvxyRR4nh_GV88t-6RsOE6rMA",
+        "progress_report_url": "",
+        "monev_material_url": "",
+        "semhas_material_url": "",
+        "final_report_url": "",
+        "spj_url": "",
+        "updated_at": "2026-12-14T07:40:44Z"
+      },
+      "monev_reviews_count": 0,
+      "monev_avg_score": null,
+      "semhas_reviews_count": 0,
+      "semhas_avg_score": null
+    },
+    {
+      "submission_id": "prop_mxmsoy9b_ntgc",
+      "grant_call_id": 1,
+      "grant_call_code": "MIRA-RES-2026-1",
+      "domain": "research",
+      "scheme_code": "PPK",
+      "scheme_name": "Penelitian Peningkatan Kompetensi (PPK)",
+      "scheme_max_budget_idr": 4000000,
+      "scheme_target_output": "Laporan penelitian, jurnal nasional terakreditasi Sinta 1-2, Jurnal Internasional Terindeks DOAJ, Jurnal Internasional Bereputasi Scopus/WoS",
+      "institutional_roadmap": "Transformasi Digital, Kecerdasan Buatan & Sistem Informasi Cerdas",
+      "group_roadmap": "",
+      "group_name": "NLP & CL",
+      "title": "uji coba mira",
+      "abstract_text": "uji coba mira, testing pertama",
+      "keywords": "uji, coba, mira",
+      "science_taxonomy_id": 3,
+      "tkt_level": 3,
+      "sdg_primary": "SDG 4 - Pendidikan Berkualitas",
+      "sdg_extra": [
+        "SDG 6 - Air Bersih dan Sanitasi Layak"
+      ],
+      "sdg_list": [
+        "SDG 4 - Pendidikan Berkualitas",
+        "SDG 6 - Air Bersih dan Sanitasi Layak"
+      ],
+      "partner_mode": "directory",
+      "partner_id": null,
+      "partner_name": "",
+      "partner_statement_url": "",
+      "proposal_year": 2026,
+      "implementation_year": 2027,
+      "leader": {
+        "person_id": 60,
+        "key": "5978888",
+        "name": "Dr. Danang Arbian Sulistyo, S.ST., M.Kom",
+        "prodi": "Teknik Informatika",
+        "fakultas": "FTD",
+        "sinta_id": "5978888"
+      },
+      "co_lecturers": [],
+      "students": [
+        {
+          "name": "Paijo",
+          "prodi": "Teknik Informatika"
+        },
+        {
+          "name": "Painem",
+          "prodi": "Teknik Informatika"
+        }
+      ],
+      "rab_items": [
+        {
+          "sequence": 1,
+          "category": "Bahan Habis Pakai & Material Riset",
+          "item_name": "Bahan Penelitian & Pengolahan Data",
+          "volume": 1,
+          "unit": "paket",
+          "unit_price_idr": 1500000,
+          "subtotal_idr": 1500000,
+          "notes": ""
+        },
+        {
+          "sequence": 2,
+          "category": "Analisis Laboratorium / Pengujian",
+          "item_name": "sadasda",
+          "volume": 1,
+          "unit": "paket",
+          "unit_price_idr": 1500000,
+          "subtotal_idr": 1500000,
+          "notes": ""
+        },
+        {
+          "sequence": 3,
+          "category": "Publikasi Ilmiah & HKI",
+          "item_name": "publis",
+          "volume": 1,
+          "unit": "paket",
+          "unit_price_idr": 1000000,
+          "subtotal_idr": 1000000,
+          "notes": ""
+        }
+      ],
+      "total_rab_idr": 4000000,
+      "target_output_type": "Jurnal Nasional Terakreditasi SINTA 1–2",
+      "target_journal_title": "",
+      "target_journal_issn": "",
+      "target_journal_lyra_status": "",
+      "target_journal_discontinued": false,
+      "proposal_pdf_url": "https://drive.google.com/file/d/1Xw6sST1Uy7kbHaJbxHXnByU11elxFCQ1/view?usp=drive_link",
+      "commitment_pdf_url": "https://drive.google.com/file/d/1hpCSswf7aBMlq5DMXSdSZ9oKrhSqOnd5/view?usp=drive_link",
+      "requires_ethical_clearance": false,
+      "ethical_clearance_pdf_url": "",
+      "workflow_state": "closed",
+      "resubmitted_from_revision": false,
+      "submitted_at": "2026-12-14T05:12:40.420Z",
+      "blind_code": "MIRA-BLIND-2026-NTGC",
+      "created_at": "2026-12-14T05:12:40Z",
+      "updated_at": "2026-12-14T08:36:32Z",
+      "assigned_reviewers": [
+        "172612",
+        "6006584"
+      ],
+      "assigned_reviewers_by_stage": {
+        "proposal": [
+          "172612",
+          "6006584"
+        ],
+        "monev": [
+          "172612"
+        ],
+        "semhas": [
+          "172612"
+        ]
+      },
+      "reviews": [
+        {
+          "schema_version": "1.0",
+          "kind": "mira_review_result",
+          "exported_at": "2026-12-14T05:34:14.143Z",
+          "reviewer_key": "172612",
+          "reviewer_slot": "reviewer_1",
+          "reviewer": {
+            "key": "172612",
+            "person_id": 46,
+            "name": "Philip Faster Eka Adipraja, S.Pd., M.Kom., Ph.D"
+          },
+          "blind_code": "MIRA-BLIND-2026-NTGC",
+          "submission_id": "prop_mxmsoy9b_ntgc",
+          "grant_call_id": 1,
+          "domain": "research",
+          "stage": "proposal",
+          "conflict_declared_clear": true,
+          "weighted_score_7": 5.0,
+          "weighted_score_100": 71.43,
+          "bima_score_700": 500,
+          "recommended_status": "Skor Tertimbang 500 / 700 (5,00 / 7,00)",
+          "recommendation": "layak",
+          "recommendation_label": "Layak Didanai",
+          "overall_comment": "sudah ok",
+          "criteria_scores": [
+            {
+              "criterion_id": 1,
+              "criterion_code": "R-PROP-1",
+              "label": "Relevansi Masalah & Kebaruan State of the Art",
+              "weight_percent": 25,
+              "raw_score": 5,
+              "weighted_score_points": 125,
+              "weighted_score_7": 1.25,
+              "weighted_score_100": 17.86,
+              "note": ""
+            },
+            {
+              "criterion_id": 2,
+              "criterion_code": "R-PROP-2",
+              "label": "Ketepatan Metodologi & Tahapan Penelitian",
+              "weight_percent": 25,
+              "raw_score": 5,
+              "weighted_score_points": 125,
+              "weighted_score_7": 1.25,
+              "weighted_score_100": 17.86,
+              "note": ""
+            },
+            {
+              "criterion_id": 3,
+              "criterion_code": "R-PROP-3",
+              "label": "Potensi Luaran Wajib (Jurnal SINTA / Scopus / HKI)",
+              "weight_percent": 25,
+              "raw_score": 5,
+              "weighted_score_points": 125,
+              "weighted_score_7": 1.25,
+              "weighted_score_100": 17.86,
+              "note": ""
+            },
+            {
+              "criterion_id": 4,
+              "criterion_code": "R-PROP-4",
+              "label": "Keterlibatan Mahasiswa & Pemenuhan IKU",
+              "weight_percent": 15,
+              "raw_score": 5,
+              "weighted_score_points": 75,
+              "weighted_score_7": 0.75,
+              "weighted_score_100": 10.71,
+              "note": ""
+            },
+            {
+              "criterion_id": 5,
+              "criterion_code": "R-PROP-5",
+              "label": "Kewajaran RAB & Justifikasi Anggaran",
+              "weight_percent": 10,
+              "raw_score": 5,
+              "weighted_score_points": 50,
+              "weighted_score_7": 0.5,
+              "weighted_score_100": 7.14,
+              "note": ""
+            }
+          ],
+          "is_simulation": false,
+          "bima_score": 500.0,
+          "submitted_at": "2026-12-14T05:34:14Z"
+        },
+        {
+          "schema_version": "1.0",
+          "kind": "mira_review_result",
+          "exported_at": "2026-12-14T05:36:37.008Z",
+          "reviewer_key": "6006584",
+          "reviewer_slot": "reviewer_2",
+          "reviewer": {
+            "key": "6006584",
+            "person_id": 65,
+            "name": "Dr. Lilis Widayanti, S.Pd., M.Pd"
+          },
+          "blind_code": "MIRA-BLIND-2026-NTGC",
+          "submission_id": "prop_mxmsoy9b_ntgc",
+          "grant_call_id": 1,
+          "domain": "research",
+          "stage": "proposal",
+          "conflict_declared_clear": true,
+          "weighted_score_7": 6.25,
+          "weighted_score_100": 89.29,
+          "bima_score_700": 625,
+          "recommended_status": "Skor Tertimbang 625 / 700 (6,25 / 7,00)",
+          "recommendation": "layak",
+          "recommendation_label": "Layak Didanai",
+          "overall_comment": "sudah ok",
+          "criteria_scores": [
+            {
+              "criterion_id": 1,
+              "criterion_code": "R-PROP-1",
+              "label": "Relevansi Masalah & Kebaruan State of the Art",
+              "weight_percent": 25,
+              "raw_score": 6,
+              "weighted_score_points": 150,
+              "weighted_score_7": 1.5,
+              "weighted_score_100": 21.43,
+              "note": ""
+            },
+            {
+              "criterion_id": 2,
+              "criterion_code": "R-PROP-2",
+              "label": "Ketepatan Metodologi & Tahapan Penelitian",
+              "weight_percent": 25,
+              "raw_score": 6,
+              "weighted_score_points": 150,
+              "weighted_score_7": 1.5,
+              "weighted_score_100": 21.43,
+              "note": ""
+            },
+            {
+              "criterion_id": 3,
+              "criterion_code": "R-PROP-3",
+              "label": "Potensi Luaran Wajib (Jurnal SINTA / Scopus / HKI)",
+              "weight_percent": 25,
+              "raw_score": 7,
+              "weighted_score_points": 175,
+              "weighted_score_7": 1.75,
+              "weighted_score_100": 25,
+              "note": ""
+            },
+            {
+              "criterion_id": 4,
+              "criterion_code": "R-PROP-4",
+              "label": "Keterlibatan Mahasiswa & Pemenuhan IKU",
+              "weight_percent": 15,
+              "raw_score": 6,
+              "weighted_score_points": 90,
+              "weighted_score_7": 0.9,
+              "weighted_score_100": 12.86,
+              "note": ""
+            },
+            {
+              "criterion_id": 5,
+              "criterion_code": "R-PROP-5",
+              "label": "Kewajaran RAB & Justifikasi Anggaran",
+              "weight_percent": 10,
+              "raw_score": 6,
+              "weighted_score_points": 60,
+              "weighted_score_7": 0.6,
+              "weighted_score_100": 8.57,
+              "note": ""
+            }
+          ],
+          "is_simulation": false,
+          "bima_score": 625.0,
+          "submitted_at": "2026-12-14T05:36:37Z"
+        },
+        {
+          "schema_version": "1.0",
+          "kind": "mira_review_result",
+          "exported_at": "2026-12-14T08:32:30.651Z",
+          "reviewer_key": "172612",
+          "reviewer_slot": "reviewer_1",
+          "reviewer": {
+            "key": "172612",
+            "person_id": 46,
+            "name": "Philip Faster Eka Adipraja, S.Pd., M.Kom., Ph.D"
+          },
+          "blind_code": "MIRA-BLIND-2026-NTGC",
+          "submission_id": "prop_mxmsoy9b_ntgc",
+          "grant_call_id": 1,
+          "domain": "research",
+          "stage": "monev",
+          "conflict_declared_clear": true,
+          "weighted_score_7": 6.0,
+          "weighted_score_100": 85.71,
+          "bima_score_700": 600,
+          "recommended_status": "Skor Tertimbang 600 / 700 (6,00 / 7,00)",
+          "recommendation": "layak",
+          "recommendation_label": "Layak Didanai",
+          "overall_comment": "dasd",
+          "criteria_scores": [
+            {
+              "criterion_id": 6,
+              "criterion_code": "MONEV-1",
+              "label": "Kemajuan ketercapaian luaran wajib yang dijanjikan",
+              "weight_percent": 40,
+              "raw_score": 6,
+              "weighted_score_points": 240,
+              "weighted_score_7": 2.4,
+              "weighted_score_100": 34.29,
+              "note": ""
+            },
+            {
+              "criterion_id": 7,
+              "criterion_code": "MONEV-2",
+              "label": "Kesesuaian penelitian dengan usulan",
+              "weight_percent": 30,
+              "raw_score": 6,
+              "weighted_score_points": 180,
+              "weighted_score_7": 1.8,
+              "weighted_score_100": 25.71,
+              "note": ""
+            },
+            {
+              "criterion_id": 8,
+              "criterion_code": "MONEV-3",
+              "label": "Potensi keberlanjutan hasil penelitian",
+              "weight_percent": 30,
+              "raw_score": 6,
+              "weighted_score_points": 180,
+              "weighted_score_7": 1.8,
+              "weighted_score_100": 25.71,
+              "note": ""
+            }
+          ],
+          "is_simulation": false,
+          "bima_score": 600.0,
+          "submitted_at": "2026-12-14T08:32:30Z"
+        }
+      ],
+      "revision_due_at": "",
+      "revision_notes": "",
+      "administrative_status": "passed",
+      "administrative_comment": "ok",
+      "desk_eval": {
+        "decision": "passed",
+        "checklist": {
+          "proposal_file_valid": true,
+          "commitment_file_valid": true,
+          "partner_statement_present": false,
+          "student_requirement_met": true,
+          "requires_ethical_clearance": false,
+          "ethical_clearance_valid": true
+        },
+        "notes": "ok",
+        "revision_due_at": "",
+        "assigned_reviewers": [
+          "172612",
+          "6006584"
+        ],
+        "evaluated_at": "2026-12-14T05:29:13Z"
+      },
+      "completed_reviews_count": 2,
+      "r1_score": 500.0,
+      "r2_score": 625.0,
+      "r3_score": null,
+      "average_score": 562.5,
+      "decision_status": "approved",
+      "approved_budget_idr": 4000000,
+      "t1_amount_idr": 2800000,
+      "t2_amount_idr": 1200000,
+      "decision_reason": "",
+      "decision_notes": "",
+      "rab_adjustments": [
+        {
+          "sequence": 1,
+          "category": "Bahan Habis Pakai & Material Riset",
+          "item_name": "Bahan Penelitian & Pengolahan Data",
+          "requested_subtotal_idr": 1500000,
+          "approved_subtotal_idr": 1500000
+        },
+        {
+          "sequence": 2,
+          "category": "Analisis Laboratorium / Pengujian",
+          "item_name": "sadasda",
+          "requested_subtotal_idr": 1500000,
+          "approved_subtotal_idr": 1500000
+        },
+        {
+          "sequence": 3,
+          "category": "Publikasi Ilmiah & HKI",
+          "item_name": "publis",
+          "requested_subtotal_idr": 1000000,
+          "approved_subtotal_idr": 1000000
+        }
+      ],
+      "validator_decision": {
+        "action": "award",
+        "decision_status": "funded",
+        "approved_budget_idr": 4000000,
+        "t1_amount_idr": 2800000,
+        "t2_amount_idr": 1200000,
+        "reason": "",
+        "rab_adjustments": [
+          {
+            "sequence": 1,
+            "category": "Bahan Habis Pakai & Material Riset",
+            "item_name": "Bahan Penelitian & Pengolahan Data",
+            "requested_subtotal_idr": 1500000,
+            "approved_subtotal_idr": 1500000
+          },
+          {
+            "sequence": 2,
+            "category": "Analisis Laboratorium / Pengujian",
+            "item_name": "sadasda",
+            "requested_subtotal_idr": 1500000,
+            "approved_subtotal_idr": 1500000
+          },
+          {
+            "sequence": 3,
+            "category": "Publikasi Ilmiah & HKI",
+            "item_name": "publis",
+            "requested_subtotal_idr": 1000000,
+            "approved_subtotal_idr": 1000000
+          }
+        ],
+        "decided_at": "2026-12-14T05:38:51Z"
+      },
+      "sk_number": "0320/C.3/LP2M/ITB-ASIA/XII/2026",
+      "contract_number": "dsafsdf",
+      "sk_date": "2026-12-15",
+      "st_number": "0320/C.3/LP2M/ITB-ASIA/XII/2026",
+      "st_date": "2026-12-15",
+      "t1_status": "disbursed",
+      "t1_proof_url": "",
+      "t1_transfer_date": "2026-12-15",
+      "t2_status": "disbursed",
+      "t2_proof_url": "",
+      "t2_transfer_date": "2026-12-14",
+      "contract": {
+        "sk_number": "0320/C.3/LP2M/ITB-ASIA/XII/2026",
+        "contract_number": "dsafsdf",
+        "sk_date": "2026-12-15",
+        "st_number": "0320/C.3/LP2M/ITB-ASIA/XII/2026",
+        "st_date": "2026-12-15",
+        "t1_status": "disbursed",
+        "t1_proof_url": "",
+        "t1_transfer_date": "2026-12-15",
+        "t2_status": "disbursed",
+        "t2_proof_url": "",
+        "t2_transfer_date": "2026-12-14",
+        "updated_at": "2026-12-14T08:36:32Z"
+      },
+      "logbook_url": "https://drive.google.com/drive/u/3/folders/1rKPrYK1qvxyRR4nh_GV88t-6RsOE6rMA",
+      "progress_report_url": "https://drive.google.com/drive/u/3/folders/1rKPrYK1qvxyRR4nh_GV88t-6RsOE6rMA",
+      "monev_material_url": "https://drive.google.com/drive/u/3/folders/1rKPrYK1qvxyRR4nh_GV88t-6RsOE6rMA",
+      "semhas_material_url": "https://drive.google.com/drive/u/3/folders/1rKPrYK1qvxyRR4nh_GV88t-6RsOE6rMA",
+      "final_report_url": "https://drive.google.com/drive/u/3/folders/1rKPrYK1qvxyRR4nh_GV88t-6RsOE6rMA",
+      "spj_url": "https://drive.google.com/drive/u/3/folders/1rKPrYK1qvxyRR4nh_GV88t-6RsOE6rMA",
+      "execution": {
+        "logbook_url": "https://drive.google.com/drive/u/3/folders/1rKPrYK1qvxyRR4nh_GV88t-6RsOE6rMA",
+        "progress_report_url": "https://drive.google.com/drive/u/3/folders/1rKPrYK1qvxyRR4nh_GV88t-6RsOE6rMA",
+        "monev_material_url": "https://drive.google.com/drive/u/3/folders/1rKPrYK1qvxyRR4nh_GV88t-6RsOE6rMA",
+        "semhas_material_url": "https://drive.google.com/drive/u/3/folders/1rKPrYK1qvxyRR4nh_GV88t-6RsOE6rMA",
+        "final_report_url": "https://drive.google.com/drive/u/3/folders/1rKPrYK1qvxyRR4nh_GV88t-6RsOE6rMA",
+        "spj_url": "https://drive.google.com/drive/u/3/folders/1rKPrYK1qvxyRR4nh_GV88t-6RsOE6rMA",
+        "updated_at": "2026-12-14T08:35:59Z"
+      },
+      "monev_reviews_count": 1,
+      "monev_avg_score": 600.0,
+      "semhas_reviews_count": 0,
+      "semhas_avg_score": null
+    }
+  ],
   "internal_projects_summary": [
     {
       "id": 95,
@@ -26418,6 +29965,7 @@
       "id": 33,
       "external_key": "ext_bima_2026_7b94fd400cba48f6_transformasi-strategi-pemasaran-ukm-opti",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Fundamental - Reguler (PFR)",
@@ -26445,6 +29993,7 @@
       "id": 32,
       "external_key": "ext_bima_2026_67a2ccd33c252164_transformasi-makna-motif-batang-garing-p",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Dosen Pemula (PDP/Dosen Pemula)",
@@ -26472,6 +30021,7 @@
       "id": 31,
       "external_key": "ext_bima_2026_9da5bb2635d1f4b5_transformasi-keunggulan-kompetitif-otomo",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Kerjasama Antar Perguruan Tinggi (PKPT)",
@@ -26499,6 +30049,7 @@
       "id": 30,
       "external_key": "ext_bima_2026_dfdb02928d0e272e_smart-learning-ecosystem-peran-transform",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Tesis Magister (PPS-PTM)",
@@ -26526,6 +30077,7 @@
       "id": 29,
       "external_key": "ext_bima_2026_5bec518df9d52ba6_smart-english-quest-box-model-pembelajar",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Terapan - Luaran Model (PT-LM)",
@@ -26553,6 +30105,7 @@
       "id": 28,
       "external_key": "ext_bima_2026_68d0a32348816a9d_sistem-manajemen-pangan-digital-berbasis",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Terapan - Luaran Model (PT-LM)",
@@ -26580,6 +30133,7 @@
       "id": 27,
       "external_key": "ext_bima_2026_ee0febe02355f598_rekonstruksi-pakem-ornamen-ukir-jepara-m",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Fundamental - Reguler (PFR)",
@@ -26607,6 +30161,7 @@
       "id": 26,
       "external_key": "ext_bima_2026_4c403de58875a4b2_rdfdfdf",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Fundamental - Reguler (PFR)",
@@ -26634,6 +30189,7 @@
       "id": 25,
       "external_key": "ext_bima_2026_fdc3d82943c136ed_penguatan-keberlanjutan-keuangan-umkm-me",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Dosen Pemula (PDP/Dosen Pemula)",
@@ -26661,6 +30217,7 @@
       "id": 24,
       "external_key": "ext_bima_2026_002714e97bfe3f45_penguatan-identitas-topeng-kerte-melalui",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Dosen Pemula (PDP/Dosen Pemula)",
@@ -26688,6 +30245,7 @@
       "id": 23,
       "external_key": "ext_bima_2026_fc6276c817ffe4d6_pengembangan-pendidikan-karakter-melalui",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Fundamental - Reguler (PFR)",
@@ -26715,6 +30273,7 @@
       "id": 22,
       "external_key": "ext_bima_2026_a905c82ed0b6bf24_pengembangan-model-semantic-segmentation",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Fundamental - Reguler (PFR)",
@@ -26742,6 +30301,7 @@
       "id": 21,
       "external_key": "ext_bima_2026_49a73b7c7f806c6c_pengembangan-model-konseptual-terpadu-ad",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Fundamental - Reguler (PFR)",
@@ -26769,6 +30329,7 @@
       "id": 20,
       "external_key": "ext_bima_2026_2e68980343fc60df_pengembangan-model-digital-branding-berb",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Fundamental - Reguler (PFR)",
@@ -26796,6 +30357,7 @@
       "id": 19,
       "external_key": "ext_bima_2026_50c44fab3c7f542d_pengembangan-media-pembelajaran-mathfury",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Dosen Pemula (PDP/Dosen Pemula)",
@@ -26823,6 +30385,7 @@
       "id": 18,
       "external_key": "ext_bima_2026_86062246be96b9e5_pengembangan-dan-validasi-aplikasi-mobil",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Fundamental - Reguler (PFR)",
@@ -26850,6 +30413,7 @@
       "id": 17,
       "external_key": "ext_bima_2026_47e146e5600e6d22_pengembangan-chatbot-hybrid-dengan-trans",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Dosen Pemula (PDP/Dosen Pemula)",
@@ -26877,6 +30441,7 @@
       "id": 16,
       "external_key": "ext_bima_2026_a65e17498c4c05de_pengembangan-arsitektur-pertahanan-siber",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Fundamental - Reguler (PFR)",
@@ -26904,6 +30469,7 @@
       "id": 15,
       "external_key": "ext_bima_2026_365fbed5e85d181c_penerapan-prinsip-blue-economy-berbasis",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Dosen Pemula (PDP/Dosen Pemula)",
@@ -26931,6 +30497,7 @@
       "id": 14,
       "external_key": "ext_bima_2026_868bd4d8cfb9d44b_orientasi-kewirausahaan-hijau-sebagai-pe",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Fundamental - Reguler (PFR)",
@@ -26958,6 +30525,7 @@
       "id": 13,
       "external_key": "ext_bima_2026_75078ece99063b28_mitigasi-kebocoran-rantai-pasok-daur-ula",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Fundamental - Reguler (PFR)",
@@ -26985,6 +30553,7 @@
       "id": 12,
       "external_key": "ext_bima_2026_ffdcb6d7e7a6149d_mitigasi-distorsi-semantik-dan-preservas",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Dosen Pemula (PDP/Dosen Pemula)",
@@ -27012,6 +30581,7 @@
       "id": 11,
       "external_key": "ext_bima_2026_50b2852b02c115fa_membangun-model-kematangan-akuntansi-dig",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Fundamental - Reguler (PFR)",
@@ -27039,6 +30609,7 @@
       "id": 10,
       "external_key": "ext_bima_2026_da6757ade6631e97_membangun-kinerja-enjinir-unggul-sinergi",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Tesis Magister (PPS-PTM)",
@@ -27066,6 +30637,7 @@
       "id": 9,
       "external_key": "ext_bima_2026_131f44beb89f149b_loyalitas-semu-di-tempat-kerja-ketidakpu",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Tesis Magister (PPS-PTM)",
@@ -27093,6 +30665,7 @@
       "id": 8,
       "external_key": "ext_bima_2026_2eb5c81317d5891b_ketimpangan-gender-dalam-proses-produksi",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Fundamental - Reguler (PFR)",
@@ -27120,6 +30693,7 @@
       "id": 7,
       "external_key": "ext_bima_2026_243e25b2616488e0_inklusivitas-gender-dalam-entrepreneuria",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Tesis Magister (PPS-PTM)",
@@ -27147,6 +30721,7 @@
       "id": 6,
       "external_key": "ext_bima_2026_b494cb39db526da2_harga-dan-ulasan-pelanggan-online-fondas",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Tesis Magister (PPS-PTM)",
@@ -27174,6 +30749,7 @@
       "id": 5,
       "external_key": "ext_bima_2026_50f095473787ebfe_e-delweiss-model-smart-tourism-untuk-tra",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Terapan - Luaran Model (PT-LM)",
@@ -27201,6 +30777,7 @@
       "id": 4,
       "external_key": "ext_bima_2026_5d8b98f4063d6a46_digital-trust-pathway-peran-keamanan-dan",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Tesis Magister (PPS-PTM)",
@@ -27228,6 +30805,7 @@
       "id": 3,
       "external_key": "ext_bima_2026_4c45d2f286dc21ea_dari-dapur-ke-distribusi-manajemen-ranta",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Tesis Magister (PPS-PTM)",
@@ -27255,6 +30833,7 @@
       "id": 2,
       "external_key": "ext_bima_2026_8e2e5a01fc01d708_artificial-intelligence-speech-feedback",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Fundamental - Reguler (PFR)",
@@ -27282,6 +30861,7 @@
       "id": 1,
       "external_key": "ext_bima_2026_376f33f97e8c89e2_antara-beban-usaha-dan-tanggung-jawab-ke",
       "source_type": "bima",
+      "funder_label": "BIMA / DPPM Kemdiktisaintek",
       "domain": "research",
       "fiscal_year": 2026,
       "scheme_name": "Penelitian Tesis Magister (PPS-PTM)",
@@ -28576,8 +32156,10 @@
     "existing_activity_links": 286,
     "matched_activity_links": 276,
     "total_grant_calls": 2,
+    "total_partners": 248,
     "total_rubric_criteria": 22,
     "total_taxonomies": 20,
+    "total_science_taxonomy_excel": 27,
     "total_templates": 11,
     "total_templates_research": 5,
     "total_templates_pkm": 5,
@@ -28586,7 +32168,7 @@
     "assigned_validators": 1,
     "active_review_assignments": 0,
     "validator_queue_items": 0,
-    "total_workflow_submissions": 0,
+    "total_workflow_submissions": 2,
     "total_external_grants": 33,
     "external_grants_funded": 9,
     "external_grants_rejected": 23

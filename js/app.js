@@ -8,6 +8,7 @@ import {
   renderAdminExecutionMatrix,
   renderAdminPage,
   renderAdminProposalsHub,
+  renderAdminReviewerManager,
   renderAdminReviewsRecap,
   renderAdminValidationDisbursement,
 } from "./admin-panel.js";
@@ -26,6 +27,7 @@ import {
   getLecturerQuotaFromUsage,
   getSubmissionLockInfo,
   isLecturerLeaderOfSubmission,
+  isLecturerMemberOfSubmission,
   openPrintableCompilationWindow,
   renderCoLecturerInvitationsCardHtml,
   renderProposalPage,
@@ -34,10 +36,12 @@ import {
 } from "./proposal-wizard.js";
 import {
   applyEffectiveRolesToLecturer,
+  buildPendingReviewerPackages,
   clearBrowserRoleOverrides,
   getRoleAssignedBy,
   isLecturerReviewer,
   isLecturerValidator,
+  loadReviewResultsMap,
   renderReviewerPage,
   renderValidatorPage,
   saveBrowserRoleOverrides,
@@ -48,17 +52,21 @@ import {
   loadCycleSchedule,
   loadWorkflowSubmissions,
   resolveActiveScheduleGates,
+  saveCustomRubrics,
   saveCycleSchedule,
+  saveReviewerDecrees,
   saveWorkflowSubmissions,
   syncWorkflowToLocalServer,
   upsertWorkflowSubmission,
 } from "./workflow-store.js";
 
 const EXECUTION_STORAGE_PREFIX = "mira_execution_reports_v1:";
+const NOTIF_READ_STORAGE_PREFIX = "mira_notif_read_v1:";
 
 const HASH_TO_MENU = {
   "#/dashboard": "dashboard",
   "#/admin": "admin",
+  "#/kelola-reviewer": "kelola_reviewer",
   "#/usulan": "proposal",
   "#/hibah-eksternal": "external",
   "#/tautan-luaran": "linker",
@@ -69,9 +77,18 @@ const HASH_TO_MENU = {
   "#/akun-password": "password",
 };
 
-const MENU_TO_HASH = Object.fromEntries(
-  Object.entries(HASH_TO_MENU).map(([h, m]) => [m, h])
-);
+const MENU_TO_HASH = {
+  dashboard: "#/dashboard",
+  admin: "#/admin",
+  kelola_reviewer: "#/kelola-reviewer",
+  proposal: "#/usulan",
+  external: "#/hibah-eksternal",
+  linker: "#/tautan-luaran",
+  execution: "#/pelaksanaan",
+  reviewer: "#/reviewer",
+  validator: "#/validator",
+  password: "#/akun-password",
+};
 
 const authAdapter = new AstraAuthAdapter({
   mode: "local_hash",
@@ -93,6 +110,7 @@ const appState = {
   sidebarOpen: false,
   dashTimeline: { state: "draft", completedReviews: 0, selectedIdxByDomain: {} },
   execTimelineIdx: null,
+  notifOpen: false,
   localWorkflowSynced: false,
   lanMode: false,
   rawLecturer: null,
@@ -358,6 +376,8 @@ async function hydrateWorkflowFromLocalServer(forceRefresh = false) {
       s: Array.isArray(data.submissions) ? data.submissions : null,
       sc: data.schedule || null,
       r: "uat_role_overrides" in data ? data.uat_role_overrides : undefined,
+      cr: data.custom_rubrics || null,
+      rd: data.reviewer_decrees || null,
     });
     const changed = forceRefresh || digest !== appState.lastHydratedDigest;
     appState.lastHydratedDigest = digest;
@@ -367,6 +387,12 @@ async function hydrateWorkflowFromLocalServer(forceRefresh = false) {
     }
     if (data.schedule && typeof data.schedule === "object") {
       saveCycleSchedule(data.schedule);
+    }
+    if (data.custom_rubrics && typeof data.custom_rubrics === "object") {
+      saveCustomRubrics(data.custom_rubrics);
+    }
+    if (data.reviewer_decrees && typeof data.reviewer_decrees === "object") {
+      saveReviewerDecrees(data.reviewer_decrees);
     }
     if ("uat_role_overrides" in data) {
       if (
@@ -577,26 +603,32 @@ function renderTemplateDomainTable(templates = []) {
 
 const EXECUTION_ACTIVE_STATES = new Set([
   "funded",
+  "contracted",
   "contract_signed",
+  "disbursed_t1",
   "execution",
   "progress_report",
   "monev",
   "semhas",
   "final_report",
   "output_verified",
+  "disbursed_t2",
   "closed",
 ]);
 
 const EXECUTION_STAGE_RANK = {
   funded: 1,
+  contracted: 1,
   contract_signed: 1,
+  disbursed_t1: 1,
   execution: 2,
   progress_report: 3,
   monev: 4,
   semhas: 5,
-  final_report: 6,
-  output_verified: 7,
-  closed: 8,
+  final_report: 5,
+  output_verified: 6,
+  disbursed_t2: 7,
+  closed: 7,
 };
 
 function renderSubmissionContractStripHtml(sub) {
@@ -680,6 +712,16 @@ export function renderDashboardPage(container, overrideCtx = null) {
   const lockInfo = getSubmissionLockInfo(catalog, lecturer, isAdmin);
   const gates = lockInfo.gates;
   const myLeaderSubs = allSubs.filter((s) => isLecturerLeaderOfSubmission(s, lecturer));
+  const myMemberSubs = allSubs.filter(
+    (s) =>
+      String(s.workflow_state || "").toLowerCase() !== "draft" &&
+      !isLecturerLeaderOfSubmission(s, lecturer) &&
+      (s.co_lecturers || []).some(
+        (m) =>
+          isLecturerMemberOfSubmission(m, lecturer) &&
+          String(m.approval_status || "").toLowerCase() === "approved"
+      )
+  );
   const resSub = myLeaderSubs.find((s) => String(s.domain || "research").toLowerCase() === "research") || null;
   const pkmSub = myLeaderSubs.find((s) => String(s.domain || "").toLowerCase() === "pkm") || null;
 
@@ -714,7 +756,7 @@ export function renderDashboardPage(container, overrideCtx = null) {
       domKey: "default",
       idPrefix: "dash-tl-main",
       sub: null,
-      title: "Posisi & Timeline Progres 8-Tahap Hibah MIRA (Hulu ke Hilir)",
+      title: "Posisi & Timeline Progres 7-Tahap Hibah MIRA (Hulu ke Hilir)",
     });
   }
 
@@ -872,6 +914,47 @@ export function renderDashboardPage(container, overrideCtx = null) {
         : ""
     }
 
+    ${
+      myMemberSubs.length > 0
+        ? `<div class="card" id="dash-member-monitor-card">
+             <div class="card-header">
+               <div>
+                 <h3 class="card-title">${svgIcon("users")} Pemantauan Hibah sebagai Anggota Tim (Mode Lihat Saja)</h3>
+                 <p class="card-subtitle">Anda terdaftar sebagai Anggota Tim pada usulan/hibah di bawah ini. Seluruh progres hanya dapat dipantau (tanpa tombol ubah/kirim).</p>
+               </div>
+               <span class="badge badge-slate">Mode Lihat Saja (${myMemberSubs.length})</span>
+             </div>
+             ${myMemberSubs
+               .map((ms, idx) => {
+                 const memSelIdx = appState.dashTimeline?.selectedIdxByMember?.[ms.submission_id] ?? null;
+                 return `<div style="padding-top:${idx > 0 ? "12px" : "0"};${idx > 0 ? "border-top:1px solid var(--border-subtle);margin-top:12px;" : ""}">
+                   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                     <div>
+                       <b>${escHtml(ms.title || "(Tanpa Judul)")}</b>
+                       <div style="font-size:12px;color:var(--text-secondary);">Ketua Pengusul: <b>${escHtml(ms.leader?.name || "-")}</b> &bull; Skema: ${escHtml(ms.scheme_code || ms.grant_call_code || "-")}</div>
+                     </div>
+                     <span class="badge badge-blue">Anggota &bull; Read-Only</span>
+                   </div>
+                   ${renderTimelineWidgetHtml({
+                     idPrefix: `dash-mem-tl-${idx}`,
+                     workflowState: ms.workflow_state || "submitted",
+                     completedReviews: activeProposalReviewsCount(ms),
+                     revisionDueAt: ms.revision_due_at || "",
+                     administrativeStatus: String(ms.desk_eval?.status || "").toLowerCase() === "rejected" ? "rejected" : "",
+                     scheduleDates: gates.phaseDates,
+                     selectedStageIdx: memSelIdx,
+                     title: `Progres Tim: ${ms.title || "Usulan Anggota"}`,
+                     subtitle: "Mode pantau anggota tim (lihat saja).",
+                     showDemoBar: false,
+                     compact: true,
+                   })}
+                 </div>`;
+               })
+               .join("")}
+           </div>`
+        : ""
+    }
+
     <div class="grid-4" style="margin-bottom:20px;">
       <div class="kpi-card"><div class="kpi-label">Penelitian Saya</div><div class="kpi-value">${escHtml(formatNum(researches.length))}</div><div class="kpi-sub">Rekam LP2M (Ketua/Anggota)</div></div>
       <div class="kpi-card gold"><div class="kpi-label">PkM Saya</div><div class="kpi-value">${escHtml(formatNum(pkms.length))}</div><div class="kpi-sub">Pengabdian kepada Masyarakat</div></div>
@@ -883,7 +966,7 @@ export function renderDashboardPage(container, overrideCtx = null) {
       <div class="card-header">
         <div>
           <h3 class="card-title">${svgIcon("file-text")} Gelombang Hibah Aktif (TA ${escHtml(gates.academic_year)})</h3>
-          <p class="card-subtitle">Jadwal 8 tahapan pelaksanaan, pagu anggaran, serta kuota pengusulan (maks. 1&times; Ketua &amp; 2&times; Anggota per bidang).</p>
+          <p class="card-subtitle">Jadwal 7 tahapan siklus hibah, pagu anggaran terkelompok per skema, serta kuota pengusulan (maks. 1&times; Ketua &amp; 2&times; Anggota per bidang).</p>
         </div>
       </div>
       <div class="quota-summary-bar" id="dash-quota-strip">
@@ -933,14 +1016,13 @@ export function renderDashboardPage(container, overrideCtx = null) {
             <div class="table-wrap">
               <table class="mira-table">
                 <tbody>
-                  <tr><td>1. Pengajuan</td><td>${escHtml(gates.phaseDates?.submission?.rangeLabel || `${formatDateShort(gc.submission_open_at)} s.d. ${formatDateShort(gc.submission_close_at)}`)}</td></tr>
-                  <tr><td>2. Evaluasi Administratif</td><td>${escHtml(gates.phaseDates?.desk_eval?.rangeLabel || formatDateShort(gc.desk_eval_due_on))}</td></tr>
-                  <tr><td>3. Penilaian Substansi</td><td>${escHtml(gates.phaseDates?.review?.rangeLabel || formatDateShort(gc.review_due_on))}</td></tr>
-                  <tr><td>4. Validasi WR I &amp; Pengumuman</td><td>${escHtml(gates.phaseDates?.validation?.rangeLabel || formatDateShort(gc.announcement_on))}</td></tr>
-                  <tr><td>5. Kontrak &amp; T1 (70%)</td><td>${escHtml(gates.phaseDates?.contract_t1?.rangeLabel || formatDateShort(gc.contract_due_on))}</td></tr>
-                  <tr><td>6. Monev Kemajuan</td><td>${escHtml(gates.phaseDates?.monev?.rangeLabel || formatDateShort(gc.monev_due_on))}</td></tr>
-                  <tr><td>7. Seminar Hasil</td><td>${escHtml(gates.phaseDates?.semhas?.rangeLabel || formatDateShort(gc.semhas_due_on))}</td></tr>
-                  <tr><td>8. Lap. Akhir &amp; T2 (30%)</td><td>${escHtml(gates.phaseDates?.final_report_t2?.rangeLabel || `${formatDateShort(gc.final_report_due_on)} / ${formatDateShort(gc.output_due_on)}`)}</td></tr>
+                  <tr><td>1. Usulan</td><td>${escHtml(gates.phaseDates?.submission?.rangeLabel || `${formatDateShort(gc.submission_open_at)} s.d. ${formatDateShort(gc.submission_close_at)}`)}</td></tr>
+                  <tr><td>2. Desk Review, Review, &amp; Validasi</td><td>${escHtml(gates.phaseDates?.review?.rangeLabel || gates.phaseDates?.validation?.rangeLabel || formatDateShort(gc.review_due_on))}</td></tr>
+                  <tr><td>3. Kontrak &amp; Transfer Termin 1 (70%)</td><td>${escHtml(gates.phaseDates?.contract_t1?.rangeLabel || formatDateShort(gc.contract_due_on))}</td></tr>
+                  <tr><td>4. Laporan Kemajuan &amp; Monev</td><td>${escHtml(gates.phaseDates?.monev?.rangeLabel || formatDateShort(gc.monev_due_on))}</td></tr>
+                  <tr><td>5. Laporan Akhir &amp; Semhas</td><td>${escHtml(gates.phaseDates?.semhas?.rangeLabel || formatDateShort(gc.semhas_due_on))}</td></tr>
+                  <tr><td>6. Luaran</td><td>${escHtml(gates.phaseDates?.final_report_t2?.rangeLabel || formatDateShort(gc.output_due_on))}</td></tr>
+                  <tr><td>7. Pencairan Termin II (30%)</td><td>${escHtml(gates.phaseDates?.final_report_t2?.rangeLabel || formatDateShort(gc.final_report_due_on))}</td></tr>
                 </tbody>
               </table>
             </div>
@@ -986,7 +1068,13 @@ export function renderDashboardPage(container, overrideCtx = null) {
 
   bindCoLecturerInvitationHandlers(
     container,
-    { catalog, lecturer, onToast: onToastFn },
+    {
+      catalog,
+      lecturer,
+      onToast: onToastFn,
+      onNavigate: onNavigateFn,
+      onNotificationsChanged: overrideCtx?.onNotificationsChanged || refreshTopbarNotifications,
+    },
     () => renderDashboardPage(container, overrideCtx)
   );
 
@@ -1021,7 +1109,7 @@ export function renderDashboardPage(container, overrideCtx = null) {
       const gcId = Number(btn.getAttribute("data-apply-gc"));
       const gc = (catalog.grant_calls || []).find((g) => Number(g.id) === gcId);
       appState.selectedGrantCallId = gcId;
-      appState.proposalDraft = createEmptyProposalDraft(gc, lecturer.profile);
+      appState.proposalDraft = createEmptyProposalDraft(gc, lecturer.profile, catalog);
       onNavigateFn("proposal");
     });
   });
@@ -1036,6 +1124,16 @@ export function renderDashboardPage(container, overrideCtx = null) {
       },
     });
   }
+  myMemberSubs.forEach((ms, idx) => {
+    bindTimelineWidgetHandlers(container, {
+      idPrefix: `dash-mem-tl-${idx}`,
+      onSelectStage: (stageIdx) => {
+        if (!appState.dashTimeline.selectedIdxByMember) appState.dashTimeline.selectedIdxByMember = {};
+        appState.dashTimeline.selectedIdxByMember[ms.submission_id] = stageIdx;
+        renderDashboardPage(container, overrideCtx);
+      },
+    });
+  });
 }
 
 function renderAnonymizedStageReviewsHtml(reviews = [], stage = "monev") {
@@ -1049,10 +1147,10 @@ function renderAnonymizedStageReviewsHtml(reviews = [], stage = "monev") {
       <div class="mira-section-heading">${svgIcon("scale")} Hasil Penilaian ${stage === "monev" ? "Monev" : "Seminar Hasil"} (100% Anonim)</div>
       ${stageReviews
         .map((rv, idx) => {
-          const scoreVal = rv.bima_score ?? rv.bima_score_700 ?? Math.round(Number(rv.weighted_score_7 || 0) * 100);
+          const scoreVal = Number(rv.bima_score ?? rv.bima_score_700 ?? Math.round(Number(rv.weighted_score_7 || 0) * 100));
+          const score7 = (scoreVal / 100).toFixed(2).replace(".", ",");
           return `<div style="padding:6px 0;border-top:1px solid var(--border-subtle);font-size:12.5px;">
-            <b>${stageLabel} ${idx + 1}</b> &bull; Skor MIRA: <b>${escHtml(scoreVal)}</b>
-            ${rv.recommendation_label || rv.recommendation ? `(${escHtml(rv.recommendation_label || rv.recommendation)})` : ""}
+            <b>${stageLabel} ${idx + 1}</b> &bull; Skor Tertimbang: <b>${escHtml(scoreVal)} / 700 (${escHtml(score7)} / 7,00)</b>
             ${rv.overall_comment ? `<div style="color:var(--text-secondary);margin-top:2px;">${escHtml(rv.overall_comment)}</div>` : ""}
           </div>`;
         })
@@ -1079,7 +1177,11 @@ export function renderExecutionPage(container, overrideCtx = null) {
       const wf = String(s.workflow_state || "").toLowerCase();
       if (!EXECUTION_ACTIVE_STATES.has(wf)) return false;
       const isLeader = isLecturerLeaderOfSubmission(s, lecturer);
-      const isMember = (s.co_lecturers || []).some((m) => String(m.key || "").trim() === myKey);
+      const isMember = (s.co_lecturers || []).some(
+        (m) =>
+          isLecturerMemberOfSubmission(m, lecturer) &&
+          String(m.approval_status || "approved").toLowerCase() === "approved"
+      );
       return isLeader || isMember;
     })
     .map((s) => ({
@@ -1139,19 +1241,81 @@ export function renderExecutionPage(container, overrideCtx = null) {
     else execWfState = "funded";
   }
 
-  const curRank = EXECUTION_STAGE_RANK[execWfState] || 1;
-  const stage1Unlocked = Boolean(gates.executionUnlocked || curRank >= 1);
-  const stage2Unlocked = Boolean(gates.progressReportUnlocked || curRank >= 3);
-  const stage3Unlocked = Boolean(gates.monevUnlocked || curRank >= 4);
-  const stage4Unlocked = Boolean(gates.semhasUnlocked || curRank >= 5);
-  const stage5Unlocked = Boolean(gates.finalReportUnlocked || curRank >= 6);
-
   const t1Amt = Number(currentProj?.t1_amount_idr || Math.round(Number(currentProj?.approved_budget_idr || 0) * 0.7));
   const t2Amt = Number(currentProj?.t2_amount_idr || Math.max(0, Number(currentProj?.approved_budget_idr || 0) - t1Amt));
   const t1Proof = safeHref(currentProj?.t1_proof_url);
   const t2Proof = safeHref(currentProj?.t2_proof_url);
   const t1Disbursed = String(currentProj?.t1_status || "").toLowerCase() === "disbursed";
   const t2Disbursed = String(currentProj?.t2_status || "").toLowerCase() === "disbursed";
+
+  const isMemberReadOnly = Boolean(
+    currentProj &&
+      (currentProj._isWorkflow
+        ? !isLecturerLeaderOfSubmission(currentProj, lecturer) &&
+          (currentProj.co_lecturers || []).some((m) => isLecturerMemberOfSubmission(m, lecturer))
+        : String(currentProj.my_role || "").toLowerCase() === "member")
+  );
+
+  const contractedOrT1States = new Set([
+    "contracted",
+    "contract_signed",
+    "disbursed_t1",
+    "execution",
+    "progress_report",
+    "monev",
+    "semhas",
+    "final_report",
+    "output_verified",
+    "disbursed_t2",
+    "closed",
+  ]);
+  const postT1States = new Set(["monev", "semhas", "final_report", "output_verified", "disbursed_t2", "closed"]);
+  const postMonevStates = new Set(["semhas", "final_report", "output_verified", "disbursed_t2", "closed"]);
+
+  const logbookSavedHref = safeHref(entry.logbook_url);
+  const progressSavedHref = safeHref(entry.progress_url);
+  const monevSavedHref = safeHref(entry.monev_url);
+  const finalSavedHref = safeHref(entry.final_url);
+  const spjSavedHref = safeHref(entry.spj_url);
+  const semhasSavedHref = safeHref(entry.semhas_url);
+
+  const logbookLocked = Boolean(logbookSavedHref);
+  const progressLocked = Boolean(progressSavedHref);
+  const finalLocked = Boolean(finalSavedHref);
+
+  const assignedMonev = Array.isArray(currentProj?.assigned_reviewers_by_stage?.monev)
+    ? currentProj.assigned_reviewers_by_stage.monev.filter(Boolean)
+    : [];
+  const requiredMonevCount = Math.max(1, assignedMonev.length);
+  const monevReviewsCount = (currentProj?.reviews || []).filter(
+    (r) => String(r?.stage || "").toLowerCase() === "monev"
+  ).length;
+  const monevDone = monevReviewsCount >= requiredMonevCount;
+
+  const assignedSemhas = Array.isArray(currentProj?.assigned_reviewers_by_stage?.semhas)
+    ? currentProj.assigned_reviewers_by_stage.semhas.filter(Boolean)
+    : [];
+  const requiredSemhasCount = Math.max(1, assignedSemhas.length);
+  const semhasReviewsCount = (currentProj?.reviews || []).filter(
+    (r) => String(r?.stage || "").toLowerCase() === "semhas"
+  ).length;
+  const semhasDone = semhasReviewsCount >= requiredSemhasCount;
+
+  const outputVerified = execWfState === "output_verified" || execWfState === "disbursed_t2" || execWfState === "closed";
+
+  const stage3Unlocked = Boolean(
+    !currentProj?._isWorkflow || t1Disbursed || contractedOrT1States.has(execWfState) || logbookLocked
+  );
+  const stage4Unlocked = Boolean(
+    stage3Unlocked && (logbookLocked || postT1States.has(execWfState) || progressLocked)
+  );
+  const stage5Unlocked = Boolean(
+    stage4Unlocked && ((progressLocked && monevDone) || postMonevStates.has(execWfState) || finalLocked)
+  );
+  const stage6Unlocked = Boolean(
+    stage5Unlocked && ((finalLocked && semhasDone) || outputVerified)
+  );
+  const stage7Unlocked = Boolean(outputVerified || t2Disbursed);
 
   const linkedOutputsForProj = currentProj
     ? currentProj._isWorkflow
@@ -1167,7 +1331,7 @@ export function renderExecutionPage(container, overrideCtx = null) {
       <div class="card-header">
         <div>
           <h2 class="card-title">${svgIcon("clipboard")} Pelaksanaan, Monev, Semhas &amp; Laporan Termin</h2>
-          <p class="card-subtitle">Pengelolaan hibah didanai dalam 5 tahap progresif sesuai jadwal resmi LP2M TA ${escHtml(gates.academic_year)}.</p>
+          <p class="card-subtitle">Pengelolaan hibah didanai mengikuti Siklus 7 Tahap resmi LP2M TA ${escHtml(gates.academic_year)} (Tahap 3 s.d. Tahap 7).</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn btn-outline btn-sm no-print" id="btn-print-exec">${svgIcon("printer")} Cetak Rekap</button>
@@ -1180,8 +1344,8 @@ export function renderExecutionPage(container, overrideCtx = null) {
         completedReviews: 2,
         scheduleDates: gates.phaseDates,
         selectedStageIdx: appState.execTimelineIdx,
-        title: currentProj ? `Posisi Proyek: ${currentProj.title}` : "Posisi Siklus Pelaksanaan & Penutupan",
-        subtitle: "Tersinkronisasi langsung dengan progres berkas pelaksanaan, hasil Monev/Semhas, dan pencairan Termin.",
+        title: currentProj ? `Posisi Proyek (7 Tahap): ${currentProj.title}` : "Posisi Siklus 7-Tahap Pelaksanaan & Penutupan",
+        subtitle: "Tersinkronisasi langsung dengan progres berkas pelaksanaan, hasil Monev/Semhas, luaran, dan pencairan Termin.",
         compact: true,
       })}
 
@@ -1219,136 +1383,205 @@ export function renderExecutionPage(container, overrideCtx = null) {
           </select>
         </div>
 
+        ${
+          isMemberReadOnly
+            ? `<div class="alert alert-info" id="exec-member-readonly-banner" role="status" style="margin-bottom:14px;">
+                 <b>Mode Pantau Anggota Tim (Lihat Saja):</b> Anda tercatat sebagai Anggota Tim pada kegiatan ini. Formulir unggahan dan tombol simpan dinonaktifkan; hanya Ketua Pengusul yang berwenang menyimpan pembaruan pelaksanaan.
+               </div>`
+            : ""
+        }
+
         <div class="exec-stages-stack">
-          <!-- Tahap 1 -->
-          <section class="exec-stage-card ${stage1Unlocked ? "" : "is-locked"}">
+          <!-- Tahap 3: Kontrak & Transfer Termin 1 (70%) -->
+          <section class="exec-stage-card ${stage3Unlocked ? "" : "is-locked"}" id="exec-stage-card-3">
             <div class="exec-stage-head">
               <div>
-                <span class="badge ${stage1Unlocked ? "badge-green" : "badge-slate"}">${svgIcon(stage1Unlocked ? "check-circle" : "lock")} Tahap 1</span>
-                <strong>Kontrak, Termin 1 (70%) &amp; Logbook Pelaksanaan</strong>
+                <span class="badge ${stage3Unlocked ? "badge-green" : "badge-slate"}">${svgIcon(stage3Unlocked ? "check-circle" : "lock")} Tahap 3</span>
+                <strong>Kontrak, Transfer Termin 1 (70%) &amp; Logbook</strong>
               </div>
-              <span style="font-size:12px;color:var(--text-muted);">${escHtml(gates.phaseDates?.contract_t1?.rangeLabel || "")} &bull; ${escHtml(gates.phaseDates?.execution?.rangeLabel || "")}</span>
+              <span style="font-size:12px;color:var(--text-muted);">${escHtml(gates.phaseDates?.contract_t1?.rangeLabel || "")}</span>
             </div>
             ${
-              stage1Unlocked
+              stage3Unlocked
                 ? `<div class="mira-meta-grid" style="margin-top:10px;">
-                     <div class="mira-meta-cell"><div class="mira-meta-label">No. SK Hibah</div><div class="mira-meta-val">${escHtml(currentProj.sk_number || "-")}</div></div>
+                     <div class="mira-meta-cell"><div class="mira-meta-label">No. SK / Surat Tugas</div><div class="mira-meta-val">SK: ${escHtml(currentProj.sk_number || "-")}<br/>ST: ${escHtml(currentProj.st_number || "-")}</div></div>
                      <div class="mira-meta-cell"><div class="mira-meta-label">No. Kontrak</div><div class="mira-meta-val">${escHtml(currentProj.contract_number || "-")}</div></div>
                      <div class="mira-meta-cell"><div class="mira-meta-label">Nominal Termin 1 (70%)</div><div class="mira-meta-val">${escHtml(formatIdr(t1Amt))}</div></div>
                      <div class="mira-meta-cell"><div class="mira-meta-label">Status &amp; Bukti T1</div><div class="mira-meta-val"><span class="badge ${t1Disbursed ? "badge-green" : "badge-gold"}">${t1Disbursed ? "Sudah Dicairkan" : "Menunggu Pencairan"}</span>${t1Proof ? ` <a href="${escHtml(t1Proof)}" target="_blank" rel="noopener noreferrer">[Bukti Transfer]</a>` : ""}</div></div>
                    </div>
-                   <div class="form-group" style="margin-top:10px;margin-bottom:8px;">
-                     <label class="form-label" for="exec-logbook-url">Tautan Logbook Pelaksanaan (Google Drive https://)</label>
-                     <input type="url" class="form-control" id="exec-logbook-url" value="${escHtml(entry.logbook_url)}" placeholder="https://drive.google.com/..." />
-                   </div>
-                   <button type="button" class="btn btn-primary btn-sm no-print" data-save-exec-stage="1">${svgIcon("save")} Simpan Progres Tahap 1</button>`
-                : `<div class="alert alert-warn" style="margin-top:10px;margin-bottom:0;">Tahap ini dibuka setelah penetapan SK/Kontrak dan jadwal pelaksanaan (${escHtml(gates.phaseDates?.contract_t1?.rangeLabel || "13 – 20 Nov 2026")}).</div>`
+                   ${
+                     isMemberReadOnly
+                       ? `<div style="margin-top:10px;font-size:12.5px;">Logbook Pelaksanaan: ${logbookSavedHref ? `<a href="${escHtml(logbookSavedHref)}" target="_blank" rel="noopener noreferrer">Buka Logbook</a>` : "Belum diunggah oleh Ketua Pengusul."}</div>`
+                       : `<div class="form-group" style="margin-top:10px;margin-bottom:8px;">
+                            <label class="form-label" for="exec-logbook-url">Tautan Logbook Pelaksanaan (Google Drive https://) *</label>
+                            <input type="url" class="form-control" id="exec-logbook-url" value="${escHtml(entry.logbook_url)}" placeholder="https://drive.google.com/..." ${logbookLocked ? "disabled readonly" : ""} />
+                          </div>
+                          ${
+                            logbookLocked
+                              ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                                   <span class="badge badge-green" data-exec-locked-badge="3">${svgIcon("lock")} Tersimpan &amp; Terkunci</span>
+                                   <a href="${escHtml(logbookSavedHref)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Buka Logbook</a>
+                                 </div>`
+                              : `<button type="button" class="btn btn-primary btn-sm no-print" data-save-exec-stage="3">${svgIcon("save")} Simpan Kontrak &amp; Logbook</button>`
+                          }`
+                   }`
+                : `<div class="alert alert-warn" style="margin-top:10px;margin-bottom:0;">${svgIcon("lock")} <b>Terkunci:</b> Tahap ini dibuka setelah penetapan SK/Kontrak &amp; aktifnya pencairan Termin 1 (${escHtml(gates.phaseDates?.contract_t1?.rangeLabel || "13 – 20 Nov 2026")}).</div>`
             }
           </section>
 
-          <!-- Tahap 2 -->
-          <section class="exec-stage-card ${stage2Unlocked ? "" : "is-locked"}">
-            <div class="exec-stage-head">
-              <div>
-                <span class="badge ${stage2Unlocked ? "badge-blue" : "badge-slate"}">${svgIcon(stage2Unlocked ? "check-circle" : "lock")} Tahap 2</span>
-                <strong>Laporan Kemajuan</strong>
-              </div>
-              <span style="font-size:12px;color:var(--text-muted);">Jadwal: ${escHtml(gates.phaseDates?.progress_report?.rangeLabel || "1 – 10 Feb 2027")}</span>
-            </div>
-            ${
-              stage2Unlocked
-                ? `<div class="form-group" style="margin-top:10px;margin-bottom:8px;">
-                     <label class="form-label" for="exec-progress-url">Tautan Google Drive Laporan Kemajuan (PDF https://)</label>
-                     <input type="url" class="form-control" id="exec-progress-url" value="${escHtml(entry.progress_url)}" placeholder="https://drive.google.com/..." />
-                   </div>
-                   <button type="button" class="btn btn-primary btn-sm no-print" data-save-exec-stage="2">${svgIcon("save")} Simpan Laporan Kemajuan</button>`
-                : `<div class="alert alert-info" style="margin-top:10px;margin-bottom:0;">${svgIcon("lock")} <b>Terkunci:</b> Unggah Laporan Kemajuan akan dibuka sesuai jadwal pada <b>${escHtml(gates.phaseDates?.progress_report?.rangeLabel || "1 – 10 Feb 2027")}</b>.</div>`
-            }
-          </section>
-
-          <!-- Tahap 3 -->
-          <section class="exec-stage-card ${stage3Unlocked ? "" : "is-locked"}">
-            <div class="exec-stage-head">
-              <div>
-                <span class="badge ${stage3Unlocked ? "badge-blue" : "badge-slate"}">${svgIcon(stage3Unlocked ? "check-circle" : "lock")} Tahap 3</span>
-                <strong>Monitoring &amp; Evaluasi (Monev)</strong>
-              </div>
-              <span style="font-size:12px;color:var(--text-muted);">Jadwal: ${escHtml(gates.phaseDates?.monev?.rangeLabel || "11 – 15 Feb 2027")}</span>
-            </div>
-            ${
-              stage3Unlocked
-                ? `<div class="form-group" style="margin-top:10px;margin-bottom:8px;">
-                     <label class="form-label" for="exec-monev-url">Tautan Materi Paparan / Berkas Monev (Google Drive https://)</label>
-                     <input type="url" class="form-control" id="exec-monev-url" value="${escHtml(entry.monev_url)}" placeholder="https://drive.google.com/..." />
-                   </div>
-                   <button type="button" class="btn btn-primary btn-sm no-print" data-save-exec-stage="3">${svgIcon("save")} Simpan Materi Monev</button>
-                   ${renderAnonymizedStageReviewsHtml(currentProj.reviews || [], "monev")}`
-                : `<div class="alert alert-info" style="margin-top:10px;margin-bottom:0;">${svgIcon("lock")} <b>Terkunci:</b> Tahap Monev akan dibuka sesuai jadwal pada <b>${escHtml(gates.phaseDates?.monev?.rangeLabel || "11 – 15 Feb 2027")}</b>.</div>`
-            }
-          </section>
-
-          <!-- Tahap 4 -->
-          <section class="exec-stage-card ${stage4Unlocked ? "" : "is-locked"}">
+          <!-- Tahap 4: Laporan Kemajuan & Monev -->
+          <section class="exec-stage-card ${stage4Unlocked ? "" : "is-locked"}" id="exec-stage-card-4">
             <div class="exec-stage-head">
               <div>
                 <span class="badge ${stage4Unlocked ? "badge-blue" : "badge-slate"}">${svgIcon(stage4Unlocked ? "check-circle" : "lock")} Tahap 4</span>
-                <strong>Seminar Hasil (Semhas)</strong>
+                <strong>Laporan Kemajuan &amp; Monev</strong>
+              </div>
+              <span style="font-size:12px;color:var(--text-muted);">Jadwal: ${escHtml(gates.phaseDates?.monev?.rangeLabel || "1 – 15 Feb 2027")}</span>
+            </div>
+            ${
+              stage4Unlocked
+                ? `${
+                    isMemberReadOnly
+                      ? `<div style="margin-top:10px;font-size:12.5px;display:flex;gap:12px;flex-wrap:wrap;">
+                           <span>Laporan Kemajuan: ${progressSavedHref ? `<a href="${escHtml(progressSavedHref)}" target="_blank" rel="noopener noreferrer">Buka Laporan Kemajuan</a>` : "Belum diunggah."}</span>
+                           ${monevSavedHref ? `<span>Materi Monev: <a href="${escHtml(monevSavedHref)}" target="_blank" rel="noopener noreferrer">Buka Materi Monev</a></span>` : ""}
+                         </div>`
+                      : `<div class="grid-2" style="margin-top:10px;">
+                           <div class="form-group">
+                             <label class="form-label" for="exec-progress-url">Tautan Laporan Kemajuan — Dokumen Monev Utama (PDF https://) *</label>
+                             <input type="url" class="form-control" id="exec-progress-url" value="${escHtml(entry.progress_url)}" placeholder="https://drive.google.com/..." ${progressLocked ? "disabled readonly" : ""} />
+                           </div>
+                           <div class="form-group">
+                             <label class="form-label" for="exec-monev-url">Tautan Materi Paparan Monev (Opsional https://)</label>
+                             <input type="url" class="form-control" id="exec-monev-url" value="${escHtml(entry.monev_url)}" placeholder="https://drive.google.com/..." ${progressLocked ? "disabled readonly" : ""} />
+                           </div>
+                         </div>
+                         ${
+                           progressLocked
+                             ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                                  <span class="badge badge-green" data-exec-locked-badge="4">${svgIcon("lock")} Tersimpan &amp; Terkunci</span>
+                                  <a href="${escHtml(progressSavedHref)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Buka Laporan Kemajuan</a>
+                                  ${monevSavedHref ? `<a href="${escHtml(monevSavedHref)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Buka Materi Monev</a>` : ""}
+                                </div>`
+                             : `<button type="button" class="btn btn-primary btn-sm no-print" data-save-exec-stage="4">${svgIcon("save")} Simpan Laporan Kemajuan &amp; Monev</button>`
+                         }`
+                  }
+                   ${renderAnonymizedStageReviewsHtml(currentProj.reviews || [], "monev")}`
+                : `<div class="alert alert-info" style="margin-top:10px;margin-bottom:0;">${svgIcon("lock")} <b>Terkunci:</b> Simpan tautan Logbook Pelaksanaan pada Tahap 3 terlebih dahulu untuk membuka Laporan Kemajuan &amp; Monev.</div>`
+            }
+          </section>
+
+          <!-- Tahap 5: Laporan Akhir & Semhas -->
+          <section class="exec-stage-card ${stage5Unlocked ? "" : "is-locked"}" id="exec-stage-card-5">
+            <div class="exec-stage-head">
+              <div>
+                <span class="badge ${stage5Unlocked ? "badge-blue" : "badge-slate"}">${svgIcon(stage5Unlocked ? "check-circle" : "lock")} Tahap 5</span>
+                <strong>Laporan Akhir &amp; Seminar Hasil (Semhas)</strong>
               </div>
               <span style="font-size:12px;color:var(--text-muted);">Jadwal: ${escHtml(gates.phaseDates?.semhas?.rangeLabel || "15 Apr – 15 Mei 2027")}</span>
             </div>
             ${
-              stage4Unlocked
-                ? `<div class="form-group" style="margin-top:10px;margin-bottom:8px;">
-                     <label class="form-label" for="exec-semhas-url">Tautan Google Drive Materi / Bukti Seminar Hasil (https://)</label>
-                     <input type="url" class="form-control" id="exec-semhas-url" value="${escHtml(entry.semhas_url)}" placeholder="https://drive.google.com/..." />
-                   </div>
-                   <button type="button" class="btn btn-primary btn-sm no-print" data-save-exec-stage="4">${svgIcon("save")} Simpan Materi Semhas</button>
+              stage5Unlocked
+                ? `${
+                    isMemberReadOnly
+                      ? `<div style="margin-top:10px;font-size:12.5px;display:flex;gap:12px;flex-wrap:wrap;">
+                           <span>Laporan Akhir: ${finalSavedHref ? `<a href="${escHtml(finalSavedHref)}" target="_blank" rel="noopener noreferrer">Buka Laporan Akhir</a>` : "Belum diunggah."}</span>
+                           ${spjSavedHref ? `<span>SPJ 100%: <a href="${escHtml(spjSavedHref)}" target="_blank" rel="noopener noreferrer">Buka SPJ</a></span>` : ""}
+                           ${semhasSavedHref ? `<span>Materi Semhas: <a href="${escHtml(semhasSavedHref)}" target="_blank" rel="noopener noreferrer">Buka Materi Semhas</a></span>` : ""}
+                         </div>`
+                      : `<div class="grid-3" style="margin-top:10px;">
+                           <div class="form-group">
+                             <label class="form-label" for="exec-final-url">Tautan Laporan Akhir — Dokumen Semhas Utama (PDF https://) *</label>
+                             <input type="url" class="form-control" id="exec-final-url" value="${escHtml(entry.final_url)}" placeholder="https://drive.google.com/..." ${finalLocked ? "disabled readonly" : ""} />
+                           </div>
+                           <div class="form-group">
+                             <label class="form-label" for="exec-spj-url">Tautan SPJ Keuangan 100% (https://)</label>
+                             <input type="url" class="form-control" id="exec-spj-url" value="${escHtml(entry.spj_url)}" placeholder="https://drive.google.com/..." ${finalLocked ? "disabled readonly" : ""} />
+                           </div>
+                           <div class="form-group">
+                             <label class="form-label" for="exec-semhas-url">Tautan Materi Paparan Semhas (Opsional https://)</label>
+                             <input type="url" class="form-control" id="exec-semhas-url" value="${escHtml(entry.semhas_url)}" placeholder="https://drive.google.com/..." ${finalLocked ? "disabled readonly" : ""} />
+                           </div>
+                         </div>
+                         ${
+                           finalLocked
+                             ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                                  <span class="badge badge-green" data-exec-locked-badge="5">${svgIcon("lock")} Tersimpan &amp; Terkunci</span>
+                                  <a href="${escHtml(finalSavedHref)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Buka Laporan Akhir</a>
+                                  ${spjSavedHref ? `<a href="${escHtml(spjSavedHref)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Buka SPJ</a>` : ""}
+                                  ${semhasSavedHref ? `<a href="${escHtml(semhasSavedHref)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Buka Materi Semhas</a>` : ""}
+                                </div>`
+                             : `<button type="button" class="btn btn-primary btn-sm no-print" data-save-exec-stage="5">${svgIcon("save")} Simpan Laporan Akhir &amp; Semhas</button>`
+                         }`
+                  }
                    ${renderAnonymizedStageReviewsHtml(currentProj.reviews || [], "semhas")}`
-                : `<div class="alert alert-info" style="margin-top:10px;margin-bottom:0;">${svgIcon("lock")} <b>Terkunci:</b> Seminar Hasil akan dibuka sesuai jadwal pada <b>${escHtml(gates.phaseDates?.semhas?.rangeLabel || "15 Apr – 15 Mei 2027")}</b>.</div>`
+                : `<div class="alert alert-info" style="margin-top:10px;margin-bottom:0;">${svgIcon("lock")} <b>Terkunci:</b> Tahap Laporan Akhir &amp; Semhas dibuka setelah Laporan Kemajuan diunggah dan dinilai oleh Reviewer Monev.</div>`
             }
           </section>
 
-          <!-- Tahap 5 -->
-          <section class="exec-stage-card ${stage5Unlocked ? "" : "is-locked"}">
+          <!-- Tahap 6: Luaran -->
+          <section class="exec-stage-card ${stage6Unlocked ? "" : "is-locked"}" id="exec-stage-card-6">
             <div class="exec-stage-head">
               <div>
-                <span class="badge ${stage5Unlocked ? "badge-green" : "badge-slate"}">${svgIcon(stage5Unlocked ? "check-circle" : "lock")} Tahap 5</span>
-                <strong>Laporan Akhir, SPJ &amp; Termin 2 (30%)</strong>
+                <span class="badge ${outputVerified || linkedOutputsForProj.length > 0 ? "badge-green" : stage6Unlocked ? "badge-gold" : "badge-slate"}">${svgIcon(outputVerified ? "check-circle" : stage6Unlocked ? "link" : "lock")} Tahap 6</span>
+                <strong>Luaran Wajib Hibah</strong>
               </div>
-              <span style="font-size:12px;color:var(--text-muted);">Jadwal: ${escHtml(gates.phaseDates?.final_report_t2?.rangeLabel || "16 Mei – 15 Jun 2027")}</span>
+              <span style="font-size:12px;color:var(--text-muted);">${escHtml(currentProj.scheme_target_output || currentProj.target_output_type || "Sesuai skema")}</span>
             </div>
             ${
-              stage5Unlocked
-                ? `<div class="grid-2" style="margin-top:10px;">
-                     <div class="form-group">
-                       <label class="form-label" for="exec-final-url">Tautan Google Drive Laporan Akhir (https://)</label>
-                       <input type="url" class="form-control" id="exec-final-url" value="${escHtml(entry.final_url)}" placeholder="https://drive.google.com/..." />
-                     </div>
-                     <div class="form-group">
-                       <label class="form-label" for="exec-spj-url">Tautan Google Drive SPJ Keuangan 100% (https://)</label>
-                       <input type="url" class="form-control" id="exec-spj-url" value="${escHtml(entry.spj_url)}" placeholder="https://drive.google.com/..." />
-                     </div>
-                   </div>
-                   <div class="mira-meta-grid" style="margin-top:0;">
+              stage6Unlocked
+                ? `<div class="mira-meta-grid" style="margin-top:10px;margin-bottom:0;">
                      <div class="mira-meta-cell">
-                       <div class="mira-meta-label">Cek Tautan Luaran Wajib</div>
+                       <div class="mira-meta-label">Status Luaran &amp; Verifikasi LP2M</div>
                        <div class="mira-meta-val">
-                         ${linkedOutputsForProj.length > 0 ? `<span class="badge badge-green">Tertaut (${linkedOutputsForProj.length})</span>` : `<span class="badge badge-gold">Belum Tertaut</span>`}
-                         <button type="button" class="btn btn-outline btn-sm" style="margin-left:6px;" id="btn-exec-goto-linker">Kelola Luaran</button>
+                         ${
+                           outputVerified
+                             ? `<span class="badge badge-green">Terverifikasi LP2M</span>`
+                             : linkedOutputsForProj.length > 0
+                               ? `<span class="badge badge-green">Tertaut (${linkedOutputsForProj.length} luaran)</span>`
+                               : `<span class="badge badge-gold">Menunggu Verifikasi Luaran</span>`
+                         }
                        </div>
                      </div>
                      <div class="mira-meta-cell">
-                       <div class="mira-meta-label">Nominal Termin 2 (30%)</div>
-                       <div class="mira-meta-val">${escHtml(formatIdr(t2Amt))}</div>
+                       <div class="mira-meta-label">Target Luaran Skema</div>
+                       <div class="mira-meta-val">${escHtml(currentProj.scheme_target_output || currentProj.target_output_type || "-")}</div>
                      </div>
                      <div class="mira-meta-cell">
-                       <div class="mira-meta-label">Status &amp; Bukti T2 (30%)</div>
-                       <div class="mira-meta-val"><span class="badge ${t2Disbursed ? "badge-green" : "badge-slate"}">${t2Disbursed ? "Sudah Dicairkan" : "Menunggu Verifikasi"}</span>${t2Proof ? ` <a href="${escHtml(t2Proof)}" target="_blank" rel="noopener noreferrer">[Bukti Transfer T2]</a>` : ""}</div>
+                       <div class="mira-meta-label">Tindakan</div>
+                       <div class="mira-meta-val">${isMemberReadOnly ? `<span style="font-size:12px;color:var(--text-muted);">Dikelola Ketua Pengusul (Read-Only)</span>` : `<button type="button" class="btn btn-outline btn-sm no-print" id="btn-exec-goto-linker">${svgIcon("link")} Tautkan &amp; Verifikasi Luaran</button>`}</div>
                      </div>
-                   </div>
-                   <button type="button" class="btn btn-primary btn-sm no-print" data-save-exec-stage="5">${svgIcon("save")} Simpan Laporan Akhir &amp; SPJ</button>`
-                : `<div class="alert alert-info" style="margin-top:10px;margin-bottom:0;">${svgIcon("lock")} <b>Terkunci:</b> Laporan Akhir, SPJ &amp; Termin 2 (30%) akan dibuka sesuai jadwal pada <b>${escHtml(gates.phaseDates?.final_report_t2?.rangeLabel || "16 Mei – 15 Jun 2027")}</b>.</div>`
+                   </div>`
+                : `<div class="alert alert-info" style="margin-top:10px;margin-bottom:0;">${svgIcon("lock")} <b>Terkunci:</b> Tahap Luaran dibuka setelah Laporan Akhir diunggah dan dinilai oleh Reviewer Semhas.</div>`
             }
+          </section>
+
+          <!-- Tahap 7: Pencairan Termin II (30%) -->
+          <section class="exec-stage-card ${stage7Unlocked ? "" : "is-locked"}">
+            <div class="exec-stage-head">
+              <div>
+                <span class="badge ${t2Disbursed ? "badge-green" : stage7Unlocked ? "badge-blue" : "badge-slate"}">${svgIcon(t2Disbursed ? "check-circle" : stage7Unlocked ? "zap" : "lock")} Tahap 7</span>
+                <strong>Pencairan Termin II (30%)</strong>
+              </div>
+              <span style="font-size:12px;color:var(--text-muted);">Jadwal: ${escHtml(gates.phaseDates?.final_report_t2?.rangeLabel || "16 Mei – 15 Jun 2027")}</span>
+            </div>
+            <div class="mira-meta-grid" style="margin-top:10px;margin-bottom:0;">
+              <div class="mira-meta-cell">
+                <div class="mira-meta-label">Nominal Termin II (30%)</div>
+                <div class="mira-meta-val">${escHtml(formatIdr(t2Amt))}</div>
+              </div>
+              <div class="mira-meta-cell">
+                <div class="mira-meta-label">Status &amp; Bukti Transfer Termin II</div>
+                <div class="mira-meta-val">
+                  <span class="badge ${t2Disbursed ? "badge-green" : outputVerified ? "badge-blue" : stage7Unlocked ? "badge-gold" : "badge-slate"}">${t2Disbursed ? "Sudah Dicairkan" : outputVerified ? "Siap Dicairkan (Luaran Terverifikasi)" : stage7Unlocked ? "Menunggu Verifikasi Luaran & SPJ" : "Menunggu Laporan Akhir / Semhas"}</span>
+                  ${t2Proof ? ` <a href="${escHtml(t2Proof)}" target="_blank" rel="noopener noreferrer">[Bukti Transfer T2]</a>` : ""}
+                </div>
+              </div>
+              <div class="mira-meta-cell">
+                <div class="mira-meta-label">Tanggal Cair T2</div>
+                <div class="mira-meta-val">${escHtml(currentProj.t2_transfer_date || "-")}</div>
+              </div>
+            </div>
           </section>
         </div>
 
@@ -1423,7 +1656,7 @@ export function renderExecutionPage(container, overrideCtx = null) {
 
   container.querySelectorAll("[data-save-exec-stage]").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      if (!currentProj) return;
+      if (!currentProj || isMemberReadOnly) return;
       const stageNum = Number(btn.getAttribute("data-save-exec-stage"));
       const logbookUrl = container.querySelector("#exec-logbook-url")?.value?.trim() ?? entry.logbook_url;
       const progressUrl = container.querySelector("#exec-progress-url")?.value?.trim() ?? entry.progress_url;
@@ -1431,6 +1664,32 @@ export function renderExecutionPage(container, overrideCtx = null) {
       const semhasUrl = container.querySelector("#exec-semhas-url")?.value?.trim() ?? entry.semhas_url;
       const finalUrl = container.querySelector("#exec-final-url")?.value?.trim() ?? entry.final_url;
       const spjUrl = container.querySelector("#exec-spj-url")?.value?.trim() ?? entry.spj_url;
+
+      if (stageNum === 3 && logbookLocked) {
+        onToastFn("Logbook Pelaksanaan Tahap 3 sudah tersimpan dan terkunci.", true);
+        return;
+      }
+      if (stageNum === 4 && progressLocked) {
+        onToastFn("Laporan Kemajuan Tahap 4 sudah tersimpan dan terkunci.", true);
+        return;
+      }
+      if (stageNum === 5 && finalLocked) {
+        onToastFn("Laporan Akhir Tahap 5 sudah tersimpan dan terkunci.", true);
+        return;
+      }
+
+      if (stageNum === 3 && !safeHref(logbookUrl)) {
+        onToastFn("Isi tautan Logbook Pelaksanaan (https://...) terlebih dahulu sebelum menyimpan Tahap 3.", true);
+        return;
+      }
+      if (stageNum === 4 && !safeHref(progressUrl)) {
+        onToastFn("Isi tautan Laporan Kemajuan — Dokumen Monev Utama (https://...) terlebih dahulu sebelum menyimpan Tahap 4.", true);
+        return;
+      }
+      if (stageNum === 5 && !safeHref(finalUrl)) {
+        onToastFn("Isi tautan Laporan Akhir — Dokumen Semhas Utama (https://...) terlebih dahulu sebelum menyimpan Tahap 5.", true);
+        return;
+      }
 
       for (const [lbl, u] of [
         ["Logbook Pelaksanaan", logbookUrl],
@@ -1490,10 +1749,170 @@ export function renderExecutionPage(container, overrideCtx = null) {
   container.querySelector("#btn-print-exec")?.addEventListener("click", () => globalThis.print());
 }
 
+function getNotifStorageKey(lecturer, isAdmin) {
+  const uid = isAdmin ? "admin_lp2m" : String(lecturer?.profile?.user_hash || lecturer?.profile?.key || "guest");
+  return `${NOTIF_READ_STORAGE_PREFIX}${uid}`;
+}
+
+function loadReadNotificationIds(lecturer, isAdmin) {
+  if (!globalThis.localStorage) return new Set();
+  try {
+    const raw = globalThis.localStorage.getItem(getNotifStorageKey(lecturer, isAdmin));
+    const arr = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(arr) ? arr.map(String) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function markNotificationIdsRead(lecturer, isAdmin, ids = []) {
+  if (!globalThis.localStorage) return;
+  try {
+    const cur = loadReadNotificationIds(lecturer, isAdmin);
+    for (const id of ids) cur.add(String(id));
+    globalThis.localStorage.setItem(getNotifStorageKey(lecturer, isAdmin), JSON.stringify(Array.from(cur).slice(-250)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function computeNotificationsForUser({ catalog = {}, lecturer = {}, isAdmin = false } = {}) {
+  const subs = loadWorkflowSubmissions(catalog);
+  const items = [];
+  const myKey = String(lecturer?.profile?.key || "").trim();
+  const canReview = isAdmin || isLecturerReviewer(lecturer);
+  const canValidate = isAdmin || isLecturerValidator(lecturer);
+
+  if (isAdmin) {
+    const waitingDesk = subs.filter((s) => ["submitted", "desk_eval", "returned_for_revision"].includes(String(s.workflow_state || "").toLowerCase()));
+    if (waitingDesk.length > 0) {
+      items.push({
+        id: `adm-desk-${waitingDesk.map((s) => s.submission_id).join(",")}`,
+        title: `${waitingDesk.length} Usulan Menunggu Desk Eval`,
+        detail: `Periksa kelengkapan & plot Reviewer untuk ${waitingDesk[0].title || waitingDesk[0].submission_id}.`,
+        menu: "proposal",
+        urgent: true,
+      });
+    }
+    const needSkSt = subs.filter((s) => String(s.workflow_state || "").toLowerCase() === "funded" && (!s.sk_number || !s.st_number));
+    if (needSkSt.length > 0) {
+      items.push({
+        id: `adm-skst-${needSkSt.map((s) => s.submission_id).join(",")}`,
+        title: `${needSkSt.length} Hibah Didanai Perlu SK / ST / Termin 1`,
+        detail: `Lengkapi Nomor SK, Kontrak, Surat Tugas, atau pencairan Termin 1 (70%).`,
+        menu: "validator",
+        urgent: false,
+      });
+    }
+    const readyT2 = subs.filter((s) => ["final_report", "output_verified"].includes(String(s.workflow_state || "").toLowerCase()) && s.t2_status !== "disbursed");
+    if (readyT2.length > 0) {
+      items.push({
+        id: `adm-t2-${readyT2.map((s) => s.submission_id).join(",")}`,
+        title: `${readyT2.length} Hibah Siap Pencairan Termin II (30%)`,
+        detail: `Laporan akhir & luaran tercatat; cek berkas dan proses pencairan Termin II.`,
+        menu: "validator",
+        urgent: true,
+      });
+    }
+  } else {
+    // Co-lecturer invitations
+    for (const s of subs) {
+      const pendingInvite = (s.co_lecturers || []).find(
+        (m) => String(m?.key || m?.lecturer_key || "").trim() === myKey && String(m?.approval_status || "pending") === "pending"
+      );
+      if (pendingInvite) {
+        items.push({
+          id: `invite-${s.submission_id}-${myKey}`,
+          title: "Undangan Anggota Tim Pengusul",
+          detail: `Anda diundang sebagai anggota pada "${s.title || s.submission_id}" oleh ${s.leader?.name || "Ketua"}.`,
+          menu: "proposal",
+          urgent: true,
+        });
+      }
+    }
+
+    // Leader/member status notifications
+    for (const s of subs) {
+      const isMyProp =
+        isLecturerLeaderOfSubmission(s, lecturer) ||
+        (s.co_lecturers || []).some((m) => String(m?.key || m?.lecturer_key || "").trim() === myKey);
+      if (!isMyProp) continue;
+      const wf = String(s.workflow_state || "").toLowerCase();
+      if (wf === "returned_for_revision") {
+        items.push({
+          id: `rev-${s.submission_id}-${s.updated_at || wf}`,
+          title: "Usulan Perlu Perbaikan (Batas 7 Hari)",
+          detail: `"${s.title || s.submission_id}": ${s.revision_notes || "Lengkapi catatan Admin LP2M."}`,
+          menu: "proposal",
+          urgent: true,
+        });
+      } else if (["funded", "contracted", "disbursed_t1"].includes(wf)) {
+        items.push({
+          id: `fund-${s.submission_id}-${wf}-${s.t1_status || ""}`,
+          title: s.t1_status === "disbursed" ? "Termin 1 (70%) Telah Dicairkan" : "Usulan Ditetapkan Didanai",
+          detail: `"${s.title || s.submission_id}" disetujui ${formatIdr(s.approved_budget_idr || 0)}${s.st_number ? ` (ST: ${s.st_number})` : ""}.`,
+          menu: "execution",
+          urgent: false,
+        });
+      } else if (wf === "disbursed_t2" || wf === "closed" || s.t2_status === "disbursed") {
+        items.push({
+          id: `t2-${s.submission_id}-${wf}`,
+          title: "Pencairan Termin II (30%) Selesai",
+          detail: `Hibah "${s.title || s.submission_id}" telah mencapai tahap akhir pencairan.`,
+          menu: "execution",
+          urgent: false,
+        });
+      } else if (wf === "rejected") {
+        items.push({
+          id: `rej-${s.submission_id}-${wf}`,
+          title: "Pembaruan Status Usulan (Ditolak)",
+          detail: `"${s.title || s.submission_id}" tidak lolos seleksi. Lihat Rapor Seleksi.`,
+          menu: "proposal",
+          urgent: false,
+        });
+      }
+    }
+
+    // Reviewer task notifications (100% identical to buildPendingReviewerPackages)
+    if (canReview) {
+      const { pendingPackages } = buildPendingReviewerPackages(catalog, lecturer, loadReviewResultsMap());
+      for (const pkg of pendingPackages) {
+        const stage = String(pkg.stage || "proposal").toLowerCase();
+        const code = String(pkg.blind_code || pkg.submission_id || "").trim();
+        items.push({
+          id: `task-rev-${pkg.submission_id || code}-${stage}`,
+          title: `Tugas Penilaian Reviewer (${stage.toUpperCase()})`,
+          detail: `Paket blind ${code} menunggu borang penilaian Anda.`,
+          menu: "reviewer",
+          urgent: true,
+        });
+      }
+    }
+
+    // Validator WR I task notifications
+    if (canValidate) {
+      const readyVal = subs.filter((s) => String(s.workflow_state || "").toLowerCase() === "review_completed");
+      if (readyVal.length > 0) {
+        items.push({
+          id: `task-val-${readyVal.map((s) => s.submission_id).join(",")}`,
+          title: `${readyVal.length} Usulan Siap Validasi WR I`,
+          detail: `Penilaian 2/2 Reviewer selesai; tetapkan Total RAB & pendanaan.`,
+          menu: "validator",
+          urgent: true,
+        });
+      }
+    }
+  }
+
+  const readIds = loadReadNotificationIds(lecturer, isAdmin);
+  return items.map((it) => ({ ...it, unread: !readIds.has(it.id) }));
+}
+
 export function buildSidebarMenus({ isAdmin = false, canReview = false, canValidate = false, lockInfo = {} } = {}) {
   const locked = !isAdmin && Boolean(lockInfo?.locked);
   return [
     { id: "admin", icon: "sliders", label: "Panel Admin LP2M", visible: isAdmin },
+    { id: "kelola_reviewer", icon: "users", label: "Kelola Reviewer & SK", visible: isAdmin },
     { id: "dashboard", icon: "home", label: "Beranda Dosen", visible: !isAdmin },
     {
       id: "proposal",
@@ -1578,23 +1997,25 @@ function renderActiveContent() {
 
   const titles = isAdmin
     ? {
-        admin: "Panel Admin LP2M — Penugasan, Jadwal Siklus & Sinkronisasi",
+        admin: "Panel Admin LP2M — Penugasan, Jadwal 1 Periode, Borang & Sinkronisasi",
+        kelola_reviewer: "Kelola Reviewer, SK, Surat Tugas & Plotting per Proses",
         proposal: "Usulan Hibah (Rekap Lintas Tahun & Desk Evaluation LP2M)",
         external: "Hibah Eksternal (Rekap Kampus & Impor BIMA)",
         execution: "Pelaksanaan, Monev & Laporan (Matriks Progres Kampus)",
-        reviewer: "Rekap Penilaian Reviewer (Evaluasi Substansi)",
-        validator: "Validasi WR I & Pencairan Termin (SK, Kontrak & 70%/30%)",
+        reviewer: "Rekap Penilaian Reviewer (Skala 700 / 7,00)",
+        validator: "Validasi WR I, SK/ST & Pencairan Termin (70%/30%)",
         linker: "Tautan Riset ↔ Publikasi & HKI",
         password: "Akun & Keamanan Admin LP2M",
       }
     : {
         dashboard: "Beranda Dosen & Gelombang Hibah TA 2026/2027",
         admin: "Panel Admin LP2M",
+        kelola_reviewer: "Kelola Reviewer & SK",
         proposal: "Usulan Hibah Penelitian & PkM",
         external: "Hibah Eksternal (BIMA · BRIN · Kedaireka · Industri · Luar Negeri)",
         linker: "Tautan Penelitian / PkM ↔ Publikasi & HKI",
         execution: "Pelaksanaan, Monev & Laporan Termin",
-        reviewer: "Penilaian Reviewer (Substansi, Konteks, Monev & Semhas)",
+        reviewer: "Penilaian Reviewer (Borang Skala 1–7 / 700)",
         validator: "Validasi RAB & Pendanaan (WR I)",
         password: "Akun & Ubah Kata Sandi Mandiri",
       };
@@ -1613,6 +2034,7 @@ function renderActiveContent() {
     submissionLocked: lockInfo.locked,
     onNavigate: navigateToMenu,
     onToast: showToast,
+    onNotificationsChanged: refreshTopbarNotifications,
     downloadJson,
     openConfirmModal,
     onRefreshCatalog: async () => {
@@ -1624,6 +2046,8 @@ function renderActiveContent() {
     renderDashboardPage(mainEl, ctx);
   } else if (appState.activeMenu === "admin") {
     renderAdminPage(mainEl, ctx);
+  } else if (appState.activeMenu === "kelola_reviewer") {
+    renderAdminReviewerManager(mainEl, ctx);
   } else if (appState.activeMenu === "proposal") {
     if (isAdmin) renderAdminProposalsHub(mainEl, ctx);
     else renderProposalPage(mainEl, ctx);
@@ -1659,6 +2083,102 @@ function renderActiveContent() {
   }
 }
 
+function renderTopbarNotifInnerHtml(notifications = [], isOpen = false) {
+  const unreadNotifCount = notifications.filter((n) => n.unread).length;
+  return `
+    <button
+      type="button"
+      class="btn btn-outline btn-sm mira-notif-btn"
+      id="btn-mira-notifications"
+      aria-haspopup="true"
+      aria-expanded="${isOpen ? "true" : "false"}"
+      aria-label="Notifikasi aktivitas MIRA (${unreadNotifCount} belum dibaca)"
+    >
+      ${svgIcon("bell")}
+      <span>Notifikasi</span>
+      ${unreadNotifCount > 0 ? `<span class="mira-notif-badge" id="mira-notif-badge">${escHtml(unreadNotifCount)}</span>` : ""}
+    </button>
+    <div class="mira-notif-dropdown ${isOpen ? "is-open" : ""}" id="mira-notif-dropdown" role="region" aria-label="Daftar Notifikasi MIRA" ${isOpen ? "" : "hidden"}>
+      <div class="mira-notif-head">
+        <strong>Notifikasi (${unreadNotifCount} baru)</strong>
+        ${
+          notifications.length > 0
+            ? `<button type="button" class="btn btn-outline btn-sm" id="btn-notif-mark-read">Tandai semua dibaca</button>`
+            : ""
+        }
+      </div>
+      <div class="mira-notif-list">
+        ${
+          notifications.length === 0
+            ? `<div class="mira-notif-empty">Tidak ada notifikasi aktif saat ini.</div>`
+            : notifications
+                .map(
+                  (nf) => `
+              <button type="button" class="mira-notif-item ${nf.unread ? "is-unread" : ""}" data-notif-id="${escHtml(nf.id)}" data-notif-menu="${escHtml(nf.menu)}">
+                <div class="mira-notif-item-title">
+                  <span>${escHtml(nf.title)}</span>
+                  ${nf.unread ? `<span class="badge badge-blue">Baru</span>` : ""}
+                </div>
+                <div class="mira-notif-item-detail">${escHtml(nf.detail)}</div>
+              </button>`
+                )
+                .join("")
+        }
+      </div>
+    </div>
+  `;
+}
+
+function bindTopbarNotifEvents(wrapEl, notifications, isAdmin) {
+  if (!wrapEl) return;
+  const notifBtn = wrapEl.querySelector("#btn-mira-notifications");
+  const notifDrop = wrapEl.querySelector("#mira-notif-dropdown");
+  notifBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    appState.notifOpen = !appState.notifOpen;
+    if (notifDrop) {
+      notifDrop.classList.toggle("is-open", appState.notifOpen);
+      if (appState.notifOpen) notifDrop.removeAttribute("hidden");
+      else notifDrop.setAttribute("hidden", "");
+    }
+    notifBtn.setAttribute("aria-expanded", appState.notifOpen ? "true" : "false");
+  });
+  wrapEl.querySelector("#btn-notif-mark-read")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    markNotificationIdsRead(
+      appState.lecturer,
+      isAdmin,
+      notifications.map((n) => n.id)
+    );
+    appState.notifOpen = false;
+    refreshTopbarNotifications();
+  });
+  wrapEl.querySelectorAll("[data-notif-menu]").forEach((itemBtn) => {
+    itemBtn.addEventListener("click", () => {
+      const nid = itemBtn.getAttribute("data-notif-id");
+      const targetMenu = itemBtn.getAttribute("data-notif-menu");
+      if (nid) markNotificationIdsRead(appState.lecturer, isAdmin, [nid]);
+      appState.notifOpen = false;
+      if (targetMenu) navigateToMenu(targetMenu);
+      refreshTopbarNotifications();
+    });
+  });
+}
+
+function refreshTopbarNotifications() {
+  if (typeof document === "undefined") return;
+  const wrapEl = document.getElementById("mira-notif-wrap");
+  if (!wrapEl || !appState.lecturer || !appState.catalog) return;
+  const isAdmin = authAdapter.isAdmin();
+  const notifications = computeNotificationsForUser({
+    catalog: appState.catalog,
+    lecturer: appState.lecturer,
+    isAdmin,
+  });
+  wrapEl.innerHTML = renderTopbarNotifInnerHtml(notifications, appState.notifOpen);
+  bindTopbarNotifEvents(wrapEl, notifications, isAdmin);
+}
+
 function renderApp() {
   const root = document.getElementById("mira-root");
   if (!root) return;
@@ -1679,6 +2199,11 @@ function renderApp() {
   const identityMeta = isAdmin
     ? "Admin LP2M · ITB Asia Malang"
     : `${p.prodi || "-"} · ${p.fakultas || "-"}`;
+  const notifications = computeNotificationsForUser({
+    catalog: appState.catalog,
+    lecturer: appState.lecturer,
+    isAdmin,
+  });
 
   root.innerHTML = `
     <div class="mira-app-shell">
@@ -1706,6 +2231,9 @@ function renderApp() {
                     ? `<span class="mode-pill mode-pill-emerald">Admin LP2M</span>`
                     : `<span class="mode-pill mode-pill-sapphire">Skor SINTA 3Th: ${escHtml(formatNum(appState.lecturer.vega_track_record?.sinta_score_3yr))}</span>`
                 }
+                <div class="mira-notif-wrap" id="mira-notif-wrap">
+                  ${renderTopbarNotifInnerHtml(notifications, appState.notifOpen)}
+                </div>
                 ${
                   appState.localWorkflowSynced
                     ? `<button type="button" class="btn btn-outline btn-sm" id="btn-sync-refresh" title="Tarik pembaruan data terbaru dari server lokal/LAN">${svgIcon("refresh")} Segarkan</button>`
@@ -1746,9 +2274,12 @@ function renderApp() {
   root.querySelectorAll("[data-nav-menu]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const mId = btn.getAttribute("data-nav-menu");
+      appState.notifOpen = false;
       navigateToMenu(mId);
     });
   });
+
+  bindTopbarNotifEvents(root.querySelector("#mira-notif-wrap"), notifications, isAdmin);
 
   root.querySelector("#btn-sync-refresh")?.addEventListener("click", async () => {
     const btn = root.querySelector("#btn-sync-refresh");

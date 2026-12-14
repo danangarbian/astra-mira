@@ -1793,7 +1793,7 @@ table.mira-table tr:last-child td {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 6px;
   list-style: none;
   margin: 0;
@@ -2339,4 +2339,176 @@ table.mira-table tr:last-child td {
     border: 1px solid #cbd5e1 !important;
     break-inside: avoid;
   }
+}
+
+/* ==========================================================================
+   Notulen 12 Des 2026 Additions: Notifications, Borang 1-7, Scheme Table
+   ========================================================================== */
+
+.tabular-nums,
+.num-col {
+  font-variant-numeric: tabular-nums;
+}
+
+.num-col {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mira-notif-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.mira-notif-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mira-notif-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--crimson-solid, #b42318);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.mira-notif-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(380px, 92vw);
+  max-height: 420px;
+  background: var(--bg-surface, #ffffff);
+  border: 1px solid var(--border-hairline, #e2e6ee);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+  z-index: 120;
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.mira-notif-dropdown.is-open {
+  display: flex;
+}
+
+.mira-notif-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-hairline, #e2e6ee);
+  background: var(--bg-subtle, #f7f8fa);
+  font-size: 0.84rem;
+  color: var(--ink-primary);
+}
+
+.mira-notif-list {
+  overflow-y: auto;
+  max-height: 350px;
+}
+
+.mira-notif-empty {
+  padding: 18px 14px;
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+  text-align: center;
+}
+
+.mira-notif-item {
+  width: 100%;
+  text-align: left;
+  background: var(--bg-surface, #ffffff);
+  border: none;
+  border-bottom: 1px solid var(--border-hairline, #e2e6ee);
+  padding: 10px 14px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 0.14s ease;
+}
+
+.mira-notif-item:last-child {
+  border-bottom: none;
+}
+
+.mira-notif-item:hover {
+  background: var(--bg-subtle, #f7f8fa);
+}
+
+.mira-notif-item.is-unread {
+  background: #f4f7fc;
+}
+
+.mira-notif-item-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 0.84rem;
+  color: var(--bima-navy, #1b3b6f);
+  margin-bottom: 2px;
+}
+
+.mira-notif-item-detail {
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+  line-height: 1.4;
+}
+
+.mira-score-pill-group {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.mira-score-pill {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong, #cbd5e1);
+  background: var(--bg-surface, #ffffff);
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.mira-score-pill:hover {
+  background: var(--sapphire-tint, #edf2fa);
+  border-color: var(--sapphire, #1b3b6f);
+}
+
+.mira-score-pill.is-selected {
+  background: var(--sapphire, #1b3b6f);
+  border-color: var(--sapphire, #1b3b6f);
+  color: #ffffff;
+}
+
+.mira-borang-total-row td {
+  background: var(--bg-subtle, #f7f8fa);
+  border-top: 2px solid var(--border-strong, #cbd5e1);
+}
+
+.mira-scheme-guide-table tr.is-active-scheme td {
+  background: var(--sapphire-tint, #edf2fa);
 }

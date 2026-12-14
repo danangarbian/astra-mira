@@ -26,6 +26,220 @@ export const PROPOSAL_DRAFTS_KEY_PREFIX = "mira_proposal_drafts_v1:";
 export const PROPOSAL_SCHEMA_VERSION = "1.0";
 export const PROPOSAL_SUBMISSION_KIND = "mira_proposal_submission";
 
+export const MIRA_SCHEME_GROUPS = {
+  research: [
+    {
+      code: "PP",
+      name: "Penelitian Pemula (PP)",
+      label: "Penelitian Pemula (PP)",
+      domain: "research",
+      target_output: "Laporan penelitian, jurnal nasional terakreditasi Sinta 5-6",
+      max_budget_idr: 2000000,
+      default_output_type: "Jurnal Nasional Terakreditasi SINTA 5–6",
+    },
+    {
+      code: "PM",
+      name: "Penelitian Madya (PM)",
+      label: "Penelitian Madya (PM)",
+      domain: "research",
+      target_output: "Laporan penelitian, jurnal nasional terakreditasi Sinta 3-4",
+      max_budget_idr: 3000000,
+      default_output_type: "Jurnal Nasional Terakreditasi SINTA 3–4",
+    },
+    {
+      code: "PPK",
+      name: "Penelitian Peningkatan Kompetensi (PPK)",
+      label: "Penelitian Peningkatan Kompetensi (PPK)",
+      domain: "research",
+      target_output: "Laporan penelitian, jurnal nasional terakreditasi Sinta 1-2, Jurnal Internasional Terindeks DOAJ, Jurnal Internasional Bereputasi Scopus/WoS",
+      max_budget_idr: 4000000,
+      default_output_type: "Jurnal Nasional Terakreditasi SINTA 1–2",
+    },
+    {
+      code: "PKI",
+      name: "Penelitian Kolaborasi Internasional (PKI)",
+      label: "Penelitian Kolaborasi Internasional (PKI)",
+      domain: "research",
+      target_output: "Laporan penelitian, Jurnal Internasional Bereputasi Scopus/WoS, MoU/MoA Kolaborasi",
+      max_budget_idr: 12500000,
+      default_output_type: "Jurnal Internasional Bereputasi (Scopus Q1)",
+    },
+  ],
+  pkm: [
+    {
+      code: "PKMP",
+      name: "Program Kemitraan Masyarakat Pemula (PKMP)",
+      label: "Program Kemitraan Masyarakat Pemula (PKMP)",
+      domain: "pkm",
+      target_output: "Laporan pengabdian",
+      max_budget_idr: 1500000,
+      default_output_type: "Teknologi Tepat Guna / Produk Terapan Mitra",
+    },
+    {
+      code: "PKM",
+      name: "Program Kemitraan Masyarakat (PKM)",
+      label: "Program Kemitraan Masyarakat (PKM)",
+      domain: "pkm",
+      target_output: "Laporan pengabdian, jurnal nasional terakreditasi Sinta 1-6",
+      max_budget_idr: 2000000,
+      default_output_type: "Jurnal Nasional Terakreditasi SINTA 3–4",
+    },
+    {
+      code: "PKMI",
+      name: "PKM Kolaborasi Internasional (PKMI)",
+      label: "PKM Kolaborasi Internasional (PKMI)",
+      domain: "pkm",
+      target_output: "Laporan pengabdian, jurnal internasional pengabdian masyarakat",
+      max_budget_idr: 7500000,
+      default_output_type: "Jurnal Internasional / Open Access (DOAJ)",
+    },
+  ],
+};
+
+export const STANDARD_INSTITUTIONAL_ROADMAPS = [
+  { code: "RM-ITB-ASIA-01", title: "Transformasi Digital, Kecerdasan Buatan & Sistem Informasi Cerdas" },
+  { code: "RM-ITB-ASIA-02", title: "Kewirausahaan Inovatif, Penguatan UMKM & Ekonomi Kreatif" },
+  { code: "RM-ITB-ASIA-03", title: "Tata Kelola Bisnis, Keuangan Berkelanjutan & Akuntansi Digital" },
+  { code: "RM-ITB-ASIA-04", title: "Desain Komunikasi Visual, Industri Kreatif & Budaya Lokal" },
+  { code: "RM-ITB-ASIA-05", title: "Pemberdayaan Masyarakat, Desa Digital & Ketahanan Sosial-Ekonomi" },
+  { code: "RM-ITB-ASIA-06", title: "Pendidikan Tinggi Adaptif, Literasi Digital & Pengembangan SDM" },
+  { code: "RM-ITB-ASIA-07", title: "Teknologi Hijau, Lingkungan & Pembangunan Berkelanjutan (SDGs)" },
+];
+
+export function getSchemesForDomain(catalog = null, domain = "research") {
+  const dom = String(domain || "research").toLowerCase() === "pkm" ? "pkm" : "research";
+  const fromCat = catalog?.scheme_groups?.[dom];
+  if (Array.isArray(fromCat) && fromCat.length > 0) return fromCat;
+  return MIRA_SCHEME_GROUPS[dom] || [];
+}
+
+export function getSchemeByCode(catalog = null, domain = "research", schemeCode = "") {
+  const list = getSchemesForDomain(catalog, domain);
+  const codeUp = String(schemeCode || "").trim().toUpperCase();
+  return list.find((s) => String(s.code || "").toUpperCase() === codeUp) || list[0] || null;
+}
+
+export function getInstitutionalRoadmaps(catalog = null) {
+  const fromCat = catalog?.institutional_roadmaps;
+  if (Array.isArray(fromCat) && fromCat.length > 0) return fromCat;
+  return STANDARD_INSTITUTIONAL_ROADMAPS;
+}
+
+export function getPartnerDirectory(catalog = null) {
+  return Array.isArray(catalog?.partners) ? catalog.partners : [];
+}
+
+export const DEFAULT_FACULTY_PRODI_MAP = {
+  "Fakultas Teknologi dan Desain": [
+    "Teknik Informatika",
+    "Sistem Komputer",
+    "Desain Komunikasi Visual",
+  ],
+  "Fakultas Ekonomi dan Bisnis": [
+    "Akuntansi",
+    "Manajemen",
+  ],
+  "Magister Manajemen": [
+    "Magister Manajemen",
+  ],
+};
+
+export const PARTNER_LEVEL_OPTIONS = ["Nasional", "Internasional"];
+export const PARTNER_TYPE_OPTIONS = [
+  "Universitas / Politeknik",
+  "Industri / Perusahaan",
+  "Instansi Pemerintah",
+  "Sekolah",
+  "Komunitas / Yayasan / UMKM",
+];
+
+export function getFacultyProdiMap(catalog = null) {
+  const fromCat = catalog?.faculty_prodi_map;
+  if (fromCat && typeof fromCat === "object" && Object.keys(fromCat).length > 0) {
+    return fromCat;
+  }
+  return DEFAULT_FACULTY_PRODI_MAP;
+}
+
+export function resolveLecturerFacultyProdi(lecturerProfile = null, catalog = null) {
+  const map = getFacultyProdiMap(catalog);
+  const rawFac = String(lecturerProfile?.fakultas || "").trim();
+  const rawProdi = String(lecturerProfile?.prodi || "").trim();
+  const facLow = rawFac.toLowerCase();
+  const prodiLow = rawProdi.toLowerCase();
+
+  let faculty = "";
+  if (facLow.includes("pascasarjana") || facLow.includes("magister") || prodiLow.includes("magister")) {
+    faculty = "Magister Manajemen";
+  } else if (
+    facLow === "ftd" ||
+    facLow.includes("teknologi") ||
+    facLow.includes("desain") ||
+    prodiLow.includes("informatika") ||
+    prodiLow.includes("sistem komputer") ||
+    prodiLow.includes("desain")
+  ) {
+    faculty = "Fakultas Teknologi dan Desain";
+  } else if (
+    facLow === "feb" ||
+    facLow.includes("ekonomi") ||
+    facLow.includes("bisnis") ||
+    prodiLow.includes("akuntansi") ||
+    prodiLow.includes("manajemen")
+  ) {
+    faculty = "Fakultas Ekonomi dan Bisnis";
+  }
+
+  if (!faculty || !Array.isArray(map[faculty])) {
+    return { faculty: "", prodi: "" };
+  }
+  const prodiChoices = map[faculty];
+  if (faculty === "Magister Manajemen") {
+    return { faculty, prodi: prodiChoices[0] || "Magister Manajemen" };
+  }
+  const cleanProdi = rawProdi.replace(/\s*\([^)]*\)\s*/g, "").trim().toLowerCase();
+  const matchedProdi =
+    prodiChoices.find((p) => p.toLowerCase() === cleanProdi) ||
+    prodiChoices.find((p) => cleanProdi && p.toLowerCase().includes(cleanProdi)) ||
+    "";
+  return { faculty, prodi: matchedProdi };
+}
+
+export function getScienceTaxonomyList(catalog = null) {
+  return Array.isArray(catalog?.science_taxonomy) ? catalog.science_taxonomy : [];
+}
+
+export function resolveExcelTaxonomyOptions(catalog = null, selectedRumpun = "", selectedPohon = "") {
+  const rows = getScienceTaxonomyList(catalog);
+  const rumpunList = Array.from(new Set(rows.map((r) => String(r?.rumpun || "").trim()).filter(Boolean)));
+  const pohonList = selectedRumpun
+    ? Array.from(
+        new Set(
+          rows
+            .filter((r) => String(r?.rumpun || "").trim() === selectedRumpun)
+            .map((r) => String(r?.pohon || "").trim())
+            .filter(Boolean)
+        )
+      )
+    : [];
+  const cabangList =
+    selectedRumpun && selectedPohon
+      ? Array.from(
+          new Set(
+            rows
+              .filter(
+                (r) =>
+                  String(r?.rumpun || "").trim() === selectedRumpun &&
+                  String(r?.pohon || "").trim() === selectedPohon
+              )
+              .map((r) => String(r?.cabang || "").trim())
+              .filter(Boolean)
+          )
+        )
+      : [];
+  return { rows, rumpunList, pohonList, cabangList };
+}
+
 export const RAB_CATEGORIES = [
   "Bahan Habis Pakai & Material Riset",
   "Pengumpulan Data & Survei Lapangan",
@@ -90,6 +304,8 @@ const SVG_ICON_PATHS = {
   beaker: '<path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/>',
   globe: '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
   eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+  bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+  users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
 };
 
 export function svgIcon(name, cls = "ui-icon") {
@@ -297,21 +513,39 @@ export function buildSdgList(sdgPrimary, sdgExtra = [], fallbackList = []) {
   return [primary, ...extras];
 }
 
-export function createEmptyProposalDraft(grantCall = null, lecturerProfile = null) {
-  const gc = grantCall || { id: 1, code: "MIRA-RES-2026-1", domain: "research", min_students: 2, max_budget_idr: 7000000 };
+export function createEmptyProposalDraft(grantCall = null, lecturerProfile = null, catalog = null) {
+  const gc = grantCall || { id: 1, code: "MIRA-RES-2026-1", domain: "research", min_students: 2, max_budget_idr: 12500000 };
   const rawCode = String(gc.code || "").trim();
   const normalizedCode = rawCode.toUpperCase().startsWith("NOVA-") ? `MIRA-${rawCode.slice(5)}` : rawCode || "MIRA-RES-2026-1";
+  const domain = String(gc.domain || "research").toLowerCase() === "pkm" ? "pkm" : "research";
+  const defaultScheme = getSchemeByCode(catalog, domain, "");
   const nowYear = new Date().getFullYear();
   const defaultSdg = SDG_OPTIONS[3] || "SDG 4 - Pendidikan Berkualitas";
+  const defaultUnitBudget = Math.min(Number(defaultScheme?.max_budget_idr || 2000000), 1500000);
+  const resolvedFp = resolveLecturerFacultyProdi(lecturerProfile, catalog);
   return {
     submission_id: `prop_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     step: 1,
     grant_call_id: Number(gc.id),
     grant_call_code: normalizedCode,
-    domain: gc.domain || "research",
+    domain,
+    scheme_code: defaultScheme?.code || (domain === "pkm" ? "PKMP" : "PP"),
+    scheme_name: defaultScheme?.name || "",
+    scheme_max_budget_idr: Number(defaultScheme?.max_budget_idr || gc.max_budget_idr || 2000000),
+    scheme_target_output: defaultScheme?.target_output || "",
+    faculty: resolvedFp.faculty,
+    prodi: resolvedFp.prodi,
+    institutional_roadmap: "",
+    institutional_roadmap_custom: "",
+    group_roadmap: "",
+    group_name: "",
     title: "",
     abstract_text: "",
     keywords: "",
+    rumpun_ilmu: "",
+    pohon_ilmu: "",
+    cabang_ilmu: "",
+    science_taxonomy_label: "",
     rumpun_id: "",
     pohon_id: "",
     science_taxonomy_id: "",
@@ -319,7 +553,13 @@ export function createEmptyProposalDraft(grantCall = null, lecturerProfile = nul
     sdg_primary: defaultSdg,
     sdg_extra: [],
     sdg_list: [defaultSdg],
+    partner_mode: domain === "pkm" ? "catalog" : "none",
+    partner_id: "",
     partner_name: "",
+    partner_level: "",
+    partner_type: "",
+    partner_search: "",
+    partner_statement_url: "",
     proposal_year: nowYear,
     implementation_year: nowYear + 1,
     leader: {
@@ -333,8 +573,8 @@ export function createEmptyProposalDraft(grantCall = null, lecturerProfile = nul
     },
     co_lecturers: [],
     students: [
-      { nim: "", name: "", prodi: lecturerProfile?.prodi || "" },
-      { nim: "", name: "", prodi: lecturerProfile?.prodi || "" },
+      { nim: "", name: "", prodi: resolvedFp.prodi || lecturerProfile?.prodi || "" },
+      { nim: "", name: "", prodi: resolvedFp.prodi || lecturerProfile?.prodi || "" },
     ],
     rab_items: [
       {
@@ -342,11 +582,11 @@ export function createEmptyProposalDraft(grantCall = null, lecturerProfile = nul
         item_name: "Bahan Penelitian & Pengolahan Data",
         volume: 1,
         unit: "paket",
-        unit_price_idr: 2500000,
+        unit_price_idr: defaultUnitBudget,
         notes: "",
       },
     ],
-    target_output_type: TARGET_OUTPUT_TYPES[5],
+    target_output_type: defaultScheme?.default_output_type || TARGET_OUTPUT_TYPES[5],
     target_journal_title: "",
     target_journal_issn: "",
     lyra_result: null,
@@ -356,6 +596,7 @@ export function createEmptyProposalDraft(grantCall = null, lecturerProfile = nul
     commitment_pdf_url: "",
     requires_ethical_clearance: false,
     ethical_clearance_pdf_url: "",
+    integrity_confirmed: false,
     workflow_state: "draft",
     revision_due_at: "",
     revision_notes: "",
@@ -420,9 +661,13 @@ export function validateProposalDraft(draft, grantCall, lyraResultOverride = nul
     if (step && field && !stepErrors[step].includes(field)) stepErrors[step].push(field);
   };
 
+  const isThirdCatalog =
+    lyraResultOverride &&
+    typeof lyraResultOverride === "object" &&
+    ("grant_calls" in lyraResultOverride || "science_taxonomy" in lyraResultOverride || "faculty_prodi_map" in lyraResultOverride);
   const leaderObj = draft?.leader || {};
   const coLecturers = Array.isArray(draft?.co_lecturers) ? draft.co_lecturers : [];
-  const catalogRef = quotaContext?.catalog || null;
+  const catalogRef = quotaContext?.catalog || (isThirdCatalog ? lyraResultOverride : null);
   const leaderTokens = new Set(
     [
       leaderObj?.key ? `key:${String(leaderObj.key).trim()}` : "",
@@ -486,44 +731,103 @@ export function validateProposalDraft(draft, grantCall, lyraResultOverride = nul
     }
   }
 
-  if (title.length < 10) addErr(1, "title", "Judul usulan minimal 10 karakter.");
-  if (abs.length < 20) addErr(1, "abstract_text", "Abstrak usulan minimal 20 karakter.");
-  if (!draft?.science_taxonomy_id) addErr(1, "science_taxonomy_id", "Taksonomi keilmuan 3-tingkat (hingga Cabang Ilmu) wajib dipilih.");
-  if (Number(gc.requires_partner) === 1 && !String(draft?.partner_name || "").trim()) {
-    addErr(1, "partner_name", "Skema PkM mensyaratkan Mitra Sasaran wajib diisi.");
+  const effDomain = String(draft?.domain || gc.domain || "research").toLowerCase() === "pkm" ? "pkm" : "research";
+  const selectedScheme = getSchemeByCode(catalogRef, effDomain, draft?.scheme_code);
+  const effRoadmap =
+    draft?.institutional_roadmap === "__OTHER__"
+      ? String(draft?.institutional_roadmap_custom || "").trim()
+      : String(draft?.institutional_roadmap || "").trim();
+
+  if (!String(draft?.scheme_code || selectedScheme?.code || "").trim()) {
+    addErr(1, "scheme_code", "Skema hibah terkelompok wajib dipilih.");
+  }
+  if (!String(draft?.faculty || "").trim()) {
+    addErr(1, "faculty", "Fakultas wajib dipilih.");
+  }
+  if (!String(draft?.prodi || "").trim()) {
+    addErr(1, "prodi", "Program Studi wajib dipilih.");
+  }
+  if (title.length < 15) addErr(1, "title", "Judul usulan minimal 15 karakter.");
+  if (abs.length < 50) addErr(1, "abstract_text", "Ringkasan / abstrak usulan minimal 50 karakter.");
+  const hasExcelTax =
+    Boolean(String(draft?.rumpun_ilmu || "").trim()) &&
+    Boolean(String(draft?.pohon_ilmu || "").trim()) &&
+    Boolean(String(draft?.cabang_ilmu || "").trim());
+  if (!hasExcelTax && !draft?.science_taxonomy_id) {
+    addErr(1, "science_taxonomy_id", "Taksonomi keilmuan 3-tingkat (Rumpun, Pohon, dan Cabang Ilmu) wajib dipilih.");
+  }
+  if (!String(draft?.keywords || "").trim()) {
+    addErr(1, "keywords", "Kata kunci usulan wajib diisi.");
+  }
+  const tktVal = Number(draft?.tkt_level);
+  if (!Number.isFinite(tktVal) || tktVal < 1 || tktVal > 9) {
+    addErr(1, "tkt_level", "Target TKT wajib diisi pada skala 1–9.");
+  }
+  if (!String(draft?.sdg_primary || "").trim()) {
+    addErr(1, "sdg_primary", "SDG Utama wajib dipilih.");
+  }
+  if (!effRoadmap) addErr(1, "institutional_roadmap", "Roadmap Institut ITB Asia Malang wajib dipilih atau diisi.");
+
+  const pMode = String(draft?.partner_mode || (String(draft?.partner_name || "").trim() ? "catalog" : "none")).trim().toLowerCase();
+  if (pMode === "custom") {
+    if (!String(draft?.partner_name || "").trim()) {
+      addErr(1, "partner_name", "Nama Mitra Baru wajib diisi.");
+    }
+    if (!String(draft?.partner_level || "").trim()) {
+      addErr(1, "partner_level", "Tingkat Mitra Baru (Nasional/Internasional) wajib dipilih.");
+    }
+    if (!String(draft?.partner_type || "").trim()) {
+      addErr(1, "partner_type", "Jenis Mitra Baru wajib dipilih.");
+    }
+    if (!safeHref(draft?.partner_statement_url)) {
+      addErr(1, "partner_statement_url", "Mitra baru wajib melampirkan tautan Surat Pernyataan Mitra (URL https:// valid).");
+    }
+  } else if (Number(gc.requires_partner) === 1 && !String(draft?.partner_name || "").trim()) {
+    addErr(1, "partner_name", "Skema PkM mensyaratkan Mitra Sasaran wajib dipilih dari Data KERMA atau ditambahkan.");
   }
 
   const validStudents = (draft?.students || []).filter(
     (s) => String(s?.nim || "").trim() && String(s?.name || "").trim()
   );
-  const minStu = Number(gc.min_students || 0);
+  const minStu = Math.max(2, Number(gc.min_students || 2));
   if (validStudents.length < minStu) {
     addErr(2, "students", `Minimal ${minStu} mahasiswa aktif (NIM & Nama lengkap wajib diisi; baru ${validStudents.length}).`);
   }
 
   const rabItems = draft?.rab_items || [];
   if (rabItems.length === 0) addErr(3, "rab_items", "RAB wajib memiliki minimal 1 item anggaran.");
+  let positiveItemCount = 0;
   for (let i = 0; i < rabItems.length; i += 1) {
     const it = rabItems[i];
-    if (!String(it?.item_name || "").trim() || Number(it?.volume || 0) <= 0 || Number(it?.unit_price_idr || 0) < 0) {
-      addErr(3, "rab_items", `Item RAB #${i + 1} belum lengkap atau bernilai negatif.`);
+    const vol = Number(it?.volume || 0);
+    const price = Number(it?.unit_price_idr || 0);
+    const sub = Math.round(vol * price);
+    if (!String(it?.item_name || "").trim() || vol <= 0 || price <= 0 || sub <= 0) {
+      addErr(3, "rab_items", `Item RAB #${i + 1} wajib memiliki uraian, volume > 0, dan harga satuan > Rp0.`);
+    } else {
+      positiveItemCount += 1;
     }
   }
   const totalRab = computeRabTotal(rabItems);
-  const maxBudget = Number(gc.max_budget_idr || 0);
-  if (totalRab <= 0) {
-    addErr(3, "rab_items", "Total RAB harus lebih besar dari Rp0.");
+  const maxBudget = Number(draft?.scheme_max_budget_idr || selectedScheme?.max_budget_idr || gc.max_budget_idr || 0);
+  if (totalRab <= 0 || positiveItemCount === 0) {
+    addErr(3, "rab_items", "Minimal 1 item RAB dengan subtotal > Rp0 dan total RAB > Rp0.");
   }
   if (maxBudget > 0 && totalRab > maxBudget) {
     addErr(
       3,
       "rab_items",
-      `Total RAB (${formatIdr(totalRab)}) melebihi pagu maksimal (${formatIdr(maxBudget)}). Kurangi rincian anggaran.`
+      `Total RAB (${formatIdr(totalRab)}) melebihi pagu maksimal skema ${selectedScheme?.label || ""} (${formatIdr(maxBudget)}). Kurangi rincian anggaran.`
     );
   }
 
-  const lyraRes = lyraResultOverride || draft?.lyra_result || null;
-  if (lyraRes?.discontinued || String(lyraRes?.scopus_status || "").toLowerCase() === "discontinued") {
+  if (!String(draft?.target_output_type || "").trim()) {
+    addErr(4, "target_output_type", "Target Luaran Wajib harus dipilih.");
+  }
+  const lyraRes = (!isThirdCatalog && lyraResultOverride) || draft?.lyra_result || null;
+  if (!String(draft?.target_journal_title || "").trim()) {
+    addErr(4, "lyra", "Nama Jurnal Target Publikasi wajib diisi.");
+  } else if (lyraRes?.discontinued || String(lyraRes?.scopus_status || "").toLowerCase() === "discontinued") {
     addErr(4, "lyra", "DISCONTINUED_BLOCK — DIBLOKIR LYRA GATE: Jurnal target berstatus Scopus DISCONTINUED. Pilih jurnal lain yang aktif.");
   } else if (!lyraRes?.checked && String(draft?.target_journal_title || draft?.target_journal_issn || "").trim()) {
     warnings.push("Disarankan menjalankan 'Cek Mutu di LYRA' sebelum mengirim usulan.");
@@ -538,6 +842,9 @@ export function validateProposalDraft(draft, grantCall, lyraResultOverride = nul
   if (draft?.requires_ethical_clearance && !safeHref(draft?.ethical_clearance_pdf_url)) {
     addErr(4, "ethical_clearance_pdf_url", "Tautan PDF Ethical Clearance wajib valid bila checkbox Ethical Clearance dicentang.");
   }
+  if (!draft?.integrity_confirmed) {
+    addErr(4, "integrity_confirmed", "Checklist pernyataan kesanggupan dan integritas usulan wajib dicentang.");
+  }
 
   return {
     ok: errors.length === 0,
@@ -551,6 +858,57 @@ export function validateProposalDraft(draft, grantCall, lyraResultOverride = nul
   };
 }
 
+export function validateWizardStep(stepNum, draft, catalogOrOpts = {}, lecturer = null) {
+  const step = Number(stepNum || 1);
+  const isOptsObj = Boolean(
+    catalogOrOpts &&
+      typeof catalogOrOpts === "object" &&
+      ("currentGc" in catalogOrOpts || "quotaCtx" in catalogOrOpts)
+  );
+  const catalog = isOptsObj ? catalogOrOpts.catalog || {} : catalogOrOpts || {};
+  const explicitGc = isOptsObj ? catalogOrOpts.currentGc || null : null;
+  const gc =
+    explicitGc ||
+    (catalog?.grant_calls || []).find((g) => Number(g.id) === Number(draft?.grant_call_id)) ||
+    (catalog?.grant_calls || []).find((g) => String(g.domain || "").toLowerCase() === String(draft?.domain || "").toLowerCase()) ||
+    (catalog?.grant_calls || [])[0] || {
+      id: draft?.grant_call_id || 1,
+      code: draft?.grant_call_code || "MIRA-RES-2026-1",
+      domain: draft?.domain || "research",
+      min_students: 2,
+      requires_partner: String(draft?.domain || "").toLowerCase() === "pkm" ? 1 : 0,
+      max_budget_idr: draft?.scheme_max_budget_idr || 2000000,
+    };
+  const quotaCtx = isOptsObj
+    ? catalogOrOpts.quotaCtx || { catalog, lecturer }
+    : lecturer && (lecturer.drafts || lecturer.by_key)
+      ? lecturer
+      : catalog || lecturer
+        ? { catalog: catalog || {}, lecturer }
+        : null;
+  const full = validateProposalDraft(draft, gc, draft?.lyra_result || null, quotaCtx);
+  const fields = full.stepErrors?.[step] || [];
+  const stepFieldErrors = {};
+  const stepMessages = [];
+  for (const f of fields) {
+    const msg = full.fieldErrors?.[f];
+    if (msg) {
+      stepFieldErrors[f] = msg;
+      if (!stepMessages.includes(msg)) stepMessages.push(msg);
+    }
+  }
+  return {
+    ok: fields.length === 0,
+    step,
+    fields,
+    stepErrors: full.stepErrors,
+    errors: stepMessages,
+    fieldErrors: stepFieldErrors,
+    firstInvalidField: fields[0] || "",
+    fullValidation: full,
+  };
+}
+
 export function buildProposalSubmissionPayload(draft, grantCall, lecturerProfile = null, quotaContext = null) {
   const lyra = draft?.lyra_result || {};
   const valid = validateProposalDraft(draft, grantCall, lyra, quotaContext);
@@ -560,7 +918,27 @@ export function buildProposalSubmissionPayload(draft, grantCall, lecturerProfile
   const totalRab = computeRabTotal(draft.rab_items);
   const rawCode = String(grantCall?.code || draft.grant_call_code || "").trim();
   const cleanCode = rawCode.toUpperCase().startsWith("NOVA-") ? `MIRA-${rawCode.slice(5)}` : rawCode;
+  const effDomain = String(grantCall?.domain || draft.domain || "research").toLowerCase() === "pkm" ? "pkm" : "research";
+  const schemeObj = getSchemeByCode(quotaContext?.catalog, effDomain, draft.scheme_code);
+  const effRoadmap =
+    draft.institutional_roadmap === "__OTHER__"
+      ? String(draft.institutional_roadmap_custom || "").trim()
+      : String(draft.institutional_roadmap || "").trim();
+  const pMode = String(draft.partner_mode || (String(draft.partner_name || "").trim() ? "catalog" : "none")).trim();
   const sdgList = buildSdgList(draft.sdg_primary, draft.sdg_extra, draft.sdg_list);
+  const rumpunIlmu = String(draft.rumpun_ilmu || "").trim();
+  const pohonIlmu = String(draft.pohon_ilmu || "").trim();
+  const cabangIlmu = String(draft.cabang_ilmu || "").trim();
+  const taxLabel =
+    String(draft.science_taxonomy_label || "").trim() ||
+    (rumpunIlmu && pohonIlmu && cabangIlmu ? `${rumpunIlmu} -> ${pohonIlmu} -> ${cabangIlmu}` : "");
+  const partnerCatalogMatch =
+    pMode !== "custom" && draft.partner_id
+      ? (quotaContext?.catalog?.partners || []).find((p) => String(p.id) === String(draft.partner_id))
+      : null;
+  const partnerLevel = String(draft.partner_level || partnerCatalogMatch?.tingkat_mitra || partnerCatalogMatch?.source_partner_level || "").trim();
+  const partnerType = String(draft.partner_type || partnerCatalogMatch?.jenis_mitra || partnerCatalogMatch?.source_partner_type || "").trim();
+
   return {
     schema_version: PROPOSAL_SCHEMA_VERSION,
     kind: PROPOSAL_SUBMISSION_KIND,
@@ -569,24 +947,42 @@ export function buildProposalSubmissionPayload(draft, grantCall, lecturerProfile
       submission_id: draft.submission_id,
       grant_call_id: Number(grantCall?.id || draft.grant_call_id),
       grant_call_code: cleanCode,
-      domain: grantCall?.domain || draft.domain || "research",
+      domain: effDomain,
+      scheme_code: String(draft.scheme_code || schemeObj?.code || ""),
+      scheme_name: String(draft.scheme_name || schemeObj?.name || ""),
+      scheme_max_budget_idr: Number(draft.scheme_max_budget_idr || schemeObj?.max_budget_idr || grantCall?.max_budget_idr || 0),
+      scheme_target_output: String(draft.scheme_target_output || schemeObj?.target_output || ""),
+      faculty: String(draft.faculty || lecturerProfile?.fakultas || "").trim(),
+      prodi: String(draft.prodi || lecturerProfile?.prodi || "").trim(),
+      institutional_roadmap: effRoadmap,
+      group_roadmap: String(draft.group_roadmap || "").trim(),
+      group_name: String(draft.group_name || "").trim(),
       title: String(draft.title || "").trim(),
       abstract_text: String(draft.abstract_text || "").trim(),
       keywords: String(draft.keywords || "").trim(),
-      science_taxonomy_id: Number(draft.science_taxonomy_id),
+      rumpun_ilmu: rumpunIlmu,
+      pohon_ilmu: pohonIlmu,
+      cabang_ilmu: cabangIlmu,
+      science_taxonomy_label: taxLabel,
+      science_taxonomy_id: draft.science_taxonomy_id ? Number(draft.science_taxonomy_id) : null,
       tkt_level: Number(draft.tkt_level || 1),
       sdg_primary: sdgList[0],
       sdg_extra: sdgList.slice(1),
       sdg_list: sdgList,
+      partner_mode: pMode,
+      partner_id: draft.partner_id && draft.partner_id !== "__CUSTOM__" ? Number(draft.partner_id) : null,
       partner_name: String(draft.partner_name || "").trim(),
+      partner_level: partnerLevel,
+      partner_type: partnerType,
+      partner_statement_url: safeHref(draft.partner_statement_url) || "",
       proposal_year: Number(draft.proposal_year || new Date().getFullYear()),
       implementation_year: Number(draft.implementation_year || new Date().getFullYear() + 1),
       leader: {
         person_id: lecturerProfile?.person_id ?? draft.leader?.person_id ?? null,
         key: lecturerProfile?.key ?? draft.leader?.key ?? "",
         name: lecturerProfile?.display_name || lecturerProfile?.name || draft.leader?.name || "",
-        prodi: lecturerProfile?.prodi || draft.leader?.prodi || "",
-        fakultas: lecturerProfile?.fakultas || draft.leader?.fakultas || "",
+        prodi: String(draft.prodi || lecturerProfile?.prodi || draft.leader?.prodi || "").trim(),
+        fakultas: String(draft.faculty || lecturerProfile?.fakultas || draft.leader?.fakultas || "").trim(),
         sinta_id: lecturerProfile?.sinta_id || draft.leader?.sinta_id || "",
       },
       co_lecturers: (draft.co_lecturers || []).map((m) => ({
@@ -625,6 +1021,7 @@ export function buildProposalSubmissionPayload(draft, grantCall, lecturerProfile
       commitment_pdf_url: safeHref(draft.commitment_pdf_url) || "",
       requires_ethical_clearance: Boolean(draft.requires_ethical_clearance),
       ethical_clearance_pdf_url: safeHref(draft.ethical_clearance_pdf_url) || "",
+      integrity_confirmed: Boolean(draft.integrity_confirmed),
       workflow_state: draft.workflow_state === "returned_for_revision" ? "submitted" : (draft.workflow_state || "submitted"),
       resubmitted_from_revision: draft.workflow_state === "returned_for_revision",
     },
@@ -668,10 +1065,16 @@ export function buildProposerReportCard({
 
   // Strict 100% Anonymity: strip all real reviewer names, keys, person_ids, user_hashes
   const cleanReviews = (reviews || [])
-    .filter((r) => r && (r.weighted_score_7 != null || r.bima_score_700 != null || r.weighted_score_100 != null))
+    .filter((r) => r && (r.weighted_score_7 != null || r.bima_score_700 != null || r.bima_score != null || r.weighted_score_100 != null))
     .map((r, idx) => {
-      const score7 = Number(r.weighted_score_7 ?? (Number(r.weighted_score_100 || 0) / 100) * 7);
-      const bima = Number(r.bima_score_700 ?? Math.round(score7 * 100));
+      const bima = Number(
+        r.bima_score_700 ??
+          r.bima_score ??
+          (r.weighted_score_7 != null
+            ? Number(r.weighted_score_7) * 100
+            : (Number(r.weighted_score_100 || 0) / 100) * 700)
+      );
+      const score7 = Number(r.weighted_score_7 ?? bima / 100);
       return {
         reviewer_label: `Reviewer ${idx + 1}`,
         blind_code: String(r.blind_code || ""),
@@ -698,10 +1101,69 @@ export function buildProposerReportCard({
           : Number(it.approved_subtotal_idr ?? it.subtotal_idr ?? (Number(it.volume || 0) * Number(it.unit_price_idr || 0))),
       }));
 
+  const avgScore7 =
+    cleanReviews.length > 0
+      ? Number((cleanReviews.reduce((a, b) => a + b.score_7, 0) / cleanReviews.length).toFixed(2))
+      : null;
+
+  const resolvedWf = String(
+    validatorDecision?.workflow_state ||
+      (deskEval?.decision === "returned_for_revision"
+        ? "returned_for_revision"
+        : deskEval?.decision === "rejected"
+          ? "rejected"
+          : prop.workflow_state || "submitted")
+  ).toLowerCase();
+
+  const postDeskStates = new Set([
+    "desk_eval_passed",
+    "blind_review",
+    "review_completed",
+    "validator_review",
+    "revision_required",
+    "funded",
+    "contracted",
+    "contract_signed",
+    "disbursed_t1",
+    "execution",
+    "progress_report",
+    "monev",
+    "semhas",
+    "final_report",
+    "output_verified",
+    "disbursed_t2",
+    "closed",
+  ]);
+  const postReviewStates = new Set([
+    "review_completed",
+    "validator_review",
+    "funded",
+    "contracted",
+    "contract_signed",
+    "disbursed_t1",
+    "execution",
+    "progress_report",
+    "monev",
+    "semhas",
+    "final_report",
+    "output_verified",
+    "disbursed_t2",
+    "closed",
+  ]);
+
+  const hasValidatorDecision = Boolean(validatorDecision?.decision || prop.decision_status);
+  const showReviews = cleanReviews.length > 0 || postDeskStates.has(resolvedWf);
+  const showValidator = hasValidatorDecision || postReviewStates.has(resolvedWf);
+
   return {
     title: String(prop.title || validatorDecision?.title || "Usulan Hibah MIRA"),
     submission_id: String(prop.submission_id || validatorDecision?.submission_id || "-"),
-    workflow_state: String(validatorDecision?.workflow_state || (deskEval?.decision === "returned_for_revision" ? "returned_for_revision" : deskEval?.decision === "rejected" ? "rejected" : prop.workflow_state || "submitted")),
+    workflow_state: resolvedWf,
+    visibility: {
+      desk_eval: true,
+      reviews: showReviews,
+      validator: showValidator,
+    },
     desk_eval: {
       status_label: deskEval?.status_label || prop.administrative_status || (revStatus.isReturned ? "Dikembalikan untuk Perbaikan (7 Hari)" : "Menunggu / Terverifikasi"),
       requires_ethical_clearance: Boolean(prop.requires_ethical_clearance),
@@ -715,8 +1177,7 @@ export function buildProposerReportCard({
       items: cleanReviews,
       completed_count: cleanReviews.length,
       average_bima_score: avgBima,
-      passing_score: Number(passingScore || 450),
-      above_passing: avgBima != null ? avgBima >= Number(passingScore || 450) : null,
+      average_score_7: avgScore7,
     },
     validator: {
       decision: String(validatorDecision?.decision || prop.decision_status || ""),
@@ -729,21 +1190,39 @@ export function buildProposerReportCard({
   };
 }
 
-export function cloneProposalToNextDraft(sourceProposal, grantCall = null, lecturerProfile = null) {
+export function cloneProposalToNextDraft(sourceProposal, grantCall = null, lecturerProfile = null, catalog = null) {
   const src = sourceProposal?.proposal || sourceProposal || {};
-  const fresh = createEmptyProposalDraft(grantCall, lecturerProfile);
+  const fresh = createEmptyProposalDraft(grantCall, lecturerProfile, catalog);
   const sdgList = buildSdgList(src.sdg_primary || fresh.sdg_primary, src.sdg_extra, src.sdg_list);
   return {
     ...fresh,
+    faculty: String(src.faculty || fresh.faculty || ""),
+    prodi: String(src.prodi || fresh.prodi || ""),
+    scheme_code: String(src.scheme_code || fresh.scheme_code || ""),
+    scheme_name: String(src.scheme_name || fresh.scheme_name || ""),
+    scheme_max_budget_idr: Number(src.scheme_max_budget_idr || fresh.scheme_max_budget_idr || 2000000),
+    scheme_target_output: String(src.scheme_target_output || fresh.scheme_target_output || ""),
+    institutional_roadmap: String(src.institutional_roadmap || ""),
+    group_roadmap: String(src.group_roadmap || ""),
+    group_name: String(src.group_name || ""),
     title: src.title ? `${String(src.title).trim()} (Penyempurnaan Periode Berikutnya)` : "",
     abstract_text: String(src.abstract_text || ""),
     keywords: String(src.keywords || ""),
+    rumpun_ilmu: String(src.rumpun_ilmu || ""),
+    pohon_ilmu: String(src.pohon_ilmu || ""),
+    cabang_ilmu: String(src.cabang_ilmu || ""),
+    science_taxonomy_label: String(src.science_taxonomy_label || ""),
     science_taxonomy_id: src.science_taxonomy_id ? String(src.science_taxonomy_id) : "",
     tkt_level: Number(src.tkt_level || 3),
     sdg_primary: sdgList[0],
     sdg_extra: sdgList.slice(1),
     sdg_list: sdgList,
+    partner_mode: String(src.partner_mode || (src.partner_name ? "catalog" : "none")),
+    partner_id: src.partner_id || "",
     partner_name: String(src.partner_name || ""),
+    partner_level: String(src.partner_level || ""),
+    partner_type: String(src.partner_type || ""),
+    partner_statement_url: String(src.partner_statement_url || ""),
     co_lecturers: Array.isArray(src.co_lecturers) ? structuredClone(src.co_lecturers) : [],
     students: Array.isArray(src.students) && src.students.length > 0 ? structuredClone(src.students) : fresh.students,
     rab_items: Array.isArray(src.rab_items) && src.rab_items.length > 0 ? structuredClone(src.rab_items) : fresh.rab_items,
@@ -766,6 +1245,20 @@ function resolveTaxonomyHierarchyLabel(flatTax = [], scienceTaxonomyId) {
   return parts.join(" &rarr; ");
 }
 
+function resolvePrintableTaxonomyHtml(draft = {}, flatTax = []) {
+  const r = String(draft?.rumpun_ilmu || "").trim();
+  const p = String(draft?.pohon_ilmu || "").trim();
+  const c = String(draft?.cabang_ilmu || "").trim();
+  if (r || p || c) {
+    return [r, p, c].filter(Boolean).map((x) => escHtml(x)).join(" &rarr; ");
+  }
+  const lbl = String(draft?.science_taxonomy_label || "").trim();
+  if (lbl) {
+    return lbl.split(/\s*(?:->|→)\s*/).filter(Boolean).map((x) => escHtml(x)).join(" &rarr; ");
+  }
+  return resolveTaxonomyHierarchyLabel(flatTax, draft?.science_taxonomy_id);
+}
+
 function approvalStatusLabelId(status) {
   const s = String(status || "pending").trim().toLowerCase();
   if (s === "approved") return "Disetujui";
@@ -780,7 +1273,23 @@ export function buildPrintableProposalHtml(draftOrSub, grantCall = null, catalog
     (catalog?.grant_calls || []).find((g) => Number(g.id) === Number(draft.grant_call_id)) ||
     { code: draft.grant_call_code || "MIRA-RES-2026-1", title: draft.grant_call_code || "Hibah Internal MIRA", max_budget_idr: 7000000 };
   const flatTax = catalog?.taxonomies?.flat || [];
-  const taxHierarchy = resolveTaxonomyHierarchyLabel(flatTax, draft?.science_taxonomy_id);
+  const taxHierarchy = resolvePrintableTaxonomyHtml(draft, flatTax);
+  const facultyDisplay = String(draft?.faculty || draft?.leader?.fakultas || "-").trim() || "-";
+  const prodiDisplay = String(draft?.prodi || draft?.leader?.prodi || "-").trim() || "-";
+  const schemeObj = getSchemeByCode(catalog, draft?.domain || gc?.domain || "research", draft?.scheme_code);
+  const schemeDisplay = String(draft?.scheme_name || schemeObj?.label || draft?.scheme_code || gc?.scheme_name || "-").trim();
+  const partnerLookup =
+    (catalog?.partners || []).find(
+      (p) =>
+        (draft?.partner_id && String(p.id) === String(draft.partner_id)) ||
+        (draft?.partner_name && String(p.name || "").trim().toLowerCase() === String(draft.partner_name || "").trim().toLowerCase())
+    ) || null;
+  const partnerNameDisplay = String(draft?.partner_name || "").trim();
+  const partnerLevelDisplay = String(draft?.partner_level || partnerLookup?.tingkat_mitra || partnerLookup?.source_partner_level || "").trim();
+  const partnerTypeDisplay = String(draft?.partner_type || partnerLookup?.jenis_mitra || partnerLookup?.source_partner_type || "").trim();
+  const partnerFullDisplay = partnerNameDisplay
+    ? `${escHtml(partnerNameDisplay)}${draft?.partner_mode === "custom" ? " (Mitra Baru)" : ""}${partnerLevelDisplay || partnerTypeDisplay ? `<div style="font-size:11.5px;color:#334155;margin-top:2px;">Tingkat: <b>${escHtml(partnerLevelDisplay || "-")}</b> &bull; Jenis: <b>${escHtml(partnerTypeDisplay || "-")}</b></div>` : ""}`
+    : "-";
   const sdgList = buildSdgList(draft?.sdg_primary, draft?.sdg_extra, draft?.sdg_list);
   const totalRab = computeRabTotal(draft?.rab_items || []);
   const rabRows = (draft?.rab_items || [])
@@ -825,6 +1334,12 @@ export function buildPrintableProposalHtml(draftOrSub, grantCall = null, catalog
   const propPdf = safeHref(draft?.proposal_pdf_url);
   const commitPdf = safeHref(draft?.commitment_pdf_url);
   const ecPdf = safeHref(draft?.ethical_clearance_pdf_url);
+  const partnerStmtPdf = safeHref(draft?.partner_statement_url);
+  const effMaxBudget = Number(draft?.scheme_max_budget_idr || schemeObj?.max_budget_idr || gc?.max_budget_idr || 0);
+  const effRoadmap =
+    draft?.institutional_roadmap === "__OTHER__"
+      ? String(draft?.institutional_roadmap_custom || "-")
+      : String(draft?.institutional_roadmap || "-");
   const lyraStatusText = draft?.lyra_result?.scopus_status || draft?.target_journal_lyra_status || "-";
 
   return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8" />
@@ -855,12 +1370,16 @@ export function buildPrintableProposalHtml(draftOrSub, grantCall = null, catalog
     <h3>1. Identitas &amp; Substansi Usulan</h3>
     <table>
       <tr><th width="210">Judul Usulan</th><td><b>${escHtml(draft?.title || "-")}</b></td></tr>
+      <tr><th>Fakultas &amp; Program Studi</th><td><b>${escHtml(facultyDisplay)}</b> &bull; Program Studi: <b>${escHtml(prodiDisplay)}</b></td></tr>
+      <tr><th>Skema &amp; Plafon</th><td><b>${escHtml(schemeDisplay)}</b> (Plafon Maksimal: ${escHtml(formatIdr(effMaxBudget))})</td></tr>
       <tr><th>Domain &amp; Tahun</th><td>${escHtml(String(draft?.domain || "").toLowerCase() === "pkm" ? "Pengabdian kepada Masyarakat (PkM)" : "Penelitian")} &bull; Usulan ${escHtml(draft?.proposal_year || "-")} / Pelaksanaan ${escHtml(draft?.implementation_year || "-")}</td></tr>
-      <tr><th>Taksonomi Keilmuan (3-Tingkat)</th><td>${taxHierarchy}</td></tr>
+      <tr><th>Roadmap Institut (Wajib)</th><td><b>${escHtml(effRoadmap)}</b></td></tr>
+      <tr><th>Kelompok &amp; Roadmap Kelompok</th><td>Nama Kelompok: <b>${escHtml(draft?.group_name || "-")}</b> &bull; Roadmap Kelompok: <b>${escHtml(draft?.group_roadmap || "-")}</b></td></tr>
+      <tr><th>Rumpun / Pohon / Cabang Ilmu</th><td>${taxHierarchy}</td></tr>
       <tr><th>TKT &amp; Kata Kunci</th><td>TKT ${escHtml(draft?.tkt_level || "-")} &bull; Kata Kunci: ${escHtml(draft?.keywords || "-")}</td></tr>
       <tr><th>SDG Utama</th><td><b>${escHtml(sdgList[0])}</b></td></tr>
       <tr><th>SDG Tambahan</th><td>${sdgList.length > 1 ? escHtml(sdgList.slice(1).join(" | ")) : "-"}</td></tr>
-      <tr><th>Mitra Sasaran</th><td>${escHtml(draft?.partner_name || "-")}</td></tr>
+      <tr><th>Mitra Sasaran</th><td>${partnerFullDisplay}${partnerStmtPdf ? `<div style="font-size:11.5px;margin-top:3px;">Surat Pernyataan Mitra: <a href="${escHtml(partnerStmtPdf)}" target="_blank" rel="noopener noreferrer">${escHtml(partnerStmtPdf)}</a></div>` : ""}</td></tr>
       <tr><th>Abstrak Ringkas</th><td>${escHtml(draft?.abstract_text || "-")}</td></tr>
     </table>
 
@@ -877,12 +1396,13 @@ export function buildPrintableProposalHtml(draftOrSub, grantCall = null, catalog
       <tbody>${stuRows || '<tr><td colspan="4">Belum ada data mahasiswa.</td></tr>'}</tbody>
     </table>
 
-    <h3>3. Rencana Anggaran Biaya (Total: ${escHtml(formatIdr(totalRab))} / Pagu: ${escHtml(formatIdr(gc?.max_budget_idr))})</h3>
+    <h3>3. Rencana Anggaran Biaya (Total: ${escHtml(formatIdr(totalRab))} / Pagu Skema: ${escHtml(formatIdr(effMaxBudget))})</h3>
     <table><thead><tr><th width="40">No</th><th>Kategori</th><th>Uraian</th><th width="90">Vol</th><th width="110">Harga Satuan</th><th width="120">Subtotal</th></tr></thead><tbody>${rabRows || '<tr><td colspan="6">-</td></tr>'}</tbody></table>
 
     <h3>4. Target Luaran &amp; Verifikasi Mutu Jurnal LYRA</h3>
     <table>
-      <tr><th width="210">Target Luaran Wajib</th><td>${escHtml(draft?.target_output_type || "-")}</td></tr>
+      <tr><th width="210">Target Luaran / Dampak Skema</th><td>${escHtml(draft?.scheme_target_output || "-")}</td></tr>
+      <tr><th>Target Luaran Wajib Dipilih</th><td>${escHtml(draft?.target_output_type || "-")}</td></tr>
       <tr><th>Jurnal Target &amp; ISSN</th><td>${escHtml(draft?.target_journal_title || "-")} ${draft?.target_journal_issn ? `(ISSN: ${escHtml(draft.target_journal_issn)})` : ""}</td></tr>
       <tr><th>Status Verifikasi LYRA</th><td>${escHtml(lyraStatusText)}${draft?.target_journal_discontinued ? " (DIBLOKIR — DISCONTINUED)" : ""}</td></tr>
     </table>
@@ -891,6 +1411,7 @@ export function buildPrintableProposalHtml(draftOrSub, grantCall = null, catalog
     <table>
       <tr><th width="210">PDF Proposal Usulan</th><td>${propPdf ? `<a href="${escHtml(propPdf)}" target="_blank" rel="noopener noreferrer">${escHtml(propPdf)}</a>` : "Belum diunggah"}</td></tr>
       <tr><th>PDF Surat Pernyataan Ketua</th><td>${commitPdf ? `<a href="${escHtml(commitPdf)}" target="_blank" rel="noopener noreferrer">${escHtml(commitPdf)}</a>` : "Belum diunggah"}</td></tr>
+      ${partnerStmtPdf || draft?.partner_mode === "custom" ? `<tr><th>Surat Pernyataan Mitra</th><td>${partnerStmtPdf ? `<a href="${escHtml(partnerStmtPdf)}" target="_blank" rel="noopener noreferrer">${escHtml(partnerStmtPdf)}</a>` : "Belum diunggah"}</td></tr>` : ""}
       <tr><th>Ethical Clearance</th><td>${draft?.requires_ethical_clearance ? (ecPdf ? `<a href="${escHtml(ecPdf)}" target="_blank" rel="noopener noreferrer">${escHtml(ecPdf)}</a>` : "Diperlukan (belum diunggah)") : (ecPdf ? `<a href="${escHtml(ecPdf)}" target="_blank" rel="noopener noreferrer">${escHtml(ecPdf)}</a>` : "Tidak dipersyaratkan")}</td></tr>
     </table>
   </body></html>`;
@@ -934,18 +1455,32 @@ function renderSuggestionsHtml(suggestions = []) {
 function markStepTouched(draft, stepNum) {
   if (!draft._touched || typeof draft._touched !== "object") draft._touched = {};
   if (stepNum === 1) {
+    draft._touched.scheme_code = true;
+    draft._touched.faculty = true;
+    draft._touched.prodi = true;
     draft._touched.title = true;
     draft._touched.abstract_text = true;
+    draft._touched.institutional_roadmap = true;
     draft._touched.science_taxonomy_id = true;
+    draft._touched.keywords = true;
+    draft._touched.tkt_level = true;
+    draft._touched.sdg_primary = true;
     draft._touched.partner_name = true;
+    draft._touched.partner_level = true;
+    draft._touched.partner_type = true;
+    draft._touched.partner_statement_url = true;
   } else if (stepNum === 2) {
     draft._touched.students = true;
+    draft._touched.co_lecturers = true;
   } else if (stepNum === 3) {
     draft._touched.rab_items = true;
   } else if (stepNum === 4) {
+    draft._touched.target_output_type = true;
     draft._touched.lyra = true;
     draft._touched.proposal_pdf_url = true;
     draft._touched.commitment_pdf_url = true;
+    draft._touched.ethical_clearance_pdf_url = true;
+    draft._touched.integrity_confirmed = true;
   }
 }
 
@@ -967,17 +1502,20 @@ function hasUnsavedWizardInput(draft) {
 
 const EXECUTION_LOCK_STATES = new Set([
   "funded",
+  "contracted",
   "contract_signed",
+  "disbursed_t1",
   "execution",
   "progress_report",
   "monev",
   "semhas",
   "final_report",
   "output_verified",
+  "disbursed_t2",
   "closed",
 ]);
 
-function isLecturerMemberOfSubmission(mem, lecturer) {
+export function isLecturerMemberOfSubmission(mem, lecturer) {
   if (!mem || !lecturer?.profile) return false;
   const myKey = String(lecturer.profile.key || "").trim();
   const mk = String(mem.key || mem.lecturer_key || "").trim();
@@ -1189,7 +1727,12 @@ export function bindCoLecturerInvitationHandlers(container, ctx, onUpdated) {
             ? "Persetujuan bergabung sebagai anggota tim berhasil disimpan."
             : "Penolakan undangan anggota tim berhasil dicatat."
         );
-        if (typeof onUpdated === "function") onUpdated();
+        ctx.onNotificationsChanged?.();
+        if (status === "approved" && typeof ctx.onNavigate === "function") {
+          ctx.onNavigate("dashboard");
+        } else if (typeof onUpdated === "function") {
+          onUpdated();
+        }
       } catch (err) {
         btn.disabled = false;
         onToast?.(err.message || "Gagal memperbarui status persetujuan anggota.", true);
@@ -1211,7 +1754,7 @@ export function renderProposalPage(container, ctx) {
 
   if (!state.proposalDraft) {
     const gc = grantCalls.find((g) => Number(g.id) === Number(state.selectedGrantCallId)) || grantCalls[0];
-    state.proposalDraft = createEmptyProposalDraft(gc, lecturer.profile);
+    state.proposalDraft = createEmptyProposalDraft(gc, lecturer.profile, catalog);
   }
   const draft = state.proposalDraft;
   if (!draft._touched || typeof draft._touched !== "object") draft._touched = {};
@@ -1228,6 +1771,19 @@ export function renderProposalPage(container, ctx) {
 
   const currentGc = grantCalls.find((g) => Number(g.id) === Number(draft.grant_call_id)) || grantCalls[0];
   const activeDomain = currentGc?.domain || draft.domain || "research";
+  const domainSchemes = getSchemesForDomain(catalog, activeDomain);
+  const currentScheme = getSchemeByCode(catalog, activeDomain, draft.scheme_code) || domainSchemes[0] || null;
+  if (currentScheme && !draft.scheme_code) {
+    draft.scheme_code = currentScheme.code;
+    draft.scheme_name = currentScheme.label;
+    draft.scheme_max_budget_idr = Number(currentScheme.max_budget_idr || 0);
+    draft.scheme_target_output = currentScheme.target_output || "";
+    if (!draft.target_output_type && currentScheme.default_output_type) {
+      draft.target_output_type = currentScheme.default_output_type;
+    }
+  }
+  const roadmapsList = getInstitutionalRoadmaps(catalog);
+  const partnersDirectory = getPartnerDirectory(catalog);
   const domainTemplates = filterTemplatesByDomain(catalog?.templates || [], activeDomain);
   const savedDrafts = loadProposalDrafts(userHash);
   const allSubs = loadWorkflowSubmissions(catalog);
@@ -1240,7 +1796,7 @@ export function renderProposalPage(container, ctx) {
   );
 
   const totalRab = computeRabTotal(draft.rab_items);
-  const maxBudget = Number(currentGc?.max_budget_idr || 7000000);
+  const maxBudget = Number(currentScheme?.max_budget_idr || draft.scheme_max_budget_idr || currentGc?.max_budget_idr || 2000000);
   const pct = maxBudget > 0 ? Math.min(100, Math.round((totalRab / maxBudget) * 100)) : 0;
   const overBudget = totalRab > maxBudget;
   const quotaUsage = computeCallQuotaUsage(catalog, quotaProposals, currentGc, draft.submission_id);
@@ -1257,7 +1813,7 @@ export function renderProposalPage(container, ctx) {
     };
   });
   const quotaCtx = { catalog, drafts: quotaProposals, lecturer };
-  const valRes = validateProposalDraft(draft, currentGc, null, quotaCtx);
+  const valRes = validateProposalDraft(draft, currentGc, catalog, quotaCtx);
 
   const showErr = (fieldKey) => {
     const msg = valRes.fieldErrors?.[fieldKey];
@@ -1273,32 +1829,53 @@ export function renderProposalPage(container, ctx) {
         .filter(([k]) => touched[k] || k === "quota_leader" || k === "co_lecturers" || (k === "rab_items" && overBudget && draft.step === 3) || (k === "lyra" && draft.lyra_result?.discontinued))
         .map(([, msg]) => msg);
 
-  const rumpunList = filterTaxonomiesByParent(flatTax, "rumpun");
-  const pohonList = draft.rumpun_id ? filterTaxonomiesByParent(flatTax, "pohon", draft.rumpun_id) : [];
-  const cabangList = draft.pohon_id ? filterTaxonomiesByParent(flatTax, "cabang", draft.pohon_id) : [];
+  const facultyProdiMap = getFacultyProdiMap(catalog);
+  const facultyOptions = Object.keys(facultyProdiMap);
+  if (!draft.faculty && lecturer?.profile) {
+    const resolved = resolveLecturerFacultyProdi(lecturer.profile, catalog);
+    if (resolved.faculty) draft.faculty = resolved.faculty;
+    if (resolved.prodi) draft.prodi = resolved.prodi;
+  }
+  const prodiOptions = draft.faculty && Array.isArray(facultyProdiMap[draft.faculty]) ? facultyProdiMap[draft.faculty] : [];
+
+  const excelTax = resolveExcelTaxonomyOptions(catalog, draft.rumpun_ilmu, draft.pohon_ilmu);
+  const useExcelTax = excelTax.rows.length > 0;
+  const rumpunList = useExcelTax ? [] : filterTaxonomiesByParent(flatTax, "rumpun");
+  const pohonList = useExcelTax ? [] : (draft.rumpun_id ? filterTaxonomiesByParent(flatTax, "pohon", draft.rumpun_id) : []);
+  const cabangList = useExcelTax ? [] : (draft.pohon_id ? filterTaxonomiesByParent(flatTax, "cabang", draft.pohon_id) : []);
 
   const historyItems = [
     ...(lecturer.researches || []).map((r) => ({ ...r, _dom: "Penelitian" })),
     ...(lecturer.pkms || []).map((p) => ({ ...p, _dom: "PkM" })),
   ].sort((a, b) => Number(b.implementation_year || b.proposal_year || 0) - Number(a.implementation_year || a.proposal_year || 0));
 
+  const schemeErr = showErr("scheme_code");
+  const facultyErr = showErr("faculty");
+  const prodiErr = showErr("prodi");
   const titleErr = showErr("title");
   const absErr = showErr("abstract_text");
   const taxErr = showErr("science_taxonomy_id");
+  const keywordsErr = showErr("keywords");
+  const tktErr = showErr("tkt_level");
+  const sdgErr = showErr("sdg_primary");
+  const roadmapErr = showErr("institutional_roadmap");
   const partnerErr = showErr("partner_name");
+  const partnerLevelErr = showErr("partner_level");
+  const partnerTypeErr = showErr("partner_type");
+  const partnerStmtErr = showErr("partner_statement_url");
   const studentsErr = showErr("students");
   const rabErr = (overBudget || touched.rab_items || submitAttempted) ? valRes.fieldErrors?.rab_items || "" : "";
+  const outputTypeErr = showErr("target_output_type");
+  const lyraErr = showErr("lyra");
   const pdfErr = showErr("proposal_pdf_url");
   const commitErr = showErr("commitment_pdf_url");
   const ethicalErr = showErr("ethical_clearance_pdf_url");
+  const integrityErr = showErr("integrity_confirmed");
   const revStatus = computeRevisionStatus(draft);
   const ethicalTpl = (catalog?.templates || []).find((t) => t.domain === "ethical_clearance");
 
   const activeRaporSubId = state.selectedRaporSubId || mySubmittedList[0]?.submission_id || "";
   const activeRaporSub = mySubmittedList.find((s) => s.submission_id === activeRaporSubId) || mySubmittedList[0] || null;
-  const raporGc = activeRaporSub
-    ? grantCalls.find((g) => Number(g.id) === Number(activeRaporSub.grant_call_id)) || currentGc
-    : currentGc;
 
   const reportData = state.proposerReportState?.proposal
     ? buildProposerReportCard({
@@ -1306,7 +1883,6 @@ export function renderProposalPage(container, ctx) {
         deskEval: state.proposerReportState.deskEval,
         reviews: state.proposerReportState.reviews || [],
         validatorDecision: state.proposerReportState.validatorDecision,
-        passingScore: Number(currentGc?.passing_score || 450),
       })
     : activeRaporSub
       ? buildProposerReportCard({
@@ -1322,7 +1898,6 @@ export function renderProposalPage(container, ctx) {
                 contract_number: activeRaporSub.contract_number || "",
               }
             : null,
-          passingScore: Number(raporGc?.passing_score || 450),
         })
       : null;
 
@@ -1411,7 +1986,7 @@ export function renderProposalPage(container, ctx) {
         revisionDueAt: revStatus.isReturned ? draft.revision_due_at : "",
         administrativeStatus: String(reportData?.desk_eval?.status_label || "").toLowerCase().includes("tolak") ? "rejected" : "",
         scheduleDates: gates.phaseDates,
-        title: "Posisi Usulan Saat Ini (Siklus 8-Tahap)",
+        title: "Posisi Usulan Saat Ini (Siklus 7-Tahap)",
         subtitle: "Klik node tahap untuk melihat aktor, kewajiban, jadwal, dan posisi usulan terpilih.",
         selectedStageIdx: state.wizTimelineIdx ?? null,
         compact: true,
@@ -1419,9 +1994,9 @@ export function renderProposalPage(container, ctx) {
 
       <div class="stepper" style="margin-bottom:18px;" role="tablist" aria-label="Tahapan Wizard Usulan">
         ${[
-          [1, "Identitas & Taksonomi", "Skema, Judul, 3-Tingkat"],
+          [1, "Identitas & Skema", "Skema, Roadmap, Mitra"],
           [2, "Tim & Mahasiswa", `Min. ${currentGc?.min_students || 2} Mahasiswa`],
-          [3, "RAB Terstruktur", `Maks. ${formatIdr(maxBudget)}`],
+          [3, "RAB Terkelompok", `Maks. ${formatIdr(maxBudget)}`],
           [4, "Luaran & LYRA Gate", "Cek Scopus/SINTA/DOAJ"],
         ]
           .map(
@@ -1450,7 +2025,7 @@ export function renderProposalPage(container, ctx) {
 
       ${
         valRes.ok
-          ? `<div class="alert alert-success" role="status">${svgIcon("check-circle")} Seluruh syarat usulan terpenuhi (termasuk pagu RAB, jumlah mahasiswa, dan LYRA Gate). Usulan siap dikirim ke LP2M.</div>`
+          ? `<div class="alert alert-success" role="status">${svgIcon("check-circle")} Seluruh syarat usulan terpenuhi (termasuk pagu RAB skema, roadmap institut, mitra, jumlah mahasiswa, dan LYRA Gate). Usulan siap dikirim ke LP2M.</div>`
           : visibleErrors.length > 0
             ? `<div class="alert alert-warn" role="alert"><b>Checklist Kelayakan Usulan (${visibleErrors.length} catatan perlu dilengkapi):</b><ul style="margin:6px 0 0 18px;">${visibleErrors.map((e) => `<li>${escHtml(e)}</li>`).join("")}</ul></div>`
             : `<div class="alert alert-info">Isi formulir usulan pada setiap langkah. Validasi per kolom akan muncul setelah kolom diisi atau saat Anda menekan tombol <b>Lanjut Langkah</b>.</div>`
@@ -1458,27 +2033,98 @@ export function renderProposalPage(container, ctx) {
 
       ${
         draft.step === 1
-          ? `
+          ? (() => {
+              const partnerQuery = String(state._partnerModalSearch ?? draft._partnerSearch ?? "").trim().toLowerCase();
+              const partnerLevelFilter = String(state._partnerModalLevel || "Semua").trim();
+              const getPartnerLevel = (p) => String(p?.tingkat_mitra || p?.source_partner_level || "Nasional").trim();
+              const getPartnerType = (p) => String(p?.jenis_mitra || p?.source_partner_type || p?.organization_type || "Mitra Kerja Sama").trim();
+              const filteredPartners = partnersDirectory.filter((p) => {
+                const lvl = getPartnerLevel(p);
+                if (partnerLevelFilter !== "Semua" && lvl.toLowerCase() !== partnerLevelFilter.toLowerCase()) {
+                  return false;
+                }
+                if (!partnerQuery) return true;
+                return (
+                  String(p.name || "").toLowerCase().includes(partnerQuery) ||
+                  String(p.partner_code || "").toLowerCase().includes(partnerQuery) ||
+                  getPartnerType(p).toLowerCase().includes(partnerQuery) ||
+                  lvl.toLowerCase().includes(partnerQuery)
+                );
+              });
+              const isCustomPartner = draft.partner_mode === "custom" || draft.partner_id === "__CUSTOM__";
+              const selectedRoadmapInList = roadmapsList.some((r) => r.title === draft.institutional_roadmap);
+              const isCustomRoadmap = Boolean(draft._customRoadmapMode || (draft.institutional_roadmap && !selectedRoadmapInList));
+              const hasPartnerSelected = !isCustomPartner && Boolean(String(draft.partner_name || "").trim());
+              return `
         <div class="grid-2">
           <div class="form-group">
-            <label class="form-label" for="wiz-grant-call">Gelombang Hibah</label>
+            <label class="form-label" for="wiz-grant-call">Gelombang &amp; Domain Hibah *</label>
             <select class="form-select" id="wiz-grant-call">
               ${grantCalls
                 .map(
-                  (g) => `<option value="${g.id}" ${Number(g.id) === Number(draft.grant_call_id) ? "selected" : ""}>[${escHtml(g.domain === "pkm" ? "PKM" : "PENELITIAN")}] ${escHtml(g.title)} (Pagu ${escHtml(formatIdr(g.max_budget_idr))})</option>`
+                  (g) => `<option value="${g.id}" ${Number(g.id) === Number(draft.grant_call_id) ? "selected" : ""}>[${escHtml(g.domain === "pkm" ? "PKM" : "PENELITIAN")}] ${escHtml(g.title)} (Maks. ${escHtml(formatIdr(g.max_budget_idr))})</option>`
                 )
                 .join("")}
             </select>
           </div>
           <div class="form-group">
-            <div class="form-label">Skema, Kuota &amp; Ketentuan</div>
-            <div class="alert ${!myQuota.can_be_leader ? "alert-warn" : "alert-info"}" style="margin:0;padding:8px 12px;">
-              Domain: <b>${escHtml(currentGc?.domain === "pkm" ? "Pengabdian (PkM)" : "Penelitian")}</b> &bull;
-              Min. Mahasiswa: <b>${escHtml(currentGc?.min_students)}</b> &bull;
-              ${Number(currentGc?.requires_partner) === 1 ? "<b>Wajib Mitra Sasaran</b>" : "Mitra Opsional"}<br/>
-              Kuota Anda: <b>Ketua ${myQuota.leader_used}/${myQuota.leader_max}</b> &bull; <b>Anggota ${myQuota.member_used}/${myQuota.member_max}</b>
-              ${!myQuota.can_be_leader ? `<span class="badge badge-red" style="margin-left:6px;">Kuota Ketua Penuh</span>` : ""}
-            </div>
+            <label class="form-label" for="wiz-scheme-code">Skema Hibah Terkelompok *</label>
+            <select class="form-select ${schemeErr ? "is-invalid" : ""}" id="wiz-scheme-code" ${schemeErr ? 'aria-invalid="true" aria-describedby="err-wiz-scheme-code"' : ""}>
+              ${domainSchemes
+                .map(
+                  (sc) => `<option value="${escHtml(sc.code)}" ${sc.code === (currentScheme?.code || draft.scheme_code) ? "selected" : ""}>${escHtml(sc.label)} — Maks. ${escHtml(formatIdr(sc.max_budget_idr))}/tahun</option>`
+                )
+                .join("")}
+            </select>
+            ${schemeErr ? `<div class="field-error" id="err-wiz-scheme-code" role="alert">${escHtml(schemeErr)}</div>` : ""}
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label" for="wiz-faculty">Fakultas Pengusul *</label>
+            <select class="form-select ${facultyErr ? "is-invalid" : ""}" id="wiz-faculty" ${facultyErr ? 'aria-invalid="true" aria-describedby="err-wiz-faculty"' : ""}>
+              <option value="">-- Pilih Fakultas --</option>
+              ${facultyOptions.map((fac) => `<option value="${escHtml(fac)}" ${fac === draft.faculty ? "selected" : ""}>${escHtml(fac)}</option>`).join("")}
+            </select>
+            ${facultyErr ? `<div class="field-error" id="err-wiz-faculty" role="alert">${escHtml(facultyErr)}</div>` : ""}
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="wiz-prodi">Program Studi *</label>
+            <select class="form-select ${prodiErr ? "is-invalid" : ""}" id="wiz-prodi" ${!draft.faculty ? "disabled" : ""} ${prodiErr ? 'aria-invalid="true" aria-describedby="err-wiz-prodi"' : ""}>
+              <option value="">-- Pilih Program Studi --</option>
+              ${prodiOptions.map((pr) => `<option value="${escHtml(pr)}" ${pr === draft.prodi ? "selected" : ""}>${escHtml(pr)}</option>`).join("")}
+            </select>
+            ${prodiErr ? `<div class="field-error" id="err-wiz-prodi" role="alert">${escHtml(prodiErr)}</div>` : ""}
+          </div>
+        </div>
+        <div class="mira-dossier-box" style="margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <strong>Panduan Skema &amp; Plafon RAB (${activeDomain === "pkm" ? "Pengabdian kepada Masyarakat" : "Penelitian"})</strong>
+            <span class="badge ${!myQuota.can_be_leader ? "badge-red" : "badge-blue"}">
+              Kuota Anda: Ketua ${myQuota.leader_used}/${myQuota.leader_max} &bull; Anggota ${myQuota.member_used}/${myQuota.member_max}
+            </span>
+          </div>
+          <div class="table-wrap">
+            <table class="mira-table mira-scheme-guide-table">
+              <thead><tr><th>Kode</th><th>Nama Skema</th><th>${activeDomain === "pkm" ? "Target Dampak" : "Target Luaran Wajib"}</th><th>Dana Maksimal / Tahun</th></tr></thead>
+              <tbody>
+                ${domainSchemes
+                  .map(
+                    (sc) => `<tr class="${sc.code === (currentScheme?.code || draft.scheme_code) ? "is-active-scheme" : ""}">
+                      <td><span class="badge ${sc.code === (currentScheme?.code || draft.scheme_code) ? "badge-blue" : "badge-slate"}">${escHtml(sc.code)}</span></td>
+                      <td><b>${escHtml(sc.name)}</b></td>
+                      <td>${escHtml(sc.target_output)}</td>
+                      <td class="num-col"><b>${escHtml(formatIdr(sc.max_budget_idr))}</b></td>
+                    </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+          <div style="font-size:12px;color:var(--text-secondary);margin-top:6px;">
+            Min. Mahasiswa: <b>${escHtml(currentGc?.min_students || 2)}</b> &bull;
+            ${Number(currentGc?.requires_partner) === 1 ? "<b>Wajib Mitra Sasaran</b>" : "Mitra Opsional"} &bull;
+            Plafon RAB Skema Terpilih (<b>${escHtml(currentScheme?.code || "-")}</b>): <b>${escHtml(formatIdr(maxBudget))}</b>
           </div>
         </div>
         <div class="form-group">
@@ -1492,6 +2138,32 @@ export function renderProposalPage(container, ctx) {
           ${absErr ? `<div class="field-error" id="err-wiz-abstract" role="alert">${escHtml(absErr)}</div>` : ""}
         </div>
         <div class="grid-3">
+          ${
+            useExcelTax
+              ? `
+          <div class="form-group">
+            <label class="form-label" for="wiz-rumpun">Taksonomi 1: Rumpun Ilmu *</label>
+            <select class="form-select ${taxErr && !draft.rumpun_ilmu ? "is-invalid" : ""}" id="wiz-rumpun" ${taxErr && !draft.rumpun_ilmu ? 'aria-invalid="true"' : ""}>
+              <option value="">-- Pilih Rumpun Ilmu --</option>
+              ${excelTax.rumpunList.map((r) => `<option value="${escHtml(r)}" ${r === draft.rumpun_ilmu ? "selected" : ""}>${escHtml(r)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="wiz-pohon">Taksonomi 2: Pohon Ilmu *</label>
+            <select class="form-select ${taxErr && draft.rumpun_ilmu && !draft.pohon_ilmu ? "is-invalid" : ""}" id="wiz-pohon" ${!draft.rumpun_ilmu ? "disabled" : ""} ${taxErr && draft.rumpun_ilmu && !draft.pohon_ilmu ? 'aria-invalid="true"' : ""}>
+              <option value="">-- Pilih Pohon Ilmu --</option>
+              ${excelTax.pohonList.map((p) => `<option value="${escHtml(p)}" ${p === draft.pohon_ilmu ? "selected" : ""}>${escHtml(p)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="wiz-cabang">Taksonomi 3: Cabang Ilmu *</label>
+            <select class="form-select ${taxErr ? "is-invalid" : ""}" id="wiz-cabang" ${!draft.pohon_ilmu ? "disabled" : ""} ${taxErr ? 'aria-invalid="true" aria-describedby="err-wiz-cabang"' : ""}>
+              <option value="">-- Pilih Cabang Ilmu --</option>
+              ${excelTax.cabangList.map((c) => `<option value="${escHtml(c)}" ${c === draft.cabang_ilmu ? "selected" : ""}>${escHtml(c)}</option>`).join("")}
+            </select>
+            ${taxErr ? `<div class="field-error" id="err-wiz-cabang" role="alert">${escHtml(taxErr)}</div>` : ""}
+          </div>`
+              : `
           <div class="form-group">
             <label class="form-label" for="wiz-rumpun">Taksonomi 1: Rumpun Ilmu *</label>
             <select class="form-select ${taxErr && !draft.rumpun_id ? "is-invalid" : ""}" id="wiz-rumpun" ${taxErr && !draft.rumpun_id ? 'aria-invalid="true"' : ""}>
@@ -1513,24 +2185,59 @@ export function renderProposalPage(container, ctx) {
               ${cabangList.map((c) => `<option value="${c.id}" ${String(c.id) === String(draft.science_taxonomy_id) ? "selected" : ""}>${escHtml(c.name)}</option>`).join("")}
             </select>
             ${taxErr ? `<div class="field-error" id="err-wiz-cabang" role="alert">${escHtml(taxErr)}</div>` : ""}
+          </div>`
+          }
+        </div>
+        <div class="mira-dossier-box" style="margin-bottom:14px;">
+          <div class="mira-section-heading">Kesesuaian Roadmap Penelitian &amp; Pengabdian ITB Asia Malang</div>
+          <div class="grid-3">
+            <div class="form-group">
+              <label class="form-label" for="wiz-institutional-roadmap">Roadmap Institut (WAJIB) *</label>
+              <select class="form-select ${roadmapErr ? "is-invalid" : ""}" id="wiz-institutional-roadmap" ${roadmapErr ? 'aria-invalid="true" aria-describedby="err-wiz-inst-roadmap"' : ""}>
+                <option value="">-- Pilih Tema Roadmap Institut --</option>
+                ${roadmapsList
+                  .map(
+                    (rm) => `<option value="${escHtml(rm.title)}" ${!isCustomRoadmap && rm.title === draft.institutional_roadmap ? "selected" : ""}>${escHtml(rm.title)} (${escHtml(rm.period_label || "2025–2040")})</option>`
+                  )
+                  .join("")}
+                <option value="__OTHER__" ${isCustomRoadmap ? "selected" : ""}>Lainnya (Ketik Tema Spesifik)</option>
+              </select>
+              ${
+                isCustomRoadmap
+                  ? `<input type="text" class="form-control ${roadmapErr ? "is-invalid" : ""}" id="wiz-institutional-roadmap-custom" style="margin-top:6px;" value="${escHtml(draft.institutional_roadmap)}" placeholder="Tuliskan pilar/tema Roadmap Institut..." />`
+                  : ""
+              }
+              ${roadmapErr ? `<div class="field-error" id="err-wiz-inst-roadmap" role="alert">${escHtml(roadmapErr)}</div>` : ""}
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="wiz-group-name">Nama Kelompok / Research Group (Opsional)</label>
+              <input type="text" class="form-control" id="wiz-group-name" value="${escHtml(draft.group_name)}" placeholder="misal: RG Applied AI &amp; Digital UMKM" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="wiz-group-roadmap">Roadmap Kelompok (Opsional)</label>
+              <input type="text" class="form-control" id="wiz-group-roadmap" value="${escHtml(draft.group_roadmap)}" placeholder="misal: Hilirisasi Model Ekosistem Cerdas 2026" />
+            </div>
           </div>
         </div>
         <div class="grid-3">
           <div class="form-group">
-            <label class="form-label" for="wiz-keywords">Kata Kunci (dipisah koma)</label>
-            <input type="text" class="form-control" id="wiz-keywords" value="${escHtml(draft.keywords)}" placeholder="misal: UMKM, literasi digital, NLP" />
+            <label class="form-label" for="wiz-keywords">Kata Kunci (dipisah koma) *</label>
+            <input type="text" class="form-control ${keywordsErr ? "is-invalid" : ""}" id="wiz-keywords" value="${escHtml(draft.keywords)}" placeholder="misal: UMKM, literasi digital, NLP" ${keywordsErr ? 'aria-invalid="true" aria-describedby="err-wiz-keywords"' : ""} />
+            ${keywordsErr ? `<div class="field-error" id="err-wiz-keywords" role="alert">${escHtml(keywordsErr)}</div>` : ""}
           </div>
           <div class="form-group">
-            <label class="form-label" for="wiz-tkt">Target TKT (1–9)</label>
-            <input type="number" min="1" max="9" class="form-control" id="wiz-tkt" value="${escHtml(draft.tkt_level)}" />
+            <label class="form-label" for="wiz-tkt">Target TKT (1–9) *</label>
+            <input type="number" min="1" max="9" class="form-control ${tktErr ? "is-invalid" : ""}" id="wiz-tkt" value="${escHtml(draft.tkt_level)}" ${tktErr ? 'aria-invalid="true" aria-describedby="err-wiz-tkt"' : ""} />
+            ${tktErr ? `<div class="field-error" id="err-wiz-tkt" role="alert">${escHtml(tktErr)}</div>` : ""}
           </div>
           <div class="form-group">
-            <label class="form-label" for="wiz-sdg">SDG Utama (1–17)</label>
-            <select class="form-select" id="wiz-sdg">
+            <label class="form-label" for="wiz-sdg">SDG Utama (1–17) *</label>
+            <select class="form-select ${sdgErr ? "is-invalid" : ""}" id="wiz-sdg" ${sdgErr ? 'aria-invalid="true" aria-describedby="err-wiz-sdg"' : ""}>
               ${sdgOptionsMerged
                 .map((opt) => `<option value="${escHtml(opt)}" ${opt === draft.sdg_primary ? "selected" : ""}>${escHtml(opt)}</option>`)
                 .join("")}
             </select>
+            ${sdgErr ? `<div class="field-error" id="err-wiz-sdg" role="alert">${escHtml(sdgErr)}</div>` : ""}
           </div>
         </div>
         <fieldset class="sdg-extra-fieldset">
@@ -1548,11 +2255,142 @@ export function renderProposalPage(container, ctx) {
             }).join("")}
           </div>
         </fieldset>
-        <div class="form-group">
-          <label class="form-label" for="wiz-partner">Nama Mitra Sasaran ${Number(currentGc?.requires_partner) === 1 ? "*" : "(Opsional)"}</label>
-          <input type="text" class="form-control ${partnerErr ? "is-invalid" : ""}" id="wiz-partner" value="${escHtml(draft.partner_name)}" placeholder="Nama UMKM / Sekolah / Desa / Instansi Mitra" ${partnerErr ? 'aria-invalid="true" aria-describedby="err-wiz-partner"' : ""} />
-          ${partnerErr ? `<div class="field-error" id="err-wiz-partner" role="alert">${escHtml(partnerErr)}</div>` : ""}
-        </div>`
+        <div class="mira-dossier-box" style="margin-top:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <span class="mira-section-heading" style="margin:0;">Mitra Sasaran / Kolaborasi (${partnersDirectory.length} Mitra Terdaftar Data KERMA) ${Number(currentGc?.requires_partner) === 1 ? "*" : "(Opsional)"}</span>
+            <a href="https://kerma-surat.asia.ac.id/partner" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
+              ${svgIcon("globe")} Cek Direktori Kerja Sama (kerma-surat.asia.ac.id)
+            </a>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-wiz-open-partner-modal">
+              ${svgIcon("search")} Pilih Mitra dari Data KERMA
+            </button>
+            <button type="button" class="btn ${isCustomPartner ? "btn-gold" : "btn-outline"} btn-sm" id="btn-wiz-partner-custom">
+              ${svgIcon("plus")} + Tambah Mitra Baru (belum terdaftar)
+            </button>
+            ${
+              hasPartnerSelected || isCustomPartner
+                ? `<button type="button" class="btn btn-outline btn-sm" id="btn-wiz-partner-clear">Hapus Mitra</button>`
+                : ""
+            }
+          </div>
+          ${
+            hasPartnerSelected
+              ? `<div id="wiz-partner-selected-card" style="padding:10px 12px;border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--bg-surface);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                   <div>
+                     <div style="font-weight:700;font-size:13.5px;color:var(--bima-navy);">${escHtml(draft.partner_name)}</div>
+                     <div style="font-size:12px;color:var(--text-secondary);margin-top:3px;">
+                       Tingkat Mitra: <b>${escHtml(draft.partner_level || "Nasional")}</b> &bull;
+                       Jenis Mitra: <b>${escHtml(draft.partner_type || "Mitra Kerja Sama")}</b>
+                     </div>
+                   </div>
+                   <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                     <button type="button" class="btn btn-outline btn-sm" data-open-partner-modal="1">Ganti Mitra</button>
+                   </div>
+                 </div>`
+              : ""
+          }
+          ${
+            isCustomPartner
+              ? `<div class="grid-2" style="margin-top:8px;">
+                   <div class="form-group" style="margin-bottom:6px;">
+                     <label class="form-label" for="wiz-partner-custom">Nama Mitra Baru *</label>
+                     <input type="text" class="form-control ${partnerErr ? "is-invalid" : ""}" id="wiz-partner-custom" value="${escHtml(draft.partner_name)}" placeholder="Tuliskan nama resmi instansi/UMKM/mitra baru..." ${partnerErr ? 'aria-invalid="true" aria-describedby="err-wiz-partner"' : ""} />
+                     ${partnerErr ? `<div class="field-error" id="err-wiz-partner" role="alert">${escHtml(partnerErr)}</div>` : ""}
+                   </div>
+                   <div class="form-group" style="margin-bottom:6px;">
+                     <label class="form-label" for="wiz-partner-statement-url">Tautan Surat Pernyataan Mitra (Wajib https://) *</label>
+                     <input type="url" class="form-control ${partnerStmtErr ? "is-invalid" : ""}" id="wiz-partner-statement-url" value="${escHtml(draft.partner_statement_url || "")}" placeholder="https://drive.google.com/file/d/..." ${partnerStmtErr ? 'aria-invalid="true" aria-describedby="err-wiz-partner-stmt"' : ""} />
+                     ${partnerStmtErr ? `<div class="field-error" id="err-wiz-partner-stmt" role="alert">${escHtml(partnerStmtErr)}</div>` : ""}
+                   </div>
+                 </div>
+                 <div class="grid-2" style="margin-top:4px;">
+                   <div class="form-group" style="margin-bottom:0;">
+                     <label class="form-label" for="wiz-partner-level">Tingkat Mitra Baru *</label>
+                     <select class="form-select ${partnerLevelErr ? "is-invalid" : ""}" id="wiz-partner-level" ${partnerLevelErr ? 'aria-invalid="true" aria-describedby="err-wiz-partner-level"' : ""}>
+                       <option value="">-- Pilih Tingkat Mitra --</option>
+                       ${PARTNER_LEVEL_OPTIONS.map((lv) => `<option value="${escHtml(lv)}" ${lv === draft.partner_level ? "selected" : ""}>${escHtml(lv)}</option>`).join("")}
+                     </select>
+                     ${partnerLevelErr ? `<div class="field-error" id="err-wiz-partner-level" role="alert">${escHtml(partnerLevelErr)}</div>` : ""}
+                   </div>
+                   <div class="form-group" style="margin-bottom:0;">
+                     <label class="form-label" for="wiz-partner-type">Jenis Mitra Baru *</label>
+                     <select class="form-select ${partnerTypeErr ? "is-invalid" : ""}" id="wiz-partner-type" ${partnerTypeErr ? 'aria-invalid="true" aria-describedby="err-wiz-partner-type"' : ""}>
+                       <option value="">-- Pilih Jenis Mitra --</option>
+                       ${PARTNER_TYPE_OPTIONS.map((tp) => `<option value="${escHtml(tp)}" ${tp === draft.partner_type ? "selected" : ""}>${escHtml(tp)}</option>`).join("")}
+                     </select>
+                     ${partnerTypeErr ? `<div class="field-error" id="err-wiz-partner-type" role="alert">${escHtml(partnerTypeErr)}</div>` : ""}
+                   </div>
+                 </div>`
+              : `${partnerErr ? `<div class="field-error" id="err-wiz-partner" role="alert">${escHtml(partnerErr)}</div>` : ""}
+                 ${
+                   !hasPartnerSelected
+                     ? `<div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">Klik <b>Pilih Mitra dari Data KERMA</b> untuk mencari ${partnersDirectory.length} mitra aktif (Nasional &amp; Internasional), atau klik <b>+ Tambah Mitra Baru</b> bila belum terdaftar (wajib Surat Pernyataan Mitra).</div>`
+                     : ""
+                 }`
+          }
+        </div>
+        ${
+          state._partnerModalOpen
+            ? `<div class="mira-modal-backdrop" id="wiz-partner-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="wiz-partner-modal-title">
+                 <div class="mira-modal" style="max-width:820px;width:96%;">
+                   <div class="mira-modal-header">
+                     <h3 id="wiz-partner-modal-title">${svgIcon("globe")} Pilih Mitra Sasaran dari Data KERMA (${filteredPartners.length}/${partnersDirectory.length})</h3>
+                     <button type="button" class="btn btn-outline btn-sm" id="btn-close-partner-modal" aria-label="Tutup jendela pemilihan mitra">&times; Tutup</button>
+                   </div>
+                   <div class="mira-modal-body">
+                     <div class="grid-2" style="margin-bottom:10px;">
+                       <div class="form-group" style="margin-bottom:0;">
+                         <label class="form-label" for="wiz-partner-modal-search">Cari Nama atau Jenis Mitra</label>
+                         <input type="text" class="form-control" id="wiz-partner-modal-search" value="${escHtml(state._partnerModalSearch || "")}" placeholder="Ketik nama mitra, instansi, atau jenis mitra..." />
+                       </div>
+                       <div class="form-group" style="margin-bottom:0;">
+                         <label class="form-label" for="wiz-partner-modal-level">Filter Tingkat Mitra</label>
+                         <select class="form-select" id="wiz-partner-modal-level">
+                           <option value="Semua" ${partnerLevelFilter === "Semua" ? "selected" : ""}>Semua Tingkat (${partnersDirectory.length})</option>
+                           <option value="Nasional" ${partnerLevelFilter === "Nasional" ? "selected" : ""}>Nasional</option>
+                           <option value="Internasional" ${partnerLevelFilter === "Internasional" ? "selected" : ""}>Internasional</option>
+                         </select>
+                       </div>
+                     </div>
+                     <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">Klik salah satu baris mitra di bawah untuk langsung memilihnya ke dalam usulan.</div>
+                     <div class="table-wrap" style="max-height:360px;overflow:auto;">
+                       <table class="mira-table">
+                         <thead>
+                           <tr>
+                             <th>Nama Mitra</th>
+                             <th>Tingkat Mitra</th>
+                             <th>Jenis Mitra</th>
+                           </tr>
+                         </thead>
+                         <tbody id="wiz-partner-modal-tbody">
+                           ${
+                             filteredPartners.length > 0
+                               ? filteredPartners
+                                   .slice(0, 260)
+                                   .map(
+                                     (p) => `<tr data-pick-partner-id="${escHtml(p.id)}" tabindex="0" role="button" style="cursor:pointer;" class="${String(draft.partner_id) === String(p.id) && !isCustomPartner ? "is-active-scheme" : ""}">
+                                       <td><b>${escHtml(p.name)}</b></td>
+                                       <td><span class="badge ${getPartnerLevel(p) === "Internasional" ? "badge-blue" : "badge-slate"}">${escHtml(getPartnerLevel(p))}</span></td>
+                                       <td>${escHtml(getPartnerType(p))}</td>
+                                     </tr>`
+                                   )
+                                   .join("")
+                               : `<tr><td colspan="3" style="text-align:center;color:var(--text-muted);padding:16px;">Tidak ada mitra yang cocok dengan pencarian Anda.</td></tr>`
+                           }
+                         </tbody>
+                       </table>
+                     </div>
+                   </div>
+                   <div class="mira-modal-footer">
+                     <button type="button" class="btn btn-outline btn-sm" id="btn-cancel-partner-modal">Batal</button>
+                   </div>
+                 </div>
+               </div>`
+            : ""
+        }`;
+            })()
           : draft.step === 2
             ? `
         <div class="alert ${!myQuota.can_be_leader ? "alert-danger" : "alert-info"}" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -1623,16 +2461,27 @@ export function renderProposalPage(container, ctx) {
         </div>`
             : draft.step === 3
               ? `
+        <div class="mira-dossier-box" style="margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div>
+              <b>Panduan Total RAB Terkelompok &mdash; ${escHtml(currentScheme?.label || currentGc?.title || "-")}</b>
+              <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">
+                ${activeDomain === "pkm" ? "Target Dampak Wajib" : "Target Luaran Wajib"}: <b>${escHtml(currentScheme?.target_output || draft.scheme_target_output || "-")}</b>
+              </div>
+            </div>
+            <span class="badge badge-blue">Plafon Maksimal: ${escHtml(formatIdr(maxBudget))} / tahun</span>
+          </div>
+        </div>
         <div class="card" style="background:var(--bg-muted);margin-bottom:14px;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
             <div>
               <b>Total Usulan RAB: <span style="color:${overBudget ? "var(--danger-red)" : "var(--bima-navy)"};">${escHtml(formatIdr(totalRab))}</span></b>
-              &nbsp;/&nbsp; Pagu Maksimal: <b>${escHtml(formatIdr(maxBudget))}</b> (${pct}%)
+              &nbsp;/&nbsp; Plafon Skema (${escHtml(currentScheme?.code || "-")}): <b>${escHtml(formatIdr(maxBudget))}</b> (${pct}%)
             </div>
             <button type="button" class="btn btn-outline btn-sm" id="btn-add-rab">${svgIcon("plus")} Tambah Item RAB</button>
           </div>
           <div class="budget-bar-bg"><div class="budget-bar-fill ${overBudget ? "over" : ""}" style="width:${pct}%"></div></div>
-          ${overBudget ? `<div class="alert alert-danger" role="alert" style="margin:8px 0 0;">Total RAB melebihi pagu maksimal ${escHtml(formatIdr(maxBudget))}. Pengiriman usulan ditahan sampai total RAB disesuaikan.</div>` : ""}
+          ${overBudget ? `<div class="alert alert-danger" role="alert" style="margin:8px 0 0;">Total RAB melebihi plafon maksimal skema <b>${escHtml(currentScheme?.code || "-")}</b> (${escHtml(formatIdr(maxBudget))}). Pengiriman usulan ditahan sampai total RAB disesuaikan.</div>` : ""}
           ${!overBudget && rabErr ? `<div class="field-error" role="alert">${escHtml(rabErr)}</div>` : ""}
         </div>
         <div class="table-wrap">
@@ -1657,12 +2506,17 @@ export function renderProposalPage(container, ctx) {
           </table>
         </div>`
               : `
+        <div class="alert alert-info" style="margin-bottom:12px;">
+          <b>Target Luaran / Dampak Skema Terpilih (${escHtml(currentScheme?.label || currentGc?.title || "-")}):</b>
+          ${escHtml(currentScheme?.target_output || draft.scheme_target_output || "Sesuai ketentuan LP2M ITB Asia Malang.")}
+        </div>
         <div class="grid-2">
           <div class="form-group">
             <label class="form-label" for="wiz-output-type">Target Luaran Wajib *</label>
-            <select class="form-select" id="wiz-output-type">
+            <select class="form-select ${outputTypeErr ? "is-invalid" : ""}" id="wiz-output-type" ${outputTypeErr ? 'aria-invalid="true" aria-describedby="err-wiz-output-type"' : ""}>
               ${TARGET_OUTPUT_TYPES.map((t) => `<option value="${escHtml(t)}" ${t === draft.target_output_type ? "selected" : ""}>${escHtml(t)}</option>`).join("")}
             </select>
+            ${outputTypeErr ? `<div class="field-error" id="err-wiz-output-type" role="alert">${escHtml(outputTypeErr)}</div>` : ""}
           </div>
           <div class="form-group">
             <label class="form-label" for="wiz-journal-issn">ISSN Jurnal Target (otomatis terisi dari LYRA)</label>
@@ -1670,11 +2524,12 @@ export function renderProposalPage(container, ctx) {
           </div>
         </div>
         <div class="form-group lyra-suggest-wrap">
-          <label class="form-label" for="wiz-journal-title">Nama Jurnal Target Publikasi</label>
+          <label class="form-label" for="wiz-journal-title">Nama Jurnal Target Publikasi *</label>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <input type="text" class="form-control" style="flex:1;min-width:min(100%, 240px);" id="wiz-journal-title" value="${escHtml(draft.target_journal_title)}" placeholder="Ketik nama jurnal tujuan (pencarian cepat / fuzzy LYRA)..." autocomplete="off" />
+            <input type="text" class="form-control ${lyraErr ? "is-invalid" : ""}" style="flex:1;min-width:min(100%, 240px);" id="wiz-journal-title" value="${escHtml(draft.target_journal_title)}" placeholder="Ketik nama jurnal tujuan (pencarian cepat / fuzzy LYRA)..." autocomplete="off" ${lyraErr ? 'aria-invalid="true" aria-describedby="err-wiz-journal-title"' : ""} />
             <button type="button" class="btn btn-gold" id="btn-check-lyra-live">${svgIcon("search")} Cek Mutu di LYRA</button>
           </div>
+          ${lyraErr ? `<div class="field-error" id="err-wiz-journal-title" role="alert">${escHtml(lyraErr)}</div>` : ""}
           <div id="lyra-suggestions-container">${renderSuggestionsHtml(draft.lyra_suggestions)}</div>
         </div>
         ${
@@ -1715,6 +2570,13 @@ export function renderProposalPage(container, ctx) {
             <input type="url" class="form-control ${ethicalErr ? "is-invalid" : ""}" id="wiz-ethical-url" value="${escHtml(draft.ethical_clearance_pdf_url || "")}" placeholder="https://drive.google.com/file/d/..." ${ethicalErr ? 'aria-invalid="true" aria-describedby="err-wiz-ethical-url"' : ""} />
             ${ethicalErr ? `<div class="field-error" id="err-wiz-ethical-url" role="alert">${escHtml(ethicalErr)}</div>` : ""}
           </div>
+        </div>
+        <div class="mira-dossier-box" style="margin-top:12px;">
+          <label for="wiz-integrity-confirm" style="display:flex;align-items:flex-start;gap:8px;font-size:13px;font-weight:600;cursor:pointer;">
+            <input type="checkbox" id="wiz-integrity-confirm" ${draft.integrity_confirmed ? "checked" : ""} style="margin-top:3px;" ${integrityErr ? 'aria-invalid="true" aria-describedby="err-wiz-integrity"' : ""} />
+            <span>Saya menyatakan seluruh data usulan, anggota tim, RAB, mitra, dan tautan berkas adalah benar serta bebas dari duplikasi/plagiarisme sesuai ketentuan LP2M ITB Asia Malang. *</span>
+          </label>
+          ${integrityErr ? `<div class="field-error" id="err-wiz-integrity" role="alert">${escHtml(integrityErr)}</div>` : ""}
         </div>`
       }
 
@@ -1804,7 +2666,12 @@ export function renderProposalPage(container, ctx) {
       </div>
       ${
         reportData
-          ? `<div class="grid-3" style="margin-bottom:12px;">
+          ? (() => {
+              const showReviews = Boolean(reportData.visibility?.reviews);
+              const showValidator = Boolean(reportData.visibility?.validator);
+              const visibleBlocks = 1 + (showReviews ? 1 : 0) + (showValidator ? 1 : 0);
+              const gridCls = visibleBlocks >= 3 ? "grid-3" : visibleBlocks === 2 ? "grid-2" : "";
+              return `<div class="${gridCls}" style="margin-bottom:12px;">
                <div class="mira-dossier-box">
                  <div class="mira-section-heading">Blok 1 &bull; Cek Kelengkapan Admin LP2M</div>
                  <div style="font-size:12.5px;"><b>${escHtml(reportData.desk_eval.status_label)}</b></div>
@@ -1814,33 +2681,49 @@ export function renderProposalPage(container, ctx) {
                  ${reportData.desk_eval.revision_due_label ? `<div style="font-size:12px;margin-top:4px;">Tenggat 7 Hari: <b>${escHtml(reportData.desk_eval.revision_due_label)}</b></div>` : ""}
                  ${reportData.desk_eval.notes ? `<div style="font-size:12px;margin-top:4px;">Catatan: ${escHtml(reportData.desk_eval.notes)}</div>` : ""}
                </div>
-               <div class="mira-dossier-box">
-                 <div class="mira-section-heading">Blok 2 &bull; Penilaian Substansi (100% Anonim)</div>
-                 ${
-                   reportData.reviews.items.length > 0
-                     ? `<div style="font-size:12px;margin-bottom:6px;">
-                          Rata-rata Skor MIRA: <b>${escHtml(reportData.reviews.average_bima_score)}</b> / Passing Grade <b>${escHtml(reportData.reviews.passing_score)}</b>
-                          <span class="badge ${reportData.reviews.above_passing ? "badge-green" : "badge-gold"}">${reportData.reviews.above_passing ? "Di Atas Passing Grade" : "Di Bawah Passing Grade"}</span>
-                        </div>
-                        ${reportData.reviews.items
-                          .map(
-                            (rv) => `<div style="padding:6px 0;border-top:1px solid var(--border-subtle);font-size:12px;">
-                              <b>${escHtml(rv.reviewer_label)}</b> &bull; Skor MIRA: <b>${escHtml(rv.bima_score)}</b> (${escHtml(rv.recommendation)})
-                              ${rv.comment ? `<div style="color:var(--text-secondary);margin-top:2px;">${escHtml(rv.comment)}</div>` : ""}
-                            </div>`
-                          )
-                          .join("")}`
-                     : `<div style="font-size:12px;color:var(--text-muted);">Belum ada hasil penilaian reviewer yang dipublikasikan.</div>`
-                 }
-               </div>
-               <div class="mira-dossier-box">
-                 <div class="mira-section-heading">Blok 3 &bull; Keputusan &amp; RAB WR I</div>
-                 <div style="font-size:12.5px;">Keputusan: <b>${escHtml(reportData.validator.decision || "Menunggu WR I")}</b></div>
-                 <div style="font-size:12px;margin-top:4px;">RAB Diajukan: <b>${escHtml(formatIdr(reportData.validator.requested_total_idr))}</b></div>
-                 <div style="font-size:12px;">RAB Disetujui WR I: <b>${reportData.validator.approved_total_idr != null ? escHtml(formatIdr(reportData.validator.approved_total_idr)) : "-"}</b></div>
-                 ${reportData.validator.decision_note ? `<div style="font-size:12px;margin-top:4px;">Catatan WR I: ${escHtml(reportData.validator.decision_note)}</div>` : ""}
-               </div>
-             </div>`
+               ${
+                 showReviews
+                   ? `<div class="mira-dossier-box" id="rapor-blok-reviews">
+                        <div class="mira-section-heading">Blok 2 &bull; Penilaian Substansi (100% Anonim)</div>
+                        ${
+                          reportData.reviews.items.length > 0
+                            ? `<div style="font-size:12px;margin-bottom:6px;">
+                                 Rata-rata Skor Tertimbang: <b>${escHtml(reportData.reviews.average_bima_score)} / 700</b>
+                                 (${escHtml(Number(reportData.reviews.average_score_7 ?? (Number(reportData.reviews.average_bima_score || 0) / 100)).toFixed(2).replace(".", ","))} / 7,00)
+                               </div>
+                               ${reportData.reviews.items
+                                 .map(
+                                   (rv) => `<div style="padding:6px 0;border-top:1px solid var(--border-subtle);font-size:12px;">
+                                     <b>${escHtml(rv.reviewer_label)}</b> &bull; Skor: <b>${escHtml(rv.bima_score)} / 700</b> (${escHtml(Number(rv.score_7 ?? (Number(rv.bima_score || 0) / 100)).toFixed(2).replace(".", ","))} / 7,00) &bull; ${escHtml(rv.recommendation)}
+                                     ${rv.comment ? `<div style="color:var(--text-secondary);margin-top:2px;">${escHtml(rv.comment)}</div>` : ""}
+                                   </div>`
+                                 )
+                                 .join("")}`
+                            : `<div style="font-size:12px;color:var(--text-muted);">Penilaian substansi oleh Reviewer sedang berlangsung (identitas Reviewer tetap 100% anonim).</div>`
+                        }
+                      </div>`
+                   : ""
+               }
+               ${
+                 showValidator
+                   ? `<div class="mira-dossier-box" id="rapor-blok-validator">
+                        <div class="mira-section-heading">Blok 3 &bull; Keputusan &amp; RAB WR I</div>
+                        <div style="font-size:12.5px;">Keputusan: <b>${escHtml(reportData.validator.decision || "Menunggu WR I")}</b></div>
+                        <div style="font-size:12px;margin-top:4px;">RAB Diajukan: <b>${escHtml(formatIdr(reportData.validator.requested_total_idr))}</b></div>
+                        <div style="font-size:12px;">RAB Disetujui WR I: <b>${reportData.validator.approved_total_idr != null ? escHtml(formatIdr(reportData.validator.approved_total_idr)) : "-"}</b></div>
+                        ${reportData.validator.decision_note ? `<div style="font-size:12px;margin-top:4px;">Catatan WR I: ${escHtml(reportData.validator.decision_note)}</div>` : ""}
+                      </div>`
+                   : ""
+               }
+             </div>
+             ${
+               !showReviews || !showValidator
+                 ? `<div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">
+                      Rapor keluar bertahap per tahap: ${!showReviews ? "Penilaian Substansi Reviewer 1/2 muncul setelah lolos Cek Kelengkapan Admin LP2M" : "Keputusan &amp; Validasi RAB WR I muncul setelah penilaian Reviewer selesai"}.
+                    </div>`
+                 : ""
+             }`;
+            })()
           : `<div style="font-size:12.5px;color:var(--text-muted);">Belum ada usulan terkirim pada siklus berjalan untuk menampilkan Rapor Hasil Seleksi (identitas Reviewer tetap tersembunyi 100%).</div>`
       }
     </div>
@@ -1955,16 +2838,40 @@ export function renderProposalPage(container, ctx) {
   const focusFirstErrorOnStep = (stepNum, vRes) => {
     const firstField = vRes.stepErrors?.[stepNum]?.[0];
     const mapId = {
+      scheme_code: "wiz-scheme-code",
+      faculty: "wiz-faculty",
+      prodi: "wiz-prodi",
       title: "wiz-title",
       abstract_text: "wiz-abstract",
-      science_taxonomy_id: !draft.rumpun_id ? "wiz-rumpun" : !draft.pohon_id ? "wiz-pohon" : "wiz-cabang",
-      partner_name: "wiz-partner",
+      science_taxonomy_id: useExcelTax
+        ? !draft.rumpun_ilmu
+          ? "wiz-rumpun"
+          : !draft.pohon_ilmu
+            ? "wiz-pohon"
+            : "wiz-cabang"
+        : !draft.rumpun_id
+          ? "wiz-rumpun"
+          : !draft.pohon_id
+            ? "wiz-pohon"
+            : "wiz-cabang",
+      keywords: "wiz-keywords",
+      tkt_level: "wiz-tkt",
+      sdg_primary: "wiz-sdg",
+      institutional_roadmap: container.querySelector("#wiz-institutional-roadmap-custom")
+        ? "wiz-institutional-roadmap-custom"
+        : "wiz-institutional-roadmap",
+      partner_name: draft.partner_mode === "custom" ? "wiz-partner-custom" : "btn-wiz-open-partner-modal",
+      partner_level: "wiz-partner-level",
+      partner_type: "wiz-partner-type",
+      partner_statement_url: "wiz-partner-statement-url",
       students: "stu-nim-0",
       rab_items: "rab-name-0",
+      target_output_type: "wiz-output-type",
       lyra: "wiz-journal-title",
       proposal_pdf_url: "wiz-pdf-url",
       commitment_pdf_url: "wiz-commit-url",
       ethical_clearance_pdf_url: "wiz-ethical-url",
+      integrity_confirmed: "wiz-integrity-confirm",
     };
     const el = firstField ? container.querySelector(`#${mapId[firstField]}`) : null;
     if (el && typeof el.focus === "function") el.focus();
@@ -1972,7 +2879,22 @@ export function renderProposalPage(container, ctx) {
 
   container.querySelectorAll("[data-wiz-step]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      draft.step = Number(btn.getAttribute("data-wiz-step"));
+      const targetStep = Number(btn.getAttribute("data-wiz-step"));
+      if (!Number.isFinite(targetStep) || targetStep === draft.step) return;
+      if (targetStep > draft.step) {
+        for (let s = draft.step; s < targetStep; s += 1) {
+          markStepTouched(draft, s);
+          const stepRes = validateWizardStep(s, draft, { currentGc, catalog, quotaCtx });
+          if (!stepRes.ok) {
+            draft.step = s;
+            rerender();
+            focusFirstErrorOnStep(s, stepRes);
+            onToast(stepRes.errors[0] || `Lengkapi seluruh isian wajib pada Langkah ${s} sebelum melanjutkan.`, true);
+            return;
+          }
+        }
+      }
+      draft.step = targetStep;
       rerender();
     });
   });
@@ -1986,12 +2908,11 @@ export function renderProposalPage(container, ctx) {
   container.querySelector("#btn-wiz-next")?.addEventListener("click", () => {
     if (draft.step < 4) {
       markStepTouched(draft, draft.step);
-      const stepCheck = validateProposalDraft(draft, currentGc, null, quotaCtx);
-      const errsOnStep = stepCheck.stepErrors?.[draft.step] || [];
-      if (errsOnStep.length > 0) {
+      const stepCheck = validateWizardStep(draft.step, draft, { currentGc, catalog, quotaCtx });
+      if (!stepCheck.ok) {
         rerender();
         focusFirstErrorOnStep(draft.step, stepCheck);
-        onToast(stepCheck.fieldErrors?.[errsOnStep[0]] || `Lengkapi isian wajib pada Langkah ${draft.step} sebelum melanjutkan.`, true);
+        onToast(stepCheck.errors[0] || `Lengkapi isian wajib pada Langkah ${draft.step} sebelum melanjutkan.`, true);
         return;
       }
       draft.step += 1;
@@ -2001,7 +2922,7 @@ export function renderProposalPage(container, ctx) {
 
   container.querySelector("#btn-new-draft")?.addEventListener("click", (e) => {
     const doReset = () => {
-      state.proposalDraft = createEmptyProposalDraft(currentGc, lecturer.profile);
+      state.proposalDraft = createEmptyProposalDraft(currentGc, lecturer.profile, catalog);
       onToast("Draf baru siap diisi.");
       rerender("wiz-title");
     };
@@ -2034,7 +2955,7 @@ export function renderProposalPage(container, ctx) {
   container.querySelector("#btn-submit-proposal")?.addEventListener("click", async () => {
     draft._submitAttempted = true;
     markAllTouched(draft);
-    const check = validateProposalDraft(draft, currentGc, null, quotaCtx);
+    const check = validateProposalDraft(draft, currentGc, catalog, quotaCtx);
     if (!check.ok) {
       const firstBadStep = [1, 2, 3, 4].find((s) => (check.stepErrors?.[s] || []).length > 0) || draft.step;
       draft.step = firstBadStep;
@@ -2046,7 +2967,7 @@ export function renderProposalPage(container, ctx) {
     const submitBtn = container.querySelector("#btn-submit-proposal");
     if (submitBtn) submitBtn.disabled = true;
     try {
-      const payload = buildProposalSubmissionPayload(draft, currentGc, lecturer.profile, quotaCtx);
+      const payload = buildProposalSubmissionPayload(draft, currentGc, lecturer.profile, { ...quotaCtx, catalog });
       const submissionRecord = {
         ...payload.proposal,
         workflow_state: "submitted",
@@ -2058,7 +2979,8 @@ export function renderProposalPage(container, ctx) {
         upsertWorkflowSubmission(syncRes.submission, catalog);
       }
       deleteProposalDraft(userHash, draft.submission_id);
-      state.proposalDraft = createEmptyProposalDraft(currentGc, lecturer.profile);
+      state.proposalDraft = createEmptyProposalDraft(currentGc, lecturer.profile, catalog);
+      ctx.onNotificationsChanged?.();
       onToast("Usulan berhasil dikirim ke Admin LP2M! Pantau progres pada Timeline Beranda Dosen.");
       if (typeof ctx.onNavigate === "function") {
         ctx.onNavigate("dashboard");
@@ -2083,8 +3005,51 @@ export function renderProposalPage(container, ctx) {
       draft.grant_call_id = Number(gc.id);
       draft.grant_call_code = gc.code;
       draft.domain = gc.domain;
+      const nextSchemes = getSchemesForDomain(catalog, gc.domain);
+      const defScheme = nextSchemes[0];
+      if (defScheme) {
+        draft.scheme_code = defScheme.code;
+        draft.scheme_name = defScheme.label;
+        draft.scheme_max_budget_idr = Number(defScheme.max_budget_idr || 0);
+        draft.scheme_target_output = defScheme.target_output || "";
+        if (defScheme.default_output_type) draft.target_output_type = defScheme.default_output_type;
+      }
       rerender("wiz-grant-call");
     }
+  });
+  container.querySelector("#wiz-scheme-code")?.addEventListener("change", (e) => {
+    const sc = getSchemeByCode(catalog, activeDomain, e.target.value);
+    if (sc) {
+      draft._touched.scheme_code = true;
+      draft.scheme_code = sc.code;
+      draft.scheme_name = sc.label;
+      draft.scheme_max_budget_idr = Number(sc.max_budget_idr || 0);
+      draft.scheme_target_output = sc.target_output || "";
+      if (sc.default_output_type) draft.target_output_type = sc.default_output_type;
+      rerender("wiz-scheme-code");
+    }
+  });
+  container.querySelector("#wiz-institutional-roadmap")?.addEventListener("change", (e) => {
+    draft._touched.institutional_roadmap = true;
+    if (e.target.value === "__OTHER__") {
+      draft._customRoadmapMode = true;
+      draft.institutional_roadmap = "";
+      rerender("wiz-institutional-roadmap-custom");
+    } else {
+      draft._customRoadmapMode = false;
+      draft.institutional_roadmap = e.target.value;
+      rerender("wiz-institutional-roadmap");
+    }
+  });
+  container.querySelector("#wiz-institutional-roadmap-custom")?.addEventListener("input", (e) => {
+    draft._touched.institutional_roadmap = true;
+    draft.institutional_roadmap = e.target.value;
+  });
+  container.querySelector("#wiz-group-name")?.addEventListener("input", (e) => {
+    draft.group_name = e.target.value;
+  });
+  container.querySelector("#wiz-group-roadmap")?.addEventListener("input", (e) => {
+    draft.group_roadmap = e.target.value;
   });
   container.querySelector("#wiz-title")?.addEventListener("input", (e) => {
     draft.title = e.target.value;
@@ -2146,13 +3111,56 @@ export function renderProposalPage(container, ctx) {
       }
     }
   });
+  container.querySelector("#wiz-faculty")?.addEventListener("change", (e) => {
+    draft._touched.faculty = true;
+    draft.faculty = e.target.value;
+    const validProdis = facultyProdiMap[draft.faculty] || [];
+    if (!validProdis.includes(draft.prodi)) {
+      draft.prodi = validProdis.length === 1 ? validProdis[0] : "";
+    }
+    rerender("wiz-prodi");
+  });
+  container.querySelector("#wiz-prodi")?.addEventListener("change", (e) => {
+    draft._touched.prodi = true;
+    draft.prodi = e.target.value;
+    rerender("wiz-prodi");
+  });
   container.querySelector("#wiz-keywords")?.addEventListener("input", (e) => {
     draft.keywords = e.target.value;
   });
+  container.querySelector("#wiz-keywords")?.addEventListener("blur", () => {
+    draft._touched.keywords = true;
+    const msg = validateProposalDraft(draft, currentGc, catalog, quotaCtx).fieldErrors?.keywords;
+    const inp = container.querySelector("#wiz-keywords");
+    if (inp) {
+      inp.classList.toggle("is-invalid", Boolean(msg));
+      if (msg) {
+        inp.setAttribute("aria-invalid", "true");
+        inp.setAttribute("aria-describedby", "err-wiz-keywords");
+      } else {
+        inp.removeAttribute("aria-invalid");
+        inp.removeAttribute("aria-describedby");
+      }
+      let errEl = container.querySelector("#err-wiz-keywords");
+      if (msg && !errEl) {
+        errEl = document.createElement("div");
+        errEl.id = "err-wiz-keywords";
+        errEl.className = "field-error";
+        errEl.setAttribute("role", "alert");
+        inp.insertAdjacentElement("afterend", errEl);
+      }
+      if (errEl) {
+        if (msg) errEl.textContent = msg;
+        else errEl.remove();
+      }
+    }
+  });
   container.querySelector("#wiz-tkt")?.addEventListener("change", (e) => {
+    draft._touched.tkt_level = true;
     draft.tkt_level = Number(e.target.value || 1);
   });
   container.querySelector("#wiz-sdg")?.addEventListener("change", (e) => {
+    draft._touched.sdg_primary = true;
     draft.sdg_primary = e.target.value;
     draft.sdg_extra = (draft.sdg_extra || []).filter((x) => x !== draft.sdg_primary);
     draft.sdg_list = buildSdgList(draft.sdg_primary, draft.sdg_extra);
@@ -2182,35 +3190,182 @@ export function renderProposalPage(container, ctx) {
       rerender(cb.id);
     });
   });
-  container.querySelector("#wiz-partner")?.addEventListener("input", (e) => {
+
+  const openPartnerModal = () => {
+    state._partnerModalOpen = true;
+    if (state._partnerModalSearch === undefined) state._partnerModalSearch = "";
+    if (!state._partnerModalLevel) state._partnerModalLevel = "Semua";
+    rerender("wiz-partner-modal-search");
+  };
+  container.querySelector("#btn-wiz-open-partner-modal")?.addEventListener("click", openPartnerModal);
+  container.querySelectorAll("[data-open-partner-modal]").forEach((btn) => {
+    btn.addEventListener("click", openPartnerModal);
+  });
+  container.querySelector("#btn-wiz-partner-custom")?.addEventListener("click", () => {
+    draft._touched.partner_name = true;
+    draft.partner_mode = "custom";
+    draft.partner_id = "__CUSTOM__";
+    if (partnersDirectory.some((p) => p.name === draft.partner_name)) {
+      draft.partner_name = "";
+    }
+    if (!draft.partner_level) draft.partner_level = "Nasional";
+    rerender("wiz-partner-custom");
+  });
+  container.querySelector("#btn-wiz-partner-clear")?.addEventListener("click", () => {
+    draft.partner_mode = "catalog";
+    draft.partner_id = "";
+    draft.partner_name = "";
+    draft.partner_level = "";
+    draft.partner_type = "";
+    draft.partner_statement_url = "";
+    rerender("btn-wiz-open-partner-modal");
+  });
+  container.querySelector("#wiz-partner-custom")?.addEventListener("input", (e) => {
+    draft._touched.partner_name = true;
+    draft.partner_mode = "custom";
+    draft.partner_id = "__CUSTOM__";
     draft.partner_name = e.target.value;
   });
-  container.querySelector("#wiz-partner")?.addEventListener("blur", () => {
+  container.querySelector("#wiz-partner-level")?.addEventListener("change", (e) => {
+    draft._touched.partner_level = true;
+    draft.partner_level = e.target.value;
+  });
+  container.querySelector("#wiz-partner-type")?.addEventListener("change", (e) => {
+    draft._touched.partner_type = true;
+    draft.partner_type = e.target.value;
+  });
+  container.querySelector("#wiz-partner-statement-url")?.addEventListener("input", (e) => {
+    draft._touched.partner_statement_url = true;
+    draft.partner_statement_url = e.target.value;
+  });
+
+  const pickPartnerFromCatalog = (pid) => {
+    const picked = partnersDirectory.find((p) => String(p.id) === String(pid));
+    if (!picked) return;
     draft._touched.partner_name = true;
-    const msg = validateProposalDraft(draft, currentGc).fieldErrors?.partner_name;
-    const inp = container.querySelector("#wiz-partner");
-    if (inp) {
-      inp.classList.toggle("is-invalid", Boolean(msg));
-      if (msg) inp.setAttribute("aria-invalid", "true");
-      else inp.removeAttribute("aria-invalid");
+    draft._touched.partner_level = true;
+    draft._touched.partner_type = true;
+    draft.partner_mode = "catalog";
+    draft.partner_id = String(picked.id);
+    draft.partner_name = picked.name || "";
+    draft.partner_level = picked.tingkat_mitra || picked.source_partner_level || "Nasional";
+    draft.partner_type = picked.jenis_mitra || picked.source_partner_type || picked.organization_type || "Mitra Kerja Sama";
+    draft.partner_statement_url = "";
+    state._partnerModalOpen = false;
+    rerender("btn-wiz-open-partner-modal");
+  };
+  const bindPartnerModalRows = () => {
+    container.querySelectorAll("[data-pick-partner-id]").forEach((row) => {
+      row.addEventListener("click", () => {
+        pickPartnerFromCatalog(row.getAttribute("data-pick-partner-id"));
+      });
+      row.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          pickPartnerFromCatalog(row.getAttribute("data-pick-partner-id"));
+        }
+      });
+    });
+  };
+  bindPartnerModalRows();
+  const refreshPartnerModalTable = () => {
+    const tbody = container.querySelector("#wiz-partner-modal-tbody");
+    const titleEl = container.querySelector("#wiz-partner-modal-title");
+    if (!tbody) return;
+    const q = String(state._partnerModalSearch || "").trim().toLowerCase();
+    const lvlFilter = String(state._partnerModalLevel || "Semua").trim();
+    const getLvl = (p) => String(p?.tingkat_mitra || p?.source_partner_level || "Nasional").trim();
+    const getTyp = (p) => String(p?.jenis_mitra || p?.source_partner_type || p?.organization_type || "Mitra Kerja Sama").trim();
+    const filtered = partnersDirectory.filter((p) => {
+      const lv = getLvl(p);
+      if (lvlFilter !== "Semua" && lv.toLowerCase() !== lvlFilter.toLowerCase()) return false;
+      if (!q) return true;
+      return (
+        String(p.name || "").toLowerCase().includes(q) ||
+        String(p.partner_code || "").toLowerCase().includes(q) ||
+        getTyp(p).toLowerCase().includes(q) ||
+        lv.toLowerCase().includes(q)
+      );
+    });
+    if (titleEl) {
+      titleEl.innerHTML = `${svgIcon("globe")} Pilih Mitra Sasaran dari Data KERMA (${filtered.length}/${partnersDirectory.length})`;
     }
+    tbody.innerHTML =
+      filtered.length > 0
+        ? filtered
+            .slice(0, 260)
+            .map(
+              (p) => `<tr data-pick-partner-id="${escHtml(p.id)}" tabindex="0" role="button" style="cursor:pointer;" class="${String(draft.partner_id) === String(p.id) && draft.partner_mode !== "custom" ? "is-active-scheme" : ""}">
+                <td><b>${escHtml(p.name)}</b></td>
+                <td><span class="badge ${getLvl(p) === "Internasional" ? "badge-blue" : "badge-slate"}">${escHtml(getLvl(p))}</span></td>
+                <td>${escHtml(getTyp(p))}</td>
+              </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="3" style="text-align:center;color:var(--text-muted);padding:16px;">Tidak ada mitra yang cocok dengan pencarian Anda.</td></tr>`;
+    bindPartnerModalRows();
+  };
+  container.querySelector("#wiz-partner-modal-search")?.addEventListener("input", (e) => {
+    state._partnerModalSearch = e.target.value;
+    refreshPartnerModalTable();
   });
-  container.querySelector("#wiz-rumpun")?.addEventListener("change", (e) => {
-    draft.rumpun_id = e.target.value;
-    draft.pohon_id = "";
-    draft.science_taxonomy_id = "";
-    rerender("wiz-pohon");
+  container.querySelector("#wiz-partner-modal-level")?.addEventListener("change", (e) => {
+    state._partnerModalLevel = e.target.value;
+    refreshPartnerModalTable();
   });
-  container.querySelector("#wiz-pohon")?.addEventListener("change", (e) => {
-    draft.pohon_id = e.target.value;
-    draft.science_taxonomy_id = "";
-    rerender("wiz-cabang");
+  const closePartnerModal = () => {
+    state._partnerModalOpen = false;
+    rerender("btn-wiz-open-partner-modal");
+  };
+  container.querySelector("#btn-close-partner-modal")?.addEventListener("click", closePartnerModal);
+  container.querySelector("#btn-cancel-partner-modal")?.addEventListener("click", closePartnerModal);
+  container.querySelector("#wiz-partner-modal-backdrop")?.addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) closePartnerModal();
   });
-  container.querySelector("#wiz-cabang")?.addEventListener("change", (e) => {
-    draft._touched.science_taxonomy_id = true;
-    draft.science_taxonomy_id = e.target.value;
-    rerender("wiz-cabang");
-  });
+
+  if (useExcelTax) {
+    container.querySelector("#wiz-rumpun")?.addEventListener("change", (e) => {
+      draft._touched.science_taxonomy_id = true;
+      draft.rumpun_ilmu = e.target.value;
+      draft.pohon_ilmu = "";
+      draft.cabang_ilmu = "";
+      draft.science_taxonomy_label = "";
+      rerender("wiz-pohon");
+    });
+    container.querySelector("#wiz-pohon")?.addEventListener("change", (e) => {
+      draft._touched.science_taxonomy_id = true;
+      draft.pohon_ilmu = e.target.value;
+      draft.cabang_ilmu = "";
+      draft.science_taxonomy_label = "";
+      rerender("wiz-cabang");
+    });
+    container.querySelector("#wiz-cabang")?.addEventListener("change", (e) => {
+      draft._touched.science_taxonomy_id = true;
+      draft.cabang_ilmu = e.target.value;
+      draft.science_taxonomy_label =
+        draft.rumpun_ilmu && draft.pohon_ilmu && draft.cabang_ilmu
+          ? `${draft.rumpun_ilmu} / ${draft.pohon_ilmu} / ${draft.cabang_ilmu}`
+          : "";
+      rerender("wiz-cabang");
+    });
+  } else {
+    container.querySelector("#wiz-rumpun")?.addEventListener("change", (e) => {
+      draft.rumpun_id = e.target.value;
+      draft.pohon_id = "";
+      draft.science_taxonomy_id = "";
+      rerender("wiz-pohon");
+    });
+    container.querySelector("#wiz-pohon")?.addEventListener("change", (e) => {
+      draft.pohon_id = e.target.value;
+      draft.science_taxonomy_id = "";
+      rerender("wiz-cabang");
+    });
+    container.querySelector("#wiz-cabang")?.addEventListener("change", (e) => {
+      draft._touched.science_taxonomy_id = true;
+      draft.science_taxonomy_id = e.target.value;
+      rerender("wiz-cabang");
+    });
+  }
 
   // Step 2 bindings
   container.querySelector("#btn-add-co-lecturer")?.addEventListener("click", () => {
@@ -2335,7 +3490,9 @@ export function renderProposalPage(container, ctx) {
   bindSuggestionButtons();
 
   container.querySelector("#wiz-output-type")?.addEventListener("change", (e) => {
+    draft._touched.target_output_type = true;
     draft.target_output_type = e.target.value;
+    rerender("wiz-output-type");
   });
   container.querySelector("#wiz-journal-issn")?.addEventListener("input", (e) => {
     draft.target_journal_issn = e.target.value;
@@ -2362,12 +3519,22 @@ export function renderProposalPage(container, ctx) {
       bindSuggestionButtons();
     }, 180);
   });
+  container.querySelector("#wiz-journal-title")?.addEventListener("blur", () => {
+    draft._touched.lyra = true;
+    const msg = validateProposalDraft(draft, currentGc, catalog, quotaCtx).fieldErrors?.lyra;
+    const inp = container.querySelector("#wiz-journal-title");
+    if (inp) {
+      inp.classList.toggle("is-invalid", Boolean(msg));
+      if (msg) inp.setAttribute("aria-invalid", "true");
+      else inp.removeAttribute("aria-invalid");
+    }
+  });
   container.querySelector("#wiz-pdf-url")?.addEventListener("input", (e) => {
     draft.proposal_pdf_url = e.target.value;
   });
   container.querySelector("#wiz-pdf-url")?.addEventListener("blur", () => {
     draft._touched.proposal_pdf_url = true;
-    const msg = validateProposalDraft(draft, currentGc).fieldErrors?.proposal_pdf_url;
+    const msg = validateProposalDraft(draft, currentGc, catalog, quotaCtx).fieldErrors?.proposal_pdf_url;
     const inp = container.querySelector("#wiz-pdf-url");
     if (inp) {
       inp.classList.toggle("is-invalid", Boolean(msg));
@@ -2380,7 +3547,7 @@ export function renderProposalPage(container, ctx) {
   });
   container.querySelector("#wiz-commit-url")?.addEventListener("blur", () => {
     draft._touched.commitment_pdf_url = true;
-    const msg = validateProposalDraft(draft, currentGc).fieldErrors?.commitment_pdf_url;
+    const msg = validateProposalDraft(draft, currentGc, catalog, quotaCtx).fieldErrors?.commitment_pdf_url;
     const inp = container.querySelector("#wiz-commit-url");
     if (inp) {
       inp.classList.toggle("is-invalid", Boolean(msg));
@@ -2398,7 +3565,7 @@ export function renderProposalPage(container, ctx) {
   });
   container.querySelector("#wiz-ethical-url")?.addEventListener("blur", () => {
     draft._touched.ethical_clearance_pdf_url = true;
-    const msg = validateProposalDraft(draft, currentGc).fieldErrors?.ethical_clearance_pdf_url;
+    const msg = validateProposalDraft(draft, currentGc, catalog, quotaCtx).fieldErrors?.ethical_clearance_pdf_url;
     const inp = container.querySelector("#wiz-ethical-url");
     if (inp) {
       inp.classList.toggle("is-invalid", Boolean(msg));
@@ -2406,10 +3573,15 @@ export function renderProposalPage(container, ctx) {
       else inp.removeAttribute("aria-invalid");
     }
   });
+  container.querySelector("#wiz-integrity-confirm")?.addEventListener("change", (e) => {
+    draft._touched.integrity_confirmed = true;
+    draft.integrity_confirmed = Boolean(e.target.checked);
+    rerender("wiz-integrity-confirm");
+  });
   container.querySelector("#btn-clone-rejected-draft")?.addEventListener("click", () => {
     const src = state.proposerReportState?.proposal || activeRaporSub;
     if (!src) return;
-    state.proposalDraft = cloneProposalToNextDraft(src, currentGc, lecturer.profile);
+    state.proposalDraft = cloneProposalToNextDraft(src, currentGc, lecturer.profile, catalog);
     onToast("Usulan disalin menjadi draf baru untuk periode berikutnya.");
     rerender("wiz-title");
   });

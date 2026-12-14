@@ -1,16 +1,18 @@
 /**
  * MIRA Web True Double-Blind Reviewer & Validator (WR I) Panel.
- * - Reviewer (#/reviewer): Substansi, Konteks, Metodologi, Target Luaran LYRA, RAB, Monev & Semhas.
- * - Validator WR I (#/validator): Validasi RAB, Penyesuaian Pagu, Persetujuan Pendanaan & Termin 70%/30%.
+ * - Reviewer (#/reviewer): Borang Penilaian Skala 1-7 (Skor Tertimbang 700/7) pada Proposal, Monev, Semhas.
+ * - Validator WR I (#/validator): Validasi Anonim (Total RAB Disetujui & Keputusan Pendanaan + Riwayat Hibah Eksternal).
  * Strictly gated by official Admin LP2M role assignment (`roles.is_reviewer` / `roles.is_validator`)
  * with optional same-browser Admin preview overrides (`mira_role_overrides_v1`).
  * Pure ESM, zero node_modules, WCAG 2.1 AA compliant.
  */
 
-import { computeRabTotal, escHtml, formatIdr, safeHref, svgIcon } from "./proposal-wizard.js";
+import { EXTERNAL_SOURCE_LABELS, loadAdminExternalOverlay } from "./external-grants.js";
+import { computeRabTotal, escHtml, formatIdr, getSchemeByCode, safeHref, svgIcon } from "./proposal-wizard.js";
 import {
   applyReviewToSubmission,
   applyValidatorDecisionToSubmission,
+  loadCustomRubrics,
   loadWorkflowSubmissions,
   syncWorkflowToLocalServer,
 } from "./workflow-store.js";
@@ -215,6 +217,32 @@ export function selectRubricCriteria(rubrics = [], grantCallId = 1, stage = "pro
   return [];
 }
 
+export function getCustomRubricsForStage(catalog = {}, grantCallId = 1, stage = "proposal", domain = null, storage = globalThis.localStorage) {
+  const st = String(stage || "proposal").toLowerCase();
+  const dom = String(domain || (Number(grantCallId) === 2 ? "pkm" : "research")).toLowerCase();
+  const customMap = loadCustomRubrics(catalog, storage);
+  const stageMap = customMap?.stages && typeof customMap.stages === "object" ? customMap.stages : customMap;
+  const customStageList = stageMap?.[st] || stageMap?.[`${dom}_${st}`];
+  if (Array.isArray(customStageList) && customStageList.length > 0) {
+    return customStageList
+      .map((item, idx) => ({
+        ...item,
+        id: item.id ?? 1000 + idx + 1,
+        grant_call_id: Number(grantCallId || item.grant_call_id || 1),
+        stage: st,
+        sequence: Number(item.sequence || idx + 1),
+        criterion_code: String(item.criterion_code || `${st.toUpperCase()}-${idx + 1}`),
+        label: String(item.label || `Indikator ${idx + 1}`),
+        description: String(item.description || ""),
+        weight_percent: Number(item.weight_percent || 0),
+        min_score: Number(item.min_score || 1),
+        max_score: Number(item.max_score || 7),
+      }))
+      .sort((a, b) => Number(a.sequence || 0) - Number(b.sequence || 0));
+  }
+  return selectRubricCriteria(catalog?.rubrics || [], grantCallId, st, dom);
+}
+
 function getScoreOptionLabels(stage, criterionCode) {
   if ((stage === "monev" || stage === "semhas") && (criterionCode === "MONEV-1" || criterionCode === "SEMHAS-1")) {
     return {
@@ -238,7 +266,7 @@ function getScoreOptionLabels(stage, criterionCode) {
   };
 }
 
-export function calculateWeightedScores(criteria = [], scoreMap = {}) {
+export function calculateWeightedScores(criteria = [], scoreMap = {}, noteMap = {}) {
   let totalWeight = 0;
   let weightedScale7 = 0;
   let weightedScale100 = 0;
@@ -251,6 +279,7 @@ export function calculateWeightedScores(criteria = [], scoreMap = {}) {
     const rawVal = Number(scoreMap[c.criterion_code] ?? minS);
     const clamped = Math.min(maxS, Math.max(minS, Number.isFinite(rawVal) ? rawVal : minS));
     const w7 = clamped * (weight / 100);
+    const wPoints = clamped * weight;
     const w100 = maxS > 0 ? (clamped / maxS) * weight : 0;
 
     totalWeight += weight;
@@ -262,18 +291,21 @@ export function calculateWeightedScores(criteria = [], scoreMap = {}) {
       label: c.label,
       weight_percent: weight,
       raw_score: clamped,
+      weighted_score_points: Number(wPoints.toFixed(2)),
       weighted_score_7: Number(w7.toFixed(2)),
       weighted_score_100: Number(w100.toFixed(2)),
+      note: String(noteMap?.[c.criterion_code] || "").trim(),
     });
   }
 
   const bima700 = Number((weightedScale7 * 100).toFixed(2));
+  const score7Str = Number(weightedScale7.toFixed(2)).toFixed(2).replace(".", ",");
   return {
     total_weight: totalWeight,
     weighted_score_7: Number(weightedScale7.toFixed(2)),
     weighted_score_100: Number(weightedScale100.toFixed(2)),
     bima_score_700: bima700,
-    recommended_status: bima700 >= 450 ? "Di Atas Passing Grade (>= 450)" : "Di Bawah Passing Grade (< 450)",
+    recommended_status: `Skor Tertimbang ${bima700} / 700 (${score7Str} / 7,00)`,
     rows,
   };
 }
@@ -403,6 +435,10 @@ export function convertProposalSubmissionToBlindPackage(rawPayload, { blindCode 
   const cleanCallCode = rawCode.toUpperCase().startsWith("NOVA-")
     ? `MIRA-${rawCode.slice(5)}`
     : rawCode || (domain === "pkm" ? "MIRA-PKM-2026-1" : "MIRA-RES-2026-1");
+  const schemeObj = getSchemeByCode(catalog, domain, prop.scheme_code);
+  const effectiveMaxBudget = Number(prop.scheme_max_budget_idr || schemeObj?.max_budget_idr || prop.max_budget_idr || gc.max_budget_idr || 2000000);
+
+  const execObj = prop.execution && typeof prop.execution === "object" ? prop.execution : {};
 
   // Strictly strip leader, co_lecturers, students PII, and commitment_pdf_url (which names the leader)
   return {
@@ -413,7 +449,13 @@ export function convertProposalSubmissionToBlindPackage(rawPayload, { blindCode 
     submission_id: subId,
     grant_call_id: Number(prop.grant_call_id || gc.id || (domain === "pkm" ? 2 : 1)),
     grant_call_code: cleanCallCode,
-    scheme_name: prop.scheme_name || gc.scheme_name || (domain === "pkm" ? "PkM Kemitraan Internal" : "Penelitian Dosen Internal"),
+    scheme_code: prop.scheme_code || schemeObj?.code || "",
+    scheme_name: prop.scheme_name || schemeObj?.label || gc.scheme_name || (domain === "pkm" ? "PkM Kemitraan Internal" : "Penelitian Dosen Internal"),
+    scheme_max_budget_idr: effectiveMaxBudget,
+    scheme_target_output: prop.scheme_target_output || schemeObj?.target_output || "",
+    institutional_roadmap: String(prop.institutional_roadmap || ""),
+    group_roadmap: String(prop.group_roadmap || ""),
+    group_name: String(prop.group_name || ""),
     domain,
     stage: prop.stage || stage || "proposal",
     proposal_year: Number(prop.proposal_year || new Date().getFullYear()),
@@ -422,12 +464,16 @@ export function convertProposalSubmissionToBlindPackage(rawPayload, { blindCode 
     abstract_text: String(prop.abstract_text || ""),
     keywords: String(prop.keywords || ""),
     science_taxonomy_id: prop.science_taxonomy_id ?? null,
-    science_taxonomy_label: prop.science_taxonomy_label || resolveTaxonomyLabel(catalog, prop.science_taxonomy_id),
+    science_taxonomy_label:
+      prop.science_taxonomy_label ||
+      (prop.rumpun_ilmu && prop.pohon_ilmu && prop.cabang_ilmu
+        ? `${prop.rumpun_ilmu} -> ${prop.pohon_ilmu} -> ${prop.cabang_ilmu}`
+        : resolveTaxonomyLabel(catalog, prop.science_taxonomy_id)),
     tkt_level: prop.tkt_level ?? null,
     sdg_primary: String(prop.sdg_primary || "-"),
     student_count: studentCount,
     has_partner: Boolean(prop.has_partner || String(prop.partner_name || "").trim()),
-    max_budget_idr: Number(prop.max_budget_idr || gc.max_budget_idr || 7000000),
+    max_budget_idr: effectiveMaxBudget,
     rab_items: rabItems,
     total_rab_idr: totalRab,
     target_output_type: String(prop.target_output_type || "-"),
@@ -436,8 +482,12 @@ export function convertProposalSubmissionToBlindPackage(rawPayload, { blindCode 
     target_journal_lyra_status: String(prop.target_journal_lyra_status || "Belum dicek"),
     target_journal_discontinued: Boolean(prop.target_journal_discontinued),
     proposal_pdf_url: safeHref(prop.proposal_pdf_url) || "",
-    progress_report_url: safeHref(prop.progress_report_url) || "",
-    semhas_material_url: safeHref(prop.semhas_material_url) || "",
+    logbook_url: safeHref(prop.logbook_url || execObj.logbook_url) || "",
+    progress_report_url: safeHref(prop.progress_report_url || execObj.progress_report_url) || "",
+    monev_material_url: safeHref(prop.monev_material_url || execObj.monev_material_url) || "",
+    final_report_url: safeHref(prop.final_report_url || execObj.final_report_url) || "",
+    semhas_material_url: safeHref(prop.semhas_material_url || execObj.semhas_material_url) || "",
+    spj_url: safeHref(prop.spj_url || execObj.spj_url) || "",
     requires_ethical_clearance: Boolean(prop.requires_ethical_clearance),
     ethical_clearance_pdf_url: safeHref(prop.ethical_clearance_pdf_url) || "",
     documents: Array.isArray(prop.documents)
@@ -490,16 +540,25 @@ export function buildReviewResultPayload(reviewState, lecturerProfile, criteria 
   if (!reviewState?.conflict_declared_clear) {
     throw new Error("Deklarasi Bebas Konflik Kepentingan wajib dicentang sebelum menyimpan hasil penilaian.");
   }
-  const calc = calculateWeightedScores(criteria, reviewState.scores || {});
-  const recVal = String(reviewState.recommendation || (calc.weighted_score_100 >= 70 ? "layak" : "layak_revisi"));
-  const recLabel = RECOMMENDATION_OPTIONS.find((o) => o.value === recVal)?.label || recVal;
+  const calc = calculateWeightedScores(criteria, reviewState.scores || {}, reviewState.criterion_notes || {});
+  const stageNorm = String(reviewState.stage || reviewState.pkg?.stage || "proposal").trim().toLowerCase() || "proposal";
+  const isProposalStage = stageNorm === "proposal";
+  const recVal = isProposalStage
+    ? String(reviewState.recommendation || (calc.weighted_score_7 >= 5 ? "layak" : "layak_revisi"))
+    : "";
+  const recLabel = isProposalStage
+    ? (RECOMMENDATION_OPTIONS.find((o) => o.value === recVal)?.label || recVal)
+    : "";
+  const rKey = String(lecturerProfile?.key || lecturerProfile?.person_id || "").trim();
 
   return {
     schema_version: REVIEW_RESULT_SCHEMA_VERSION,
     kind: REVIEW_RESULT_KIND,
     exported_at: new Date().toISOString(),
+    reviewer_key: rKey,
+    reviewer_slot: String(reviewState.reviewer_slot || ""),
     reviewer: {
-      key: lecturerProfile?.key || "",
+      key: rKey,
       person_id: lecturerProfile?.person_id ?? null,
       name: lecturerProfile?.display_name || lecturerProfile?.name || "",
     },
@@ -507,7 +566,7 @@ export function buildReviewResultPayload(reviewState, lecturerProfile, criteria 
     submission_id: reviewState.pkg?.submission_id || "",
     grant_call_id: Number(reviewState.pkg?.grant_call_id || 1),
     domain: reviewState.pkg?.domain || "research",
-    stage: reviewState.stage || "proposal",
+    stage: stageNorm,
     conflict_declared_clear: true,
     weighted_score_7: calc.weighted_score_7,
     weighted_score_100: calc.weighted_score_100,
@@ -536,7 +595,7 @@ async function postLocalApi(path, body) {
   }
 }
 
-function buildPendingReviewerPackages(catalog = {}, lecturer = {}, savedResultsMap = {}) {
+export function buildPendingReviewerPackages(catalog = {}, lecturer = {}, savedResultsMap = {}) {
   const myKey = String(lecturer?.profile?.key || "").trim();
   const wfSubs = loadWorkflowSubmissions(catalog);
   const fromWorkflow = [];
@@ -546,7 +605,7 @@ function buildPendingReviewerPackages(catalog = {}, lecturer = {}, savedResultsM
     let stage = "";
     if (wf === "blind_review") stage = "proposal";
     else if (wf === "monev" || wf === "progress_report") stage = "monev";
-    else if (wf === "semhas") stage = "semhas";
+    else if (wf === "semhas" || wf === "final_report") stage = "semhas";
     if (!stage) continue;
 
     // Anti-COI guard: leader or team member cannot review own proposal
@@ -556,14 +615,19 @@ function buildPendingReviewerPackages(catalog = {}, lecturer = {}, savedResultsM
       (sub.co_lecturers || []).some((m) => String(m?.key || m?.lecturer_key || "").trim() === myKey);
     if (isTeamMember) continue;
 
-    // Assignment match (assigned to this reviewer or unassigned queue)
-    const assigned = Array.isArray(sub.assigned_reviewers) ? sub.assigned_reviewers.filter(Boolean) : [];
+    // Assignment match per stage (prefer stage-specific plotting, fallback global assigned_reviewers)
+    const stageAssigned = Array.isArray(sub.assigned_reviewers_by_stage?.[stage])
+      ? sub.assigned_reviewers_by_stage[stage].filter(Boolean)
+      : [];
+    const fallbackAssigned = Array.isArray(sub.assigned_reviewers) ? sub.assigned_reviewers.filter(Boolean) : [];
+    const assigned = stageAssigned.length > 0 ? stageAssigned : fallbackAssigned;
     if (assigned.length > 0 && myKey && !assigned.includes(myKey)) continue;
 
     // Skip if this reviewer already submitted for this active stage
-    const alreadySubmitted = (sub.reviews || []).some(
-      (r) => String(r?.reviewer_key || "").trim() === myKey && String(r?.stage || "proposal").toLowerCase() === stage
-    );
+    const alreadySubmitted = (sub.reviews || []).some((r) => {
+      const rKey = String(r?.reviewer_key || r?.reviewer?.key || "").trim();
+      return rKey === myKey && String(r?.stage || "proposal").toLowerCase() === stage;
+    });
     if (alreadySubmitted) continue;
 
     const pkg = convertProposalSubmissionToBlindPackage(sub, {
@@ -572,6 +636,8 @@ function buildPendingReviewerPackages(catalog = {}, lecturer = {}, savedResultsM
       catalog,
     });
     pkg._from_workflow = true;
+    const slotIdx = assigned.indexOf(myKey);
+    pkg._reviewer_slot = slotIdx >= 0 ? `reviewer_${slotIdx + 1}` : "";
     fromWorkflow.push(pkg);
   }
 
@@ -589,16 +655,17 @@ function buildPendingReviewerPackages(catalog = {}, lecturer = {}, savedResultsM
 
 function getLockedSchemeLabel(pkg = {}) {
   const isPkm = String(pkg?.domain || "").toLowerCase() === "pkm" || Number(pkg?.grant_call_id) === 2;
-  const code = isPkm ? "MIRA-PKM-2026-1" : "MIRA-RES-2026-1";
-  const domLabel = isPkm ? "PkM" : "Penelitian";
-  return `${code} — ${domLabel}`;
+  const code = pkg?.scheme_code || (isPkm ? "MIRA-PKM-2026-1" : "MIRA-RES-2026-1");
+  const name = pkg?.scheme_name || (isPkm ? "PkM" : "Penelitian");
+  return `${code} — ${name}`;
 }
 
-function getLockedStageLabel(stage = "proposal") {
+function getLockedStageLabel(stage = "proposal", criteriaCount = 0) {
   const st = String(stage || "proposal").toLowerCase();
-  if (st === "monev") return "Monev (3 Kriteria: 40% / 30% / 30%)";
-  if (st === "semhas") return "Seminar Hasil / Semhas (3 Kriteria: 40% / 30% / 30%)";
-  return "Proposal (5 Kriteria MIRA)";
+  const suffix = criteriaCount > 0 ? ` (${criteriaCount} Indikator Borang)` : "";
+  if (st === "monev") return `Monev Kemajuan${suffix}`;
+  if (st === "semhas") return `Seminar Hasil / Semhas${suffix}`;
+  return `Penilaian Proposal${suffix}`;
 }
 
 export function renderReviewerPage(container, ctx) {
@@ -611,7 +678,6 @@ export function renderReviewerPage(container, ctx) {
   }
 
   const assignedBy = getRoleAssignedBy(lecturer);
-  const rubrics = catalog?.rubrics || [];
   const savedResultsMap = loadReviewResultsMap();
   const { wfSubs, pendingPackages } = buildPendingReviewerPackages(catalog, lecturer, savedResultsMap);
 
@@ -624,9 +690,11 @@ export function renderReviewerPage(container, ctx) {
       state.reviewState = {
         pkg: initialPkg,
         stage: initialPkg.stage || "proposal",
+        reviewer_slot: initialPkg._reviewer_slot || "",
         isSimulationActive: Boolean(initialPkg.is_simulation),
         conflict_declared_clear: false,
         scores: {},
+        criterion_notes: {},
         recommendation: "layak",
         comment: "",
       };
@@ -634,9 +702,11 @@ export function renderReviewerPage(container, ctx) {
       state.reviewState = {
         pkg: null,
         stage: "proposal",
+        reviewer_slot: "",
         isSimulationActive: false,
         conflict_declared_clear: false,
         scores: {},
+        criterion_notes: {},
         recommendation: "layak",
         comment: "",
       };
@@ -646,58 +716,79 @@ export function renderReviewerPage(container, ctx) {
     if (stillPending) {
       state.reviewState.pkg = stillPending;
       state.reviewState.stage = stillPending.stage || "proposal";
+      state.reviewState.reviewer_slot = stillPending._reviewer_slot || state.reviewState.reviewer_slot || "";
     } else if (pendingPackages.length > 0) {
       state.reviewState.pkg = pendingPackages[0];
       state.reviewState.stage = pendingPackages[0].stage || "proposal";
+      state.reviewState.reviewer_slot = pendingPackages[0]._reviewer_slot || "";
       state.reviewState.conflict_declared_clear = false;
       state.reviewState.scores = {};
+      state.reviewState.criterion_notes = {};
       state.reviewState.recommendation = "layak";
       state.reviewState.comment = "";
     } else {
       state.reviewState.pkg = null;
+      state.reviewState.reviewer_slot = "";
+      state.reviewState.scores = {};
+      state.reviewState.criterion_notes = {};
     }
-  } else if (!state.reviewState.pkg && pendingPackages.length > 0 && !isSimMode) {
+  } else if (!state.reviewState.pkg && pendingPackages.length > 0 && !isSimMode && !state.reviewState._explicitEmpty) {
     state.reviewState.pkg = pendingPackages[0];
     state.reviewState.stage = pendingPackages[0].stage || "proposal";
+    state.reviewState.reviewer_slot = pendingPackages[0]._reviewer_slot || "";
   }
 
   const rs = state.reviewState;
+  if (!rs.criterion_notes || typeof rs.criterion_notes !== "object") rs.criterion_notes = {};
   const activePkg = rs.pkg;
   const activeStage = activePkg ? String(activePkg.stage || rs.stage || "proposal").toLowerCase() : "proposal";
   if (activePkg) rs.stage = activeStage;
 
-  const criteria = activePkg ? selectRubricCriteria(rubrics, activePkg.grant_call_id, activeStage, activePkg.domain) : [];
+  const criteria = activePkg
+    ? getCustomRubricsForStage(catalog, activePkg.grant_call_id, activeStage, activePkg.domain)
+    : [];
   for (const c of criteria) {
     if (!(c.criterion_code in rs.scores)) {
       rs.scores[c.criterion_code] = 5;
     }
   }
-  const calc = calculateWeightedScores(criteria, rs.scores);
+  const calc = calculateWeightedScores(criteria, rs.scores, rs.criterion_notes);
+  const score7Str = Number(calc.weighted_score_7 || 0).toFixed(2).replace(".", ",");
   const rabItems = Array.isArray(activePkg?.rab_items) ? activePkg.rab_items : [];
   const totalRab = Number(activePkg?.total_rab_idr || computeRabTotal(rabItems));
-  const maxBudget = Number(activePkg?.max_budget_idr || 7000000);
+  const maxBudget = Number(activePkg?.scheme_max_budget_idr || activePkg?.max_budget_idr || 2000000);
   const lyraDisc =
     Boolean(activePkg?.target_journal_discontinued) ||
     String(activePkg?.target_journal_lyra_status || "").toLowerCase().includes("discontinued");
 
   const docLinks = [];
+  const pushDocLink = (label, rawUrl, primary = false) => {
+    const href = safeHref(rawUrl);
+    if (href && !docLinks.some((x) => x.url === href)) {
+      docLinks.push({ label, url: href, primary });
+    }
+  };
   if (activePkg) {
-    if (safeHref(activePkg.proposal_pdf_url)) {
-      docLinks.push({ label: "Buka PDF Proposal", url: safeHref(activePkg.proposal_pdf_url) });
-    }
-    if (safeHref(activePkg.progress_report_url)) {
-      docLinks.push({ label: "Buka Laporan Kemajuan (Monev)", url: safeHref(activePkg.progress_report_url) });
-    }
-    if (safeHref(activePkg.semhas_material_url)) {
-      docLinks.push({ label: "Buka Materi Seminar Hasil", url: safeHref(activePkg.semhas_material_url) });
-    }
-    if (safeHref(activePkg.ethical_clearance_pdf_url)) {
-      docLinks.push({ label: "Buka PDF Ethical Clearance", url: safeHref(activePkg.ethical_clearance_pdf_url) });
+    if (activeStage === "monev") {
+      pushDocLink("Buka Laporan Kemajuan (Dokumen Monev)", activePkg.progress_report_url, true);
+      pushDocLink("Buka Materi Paparan Monev", activePkg.monev_material_url, false);
+      pushDocLink("Buka Logbook Pelaksanaan", activePkg.logbook_url, false);
+      pushDocLink("Buka PDF Proposal", activePkg.proposal_pdf_url, false);
+      pushDocLink("Buka PDF Ethical Clearance", activePkg.ethical_clearance_pdf_url, false);
+    } else if (activeStage === "semhas") {
+      pushDocLink("Buka Laporan Akhir (Dokumen Semhas)", activePkg.final_report_url, true);
+      pushDocLink("Buka Materi Seminar Hasil", activePkg.semhas_material_url, false);
+      pushDocLink("Buka SPJ Keuangan 100%", activePkg.spj_url, false);
+      pushDocLink("Buka Laporan Kemajuan (Monev)", activePkg.progress_report_url, false);
+      pushDocLink("Buka Logbook Pelaksanaan", activePkg.logbook_url, false);
+      pushDocLink("Buka PDF Proposal", activePkg.proposal_pdf_url, false);
+      pushDocLink("Buka PDF Ethical Clearance", activePkg.ethical_clearance_pdf_url, false);
+    } else {
+      pushDocLink("Buka PDF Proposal", activePkg.proposal_pdf_url, true);
+      pushDocLink("Buka PDF Ethical Clearance", activePkg.ethical_clearance_pdf_url, false);
     }
     for (const d of activePkg.documents || []) {
-      if (safeHref(d?.web_url) && !docLinks.some((x) => x.url === safeHref(d.web_url))) {
-        docLinks.push({ label: d.title || "Dokumen Usulan", url: safeHref(d.web_url) });
-      }
+      pushDocLink(d.title || "Dokumen Usulan", d?.web_url, false);
     }
   }
 
@@ -707,18 +798,28 @@ export function renderReviewerPage(container, ctx) {
     monev: allPackages.filter((p) => p.stage === "monev").length,
     semhas: allPackages.filter((p) => p.stage === "semhas").length,
   };
+  const customRubricsLoaded = loadCustomRubrics(catalog);
+  const customStages = customRubricsLoaded?.stages && typeof customRubricsLoaded.stages === "object" ? customRubricsLoaded.stages : customRubricsLoaded;
+  const propCountText = (customStages?.proposal || []).length || 5;
+  const monevCountText = (customStages?.monev || []).length || 3;
+  const semhasCountText = (customStages?.semhas || []).length || 3;
 
   container.innerHTML = `
     <div class="card">
       <div class="card-header">
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-            <h2 class="card-title">${svgIcon("scale")} Portal Penilaian Reviewer (True Double-Blind MIRA)</h2>
+            <h2 class="card-title">${svgIcon("scale")} Portal Penilaian Reviewer (Borang Double-Blind MIRA)</h2>
             <span class="badge badge-green">${svgIcon("check-circle")} Ditunjuk ${escHtml(assignedBy)}</span>
           </div>
-          <p class="card-subtitle">Tinjau konteks, isi substansi, target luaran LYRA, serta kewajaran RAB; lalu nilai pada tahap Proposal, Monev, atau Seminar Hasil. Identitas pengusul disamarkan otomatis (double-blind).</p>
+          <p class="card-subtitle">Tinjau konteks, roadmap, target luaran LYRA, serta RAB; lalu isi borang skala 1–7 pada tahap Proposal, Monev, atau Seminar Hasil. Identitas pengusul disamarkan otomatis (double-blind).</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          ${
+            pendingPackages.length > 0 && !activePkg
+              ? `<button type="button" class="btn btn-primary btn-sm" id="btn-rev-open-next">${svgIcon("clipboard")} Buka Antrean Penilaian (${pendingPackages.length})</button>`
+              : ""
+          }
           <button type="button" class="btn btn-outline btn-sm" id="btn-sim-review">${svgIcon("beaker")} Muat Sampel Simulasi</button>
         </div>
       </div>
@@ -726,18 +827,18 @@ export function renderReviewerPage(container, ctx) {
       <div class="grid-3" style="margin-bottom:16px;">
         <div class="kpi-card">
           <div class="kpi-label">Antrean Penugasan Aktif</div>
-          <div class="kpi-value">${escHtml(allPackages.length)}</div>
+          <div class="kpi-value tabular-nums">${escHtml(allPackages.length)}</div>
           <div class="kpi-sub">Proposal: ${stageCounts.proposal} &bull; Monev: ${stageCounts.monev} &bull; Semhas: ${stageCounts.semhas}</div>
         </div>
         <div class="kpi-card green">
           <div class="kpi-label">Selesai Dinilai (Sesi Ini)</div>
-          <div class="kpi-value">${escHtml(completedCount)}</div>
+          <div class="kpi-value tabular-nums">${escHtml(completedCount)}</div>
           <div class="kpi-sub">Otomatis tersinkron ke Validator WR I &amp; LP2M</div>
         </div>
         <div class="kpi-card gold">
-          <div class="kpi-label">Nilai Tertimbang Aktif</div>
-          <div class="kpi-value">${activePkg ? escHtml(calc.weighted_score_100) : "-"} <span style="font-size:13px;color:var(--text-muted);">/ 100 ${activePkg ? `(Skala 700: ${escHtml(calc.bima_score_700)})` : ""}</span></div>
-          <div class="kpi-sub">${activePkg ? escHtml(calc.recommended_status) : "Tidak ada usulan terbuka"}</div>
+          <div class="kpi-label">Total Skor Tertimbang Aktif</div>
+          <div class="kpi-value tabular-nums">${activePkg ? `${escHtml(calc.bima_score_700)} <span style="font-size:13px;color:var(--text-muted);">/ 700</span>` : `0 <span style="font-size:13px;color:var(--text-muted);">/ 700</span>`}</div>
+          <div class="kpi-sub">${activePkg ? `Rata-rata tertimbang: ${escHtml(score7Str)} / 7,00` : "0,00 / 7,00 (Tidak ada usulan terbuka)"}</div>
         </div>
       </div>
 
@@ -745,9 +846,23 @@ export function renderReviewerPage(container, ctx) {
         !activePkg
           ? `<div class="empty-state-box" id="rev-all-done-box" style="padding:28px 20px;">
                <div style="display:flex;justify-content:center;margin-bottom:8px;color:var(--ok-green);">${svgIcon("check-circle")}</div>
-               <h3 style="margin:0 0 6px;color:var(--bima-navy);">Semua Penugasan Penilaian Selesai</h3>
-               <p style="margin:0 0 14px;">Belum ada paket usulan yang menunggu penilaian Anda saat ini. Seluruh nilai yang telah dikirim otomatis diteruskan ke alur Validasi WR I.</p>
-               <button type="button" class="btn btn-primary btn-sm" id="btn-sim-review-empty">${svgIcon("beaker")} Muat Sampel Simulasi Rubrik MIRA</button>
+               <h3 style="margin:0 0 6px;color:var(--bima-navy);">
+                 ${pendingPackages.length > 0 ? "Penilaian Proposal Tersimpan — Pilih Tugas Berikutnya" : "Semua Penugasan Penilaian Selesai"}
+               </h3>
+               <p style="margin:0 0 14px;">
+                 ${
+                   pendingPackages.length > 0
+                     ? `Masih terdapat <b>${pendingPackages.length}</b> usulan dalam antrean Anda. Pilih dari daftar antrean atau klik tombol di bawah untuk mulai menilai.`
+                     : "Belum ada paket usulan yang menunggu penilaian Anda saat ini (form direset ke 0). Seluruh nilai yang telah dikirim otomatis diteruskan ke alur Validasi WR I."
+                 }
+               </p>
+               <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
+                 ${
+                   pendingPackages.length > 0
+                     ? `<button type="button" class="btn btn-primary btn-sm" id="btn-rev-open-next-empty">${svgIcon("clipboard")} Mulai Nilai Antrean (${pendingPackages.length})</button>`
+                     : `<button type="button" class="btn btn-primary btn-sm" id="btn-sim-review-empty">${svgIcon("beaker")} Muat Sampel Simulasi Rubrik MIRA</button>`
+                 }
+               </div>
              </div>`
           : `
       <div class="mira-split-grid">
@@ -780,6 +895,7 @@ export function renderReviewerPage(container, ctx) {
                 <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
                   <span class="badge badge-blue">${escHtml(activePkg.blind_code)}</span>
                   <span class="badge ${activePkg.domain === "pkm" ? "badge-gold" : "badge-blue"}">${escHtml(activePkg.domain === "pkm" ? "PkM" : "Penelitian")}</span>
+                  ${activePkg.scheme_code ? `<span class="badge badge-slate">${escHtml(activePkg.scheme_code)}</span>` : ""}
                   ${activePkg.is_simulation ? `<span class="badge badge-gold">Sampel Simulasi</span>` : `<span class="badge badge-green">Usulan Nyata (Double-Blind)</span>`}
                 </div>
                 <h3 style="margin:0;font-size:16px;color:var(--bima-navy);">${escHtml(activePkg.title)}</h3>
@@ -790,7 +906,7 @@ export function renderReviewerPage(container, ctx) {
                     ? docLinks
                         .map(
                           (d) =>
-                            `<a class="btn btn-outline btn-sm" href="${escHtml(d.url)}" target="_blank" rel="noopener noreferrer">${svgIcon("external-link")} ${escHtml(d.label)}</a>`
+                            `<a class="btn ${d.primary ? "btn-primary" : "btn-outline"} btn-sm" href="${escHtml(d.url)}" target="_blank" rel="noopener noreferrer">${svgIcon("external-link")} ${escHtml(d.label)}</a>`
                         )
                         .join("")
                     : `<span class="badge badge-slate">Belum ada tautan PDF terlampir</span>`
@@ -804,8 +920,9 @@ export function renderReviewerPage(container, ctx) {
                 <div class="mira-meta-val">${escHtml(activePkg.scheme_name || activePkg.grant_call_code || "-")} (${escHtml(activePkg.implementation_year || activePkg.proposal_year || 2026)})</div>
               </div>
               <div class="mira-meta-cell">
-                <div class="mira-meta-label">Taksonomi &amp; TKT / SDG</div>
+                <div class="mira-meta-label">Taksonomi, Roadmap &amp; TKT</div>
                 <div class="mira-meta-val">${escHtml(activePkg.science_taxonomy_label || "-")} &bull; TKT ${escHtml(activePkg.tkt_level ?? "-")}</div>
+                ${activePkg.institutional_roadmap ? `<div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">Roadmap: ${escHtml(activePkg.institutional_roadmap)}</div>` : ""}
               </div>
               <div class="mira-meta-cell">
                 <div class="mira-meta-label">Keterlibatan Mahasiswa &amp; Mitra</div>
@@ -838,7 +955,7 @@ export function renderReviewerPage(container, ctx) {
             <div>
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
                 <span class="mira-meta-label">Ringkasan Rencana Anggaran Biaya (RAB) Diajukan</span>
-                <span class="badge ${totalRab > maxBudget ? "badge-red" : "badge-blue"}">Total: ${escHtml(formatIdr(totalRab))} / Pagu ${escHtml(formatIdr(maxBudget))}</span>
+                <span class="badge ${totalRab > maxBudget ? "badge-red" : "badge-blue"}">Total: ${escHtml(formatIdr(totalRab))} / Plafon ${escHtml(formatIdr(maxBudget))}</span>
               </div>
               ${
                 rabItems.length === 0
@@ -867,15 +984,15 @@ export function renderReviewerPage(container, ctx) {
           <div class="mira-stage-tabs" aria-label="Tahap Penilaian MIRA">
             <div class="mira-stage-tab ${activeStage === "proposal" ? "active" : ""}" data-rev-stage-indicator="proposal">
               <strong>1. Tahap Proposal</strong>
-              <span>5 Kriteria MIRA (Total 100%)</span>
+              <span>${escHtml(propCountText)} Indikator Borang (100%)</span>
             </div>
             <div class="mira-stage-tab ${activeStage === "monev" ? "active" : ""}" data-rev-stage-indicator="monev">
               <strong>2. Tahap Monev</strong>
-              <span>3 Kriteria (40% &middot; 30% &middot; 30%)</span>
+              <span>${escHtml(monevCountText)} Indikator Borang (100%)</span>
             </div>
             <div class="mira-stage-tab ${activeStage === "semhas" ? "active" : ""}" data-rev-stage-indicator="semhas">
               <strong>3. Seminar Hasil (Semhas)</strong>
-              <span>3 Kriteria (40% &middot; 30% &middot; 30%)</span>
+              <span>${escHtml(semhasCountText)} Indikator Borang (100%)</span>
             </div>
           </div>
 
@@ -884,13 +1001,13 @@ export function renderReviewerPage(container, ctx) {
               <div class="mira-meta-label">Skema Rubrik Penilaian (Terkunci Otomatis)</div>
               <div class="mira-meta-val" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 <span>${svgIcon("lock")} <b>${escHtml(getLockedSchemeLabel(activePkg))}</b></span>
-                <span class="badge badge-slate">Otomatis dari Bidang</span>
+                <span class="badge badge-slate">Otomatis dari Usulan</span>
               </div>
             </div>
             <div class="mira-meta-cell" id="rev-stage-locked">
               <div class="mira-meta-label">Tahap Penilaian Aktif (Terkunci Otomatis)</div>
               <div class="mira-meta-val" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <span>${svgIcon("lock")} <b>${escHtml(getLockedStageLabel(activeStage))}</b></span>
+                <span>${svgIcon("lock")} <b>${escHtml(getLockedStageLabel(activeStage, criteria.length))}</b></span>
                 <span class="badge badge-blue">Tahap Aktif</span>
               </div>
             </div>
@@ -903,52 +1020,111 @@ export function renderReviewerPage(container, ctx) {
             </label>
           </div>
 
+          <div class="alert alert-info" id="rev-weighted-explanation" style="margin-bottom:12px;">
+            <b>Penjelasan Nilai Tertimbang:</b>
+            Setiap indikator dinilai pada skala <b>1–7</b>. <b>Nilai Tertimbang = Nilai &times; Bobot (%)</b>.
+            Total Skor Tertimbang maksimal <b>700</b> (setara Rata-rata Tertimbang <b>7,00 / 7,00</b>).
+          </div>
+
           <div class="table-wrap" style="margin-bottom:14px;">
-            <table class="mira-table">
-              <thead><tr><th>Kode</th><th>Kriteria Penilaian (${escHtml(activeStage.toUpperCase())})</th><th width="75">Bobot</th><th width="200">Skor (1–7)</th><th width="95">Nilai (100)</th></tr></thead>
+            <table class="mira-table mira-borang-table">
+              <thead>
+                <tr>
+                  <th width="42">No</th>
+                  <th>Indikator / Pertanyaan Penilaian (${escHtml(activeStage.toUpperCase())})</th>
+                  <th width="72">Bobot (%)</th>
+                  <th width="250">Nilai (1&ndash;7)</th>
+                  <th width="115">Nilai Tertimbang</th>
+                  <th width="190">Catatan Indikator</th>
+                </tr>
+              </thead>
               <tbody>
                 ${criteria
-                  .map((c) => {
+                  .map((c, cIdx) => {
                     const rowCalc = calc.rows.find((r) => r.criterion_code === c.criterion_code);
+                    const curVal = Number(rs.scores[c.criterion_code] || 5);
                     const scoreLabels = getScoreOptionLabels(activeStage, c.criterion_code);
+                    const curNote = String(rs.criterion_notes?.[c.criterion_code] || "");
                     return `
                       <tr>
-                        <td><span class="badge badge-blue">${escHtml(c.criterion_code)}</span></td>
-                        <td><b>${escHtml(c.label)}</b><div style="font-size:12px;color:var(--text-muted);">${escHtml(c.description || "")}</div></td>
-                        <td><b>${escHtml(c.weight_percent)}%</b></td>
+                        <td class="num-col"><b>${cIdx + 1}</b></td>
                         <td>
-                          <select class="form-select table-input-md" id="rev-score-${escHtml(c.criterion_code)}" aria-label="Skor kriteria ${escHtml(c.label)}" data-rev-score="${escHtml(c.criterion_code)}">
+                          <div><span class="badge badge-slate" style="margin-right:4px;">${escHtml(c.criterion_code)}</span><b>${escHtml(c.label)}</b></div>
+                          <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${escHtml(c.description || "")}</div>
+                        </td>
+                        <td class="num-col"><b>${escHtml(c.weight_percent)}%</b></td>
+                        <td>
+                          <div class="mira-score-pill-group" role="radiogroup" aria-label="Nilai indikator ${escHtml(c.label)} (skala 1 sampai 7)">
                             ${[1, 2, 3, 4, 5, 6, 7]
                               .map(
-                                (v) =>
-                                  `<option value="${v}" ${Number(rs.scores[c.criterion_code]) === v ? "selected" : ""}>${v} &mdash; ${escHtml(scoreLabels[v] || "")}</option>`
+                                (v) => `<button
+                                  type="button"
+                                  role="radio"
+                                  class="mira-score-pill ${curVal === v ? "is-selected" : ""}"
+                                  id="rev-score-${escHtml(c.criterion_code)}-${v}"
+                                  data-rev-score-code="${escHtml(c.criterion_code)}"
+                                  data-rev-score-val="${v}"
+                                  aria-checked="${curVal === v ? "true" : "false"}"
+                                  title="${v} — ${escHtml(scoreLabels[v] || "")}"
+                                >${v}</button>`
                               )
                               .join("")}
-                          </select>
+                          </div>
+                          <div style="font-size:11.5px;color:var(--text-secondary);margin-top:4px;">
+                            Terpilih: <b>${curVal}</b> &mdash; ${escHtml(scoreLabels[curVal] || "")}
+                          </div>
                         </td>
-                        <td><b>${escHtml(rowCalc?.weighted_score_100 ?? 0)}</b></td>
+                        <td class="num-col">
+                          <b>${escHtml(rowCalc?.weighted_score_points ?? 0)}</b>
+                          <div style="font-size:11.5px;color:var(--text-muted);">${escHtml(Number(rowCalc?.weighted_score_7 ?? 0).toFixed(2).replace(".", ","))} / 7</div>
+                        </td>
+                        <td>
+                          <textarea
+                            class="form-textarea"
+                            rows="2"
+                            id="rev-note-${escHtml(c.criterion_code)}"
+                            aria-label="Catatan indikator ${escHtml(c.label)}"
+                            data-rev-crit-note="${escHtml(c.criterion_code)}"
+                            placeholder="Catatan indikator..."
+                            style="min-height:56px;font-size:12px;"
+                          >${escHtml(curNote)}</textarea>
+                        </td>
                       </tr>`;
                   })
                   .join("")}
+                <tr class="mira-borang-total-row">
+                  <td colspan="2" style="text-align:right;"><b>Total Borang Penilaian</b></td>
+                  <td class="num-col"><b>${escHtml(calc.total_weight)}%</b></td>
+                  <td>Skala Maksimal: <b>700</b> (Rata-rata <b>7,00</b>)</td>
+                  <td class="num-col"><b>${escHtml(calc.bima_score_700)} / 700</b><div style="font-size:11.5px;color:var(--text-secondary);">${escHtml(score7Str)} / 7,00</div></td>
+                  <td></td>
+                </tr>
               </tbody>
             </table>
           </div>
 
-          <div class="grid-2">
-            <div class="form-group">
-              <label class="form-label" for="rev-recommendation">Rekomendasi Kelayakan Didanai</label>
-              <select class="form-select" id="rev-recommendation">
-                ${RECOMMENDATION_OPTIONS.map(
-                  (opt) =>
-                    `<option value="${escHtml(opt.value)}" ${rs.recommendation === opt.value ? "selected" : ""}>${escHtml(opt.label)}</option>`
-                ).join("")}
-              </select>
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="rev-comment">Catatan &amp; Masukan Reviewer (Substansi / Metode / RAB / Luaran)</label>
-              <textarea class="form-textarea" id="rev-comment" rows="3" placeholder="Berikan catatan perbaikan atau alasan kelayakan didanai...">${escHtml(rs.comment)}</textarea>
-            </div>
-          </div>
+          ${
+            activeStage === "proposal"
+              ? `<div class="grid-2">
+                   <div class="form-group">
+                     <label class="form-label" for="rev-recommendation">Rekomendasi Kelayakan Didanai</label>
+                     <select class="form-select" id="rev-recommendation">
+                       ${RECOMMENDATION_OPTIONS.map(
+                         (opt) =>
+                           `<option value="${escHtml(opt.value)}" ${rs.recommendation === opt.value ? "selected" : ""}>${escHtml(opt.label)}</option>`
+                       ).join("")}
+                     </select>
+                   </div>
+                   <div class="form-group">
+                     <label class="form-label" for="rev-comment">Catatan Umum Reviewer (Substansi / Metode / RAB / Luaran)</label>
+                     <textarea class="form-textarea" id="rev-comment" rows="3" placeholder="Berikan catatan perbaikan atau alasan kelayakan didanai...">${escHtml(rs.comment)}</textarea>
+                   </div>
+                 </div>`
+              : `<div class="form-group">
+                   <label class="form-label" for="rev-comment">${activeStage === "monev" ? "Komentar / Masukan Reviewer Monev (Laporan Kemajuan &amp; Luaran)" : "Komentar / Masukan Reviewer Seminar Hasil (Laporan Akhir &amp; Luaran)"}</label>
+                   <textarea class="form-textarea" id="rev-comment" rows="3" placeholder="Berikan komentar, catatan kemajuan, atau masukan perbaikan untuk pengusul...">${escHtml(rs.comment)}</textarea>
+                 </div>`
+          }
 
           <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
             <button type="button" class="btn btn-primary" id="btn-submit-review" ${rs.conflict_declared_clear ? "" : "disabled"}>${svgIcon("send")} Simpan &amp; Kirim Penilaian</button>
@@ -966,17 +1142,40 @@ export function renderReviewerPage(container, ctx) {
     state.reviewState = {
       pkg: simPkg,
       stage: "proposal",
+      reviewer_slot: "",
       isSimulationActive: true,
       conflict_declared_clear: false,
       scores: {},
+      criterion_notes: {},
       recommendation: "layak",
       comment: "",
+      _explicitEmpty: false,
+    };
+    rerender();
+  };
+
+  const openFirstPending = () => {
+    if (pendingPackages.length === 0) return;
+    const first = pendingPackages[0];
+    state.reviewState = {
+      pkg: first,
+      stage: first.stage || "proposal",
+      reviewer_slot: first._reviewer_slot || "",
+      isSimulationActive: false,
+      conflict_declared_clear: false,
+      scores: {},
+      criterion_notes: {},
+      recommendation: "layak",
+      comment: "",
+      _explicitEmpty: false,
     };
     rerender();
   };
 
   container.querySelector("#btn-sim-review")?.addEventListener("click", loadSimulation);
   container.querySelector("#btn-sim-review-empty")?.addEventListener("click", loadSimulation);
+  container.querySelector("#btn-rev-open-next")?.addEventListener("click", openFirstPending);
+  container.querySelector("#btn-rev-open-next-empty")?.addEventListener("click", openFirstPending);
 
   container.querySelectorAll("[data-rev-pick]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -986,11 +1185,14 @@ export function renderReviewerPage(container, ctx) {
         state.reviewState = {
           pkg: found,
           stage: found.stage || "proposal",
+          reviewer_slot: found._reviewer_slot || "",
           isSimulationActive: Boolean(found.is_simulation),
           conflict_declared_clear: false,
           scores: {},
+          criterion_notes: {},
           recommendation: "layak",
           comment: "",
+          _explicitEmpty: false,
         };
         rerender();
       }
@@ -1002,10 +1204,21 @@ export function renderReviewerPage(container, ctx) {
     rerender();
   });
 
-  container.querySelectorAll("[data-rev-score]").forEach((sel) => {
-    sel.addEventListener("change", (e) => {
-      rs.scores[sel.getAttribute("data-rev-score")] = Number(e.target.value);
-      rerender();
+  container.querySelectorAll("[data-rev-score-code]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const code = btn.getAttribute("data-rev-score-code");
+      const val = Number(btn.getAttribute("data-rev-score-val") || 5);
+      if (code) {
+        rs.scores[code] = val;
+        rerender();
+      }
+    });
+  });
+
+  container.querySelectorAll("[data-rev-crit-note]").forEach((ta) => {
+    ta.addEventListener("input", (e) => {
+      const code = ta.getAttribute("data-rev-crit-note");
+      if (code) rs.criterion_notes[code] = e.target.value;
     });
   });
 
@@ -1048,31 +1261,38 @@ export function renderReviewerPage(container, ctx) {
         statusNotice = `Penilaian sampel simulasi (${payload.blind_code}) tersimpan pada sesi ini.`;
       }
 
-      // Reset form completely & auto-load next pending assignment
+      // Reset form completely & auto-load next pending assignment or return to clean 0 empty state
       const { pendingPackages: remaining } = buildPendingReviewerPackages(catalog, lecturer, loadReviewResultsMap());
       if (remaining.length > 0) {
         state.reviewState = {
           pkg: remaining[0],
           stage: remaining[0].stage || "proposal",
+          reviewer_slot: remaining[0]._reviewer_slot || "",
           isSimulationActive: false,
           conflict_declared_clear: false,
           scores: {},
+          criterion_notes: {},
           recommendation: "layak",
           comment: "",
+          _explicitEmpty: false,
         };
       } else {
         state.reviewState = {
           pkg: null,
           stage: "proposal",
+          reviewer_slot: "",
           isSimulationActive: false,
           conflict_declared_clear: false,
           scores: {},
+          criterion_notes: {},
           recommendation: "layak",
           comment: "",
+          _explicitEmpty: true,
         };
       }
 
       onToast(statusNotice);
+      ctx.onNotificationsChanged?.();
       rerender();
     } catch (err) {
       onToast(err.message, true);
@@ -1099,7 +1319,11 @@ export function evaluateProposalDeskEval(proposalPayload, catalog = {}) {
     String(prop.target_journal_lyra_status || "").toLowerCase().includes("discontinued");
   const hasPdf = Boolean(safeHref(prop.proposal_pdf_url));
   const hasCommit = Boolean(safeHref(prop.commitment_pdf_url));
-  const hasTax = Boolean(prop.science_taxonomy_id);
+  const hasTax = Boolean(
+    prop.science_taxonomy_id ||
+      (prop.rumpun_ilmu && prop.pohon_ilmu && prop.cabang_ilmu) ||
+      prop.science_taxonomy_label
+  );
   const hasPartner = Number(gc.requires_partner) !== 1 || Boolean(String(prop.partner_name || "").trim());
 
   const checks = [
@@ -1123,62 +1347,147 @@ export function evaluateProposalDeskEval(proposalPayload, catalog = {}) {
   };
 }
 
+function normalizePersonLookupName(raw = "") {
+  return String(raw || "")
+    .toLowerCase()
+    .replace(/\b(prof|dr|ir|h|hj|phd|ph\.d|m\.?kom|m\.?pd|m\.?m|m\.?si|m\.?t|m\.?ak|m\.?sc|m\.?ba|s\.?kom|s\.?pd|s\.?e|s\.?t|s\.?sos|s\.?si|s\.?ak|s\.?hum|a\.?md|sh|mh)\b\.?/gi, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+export function summarizeLeaderExternalGrants(entry = {}, catalog = {}, storage = globalThis.localStorage) {
+  const leaderKey = String(entry?._leader_key || entry?.leader_key || "").trim();
+  const leaderNorm = String(entry?._leader_norm_name || "").trim();
+  if (!leaderKey && !leaderNorm) {
+    return {
+      count: 0,
+      funders: [],
+      text: "Ketua Pengusul (Anonim) — Belum ada riwayat hibah eksternal disetujui",
+    };
+  }
+  const allExternal = [
+    ...(Array.isArray(catalog?.external_grants) ? catalog.external_grants : []),
+    ...loadAdminExternalOverlay(storage),
+  ];
+  const rejectedOrDraft = new Set(["ditolak", "rejected", "draft", "submitted", "usulan", "dibatalkan", "gagal"]);
+  const approvedStates = new Set([
+    "didanai",
+    "disetujui",
+    "dicairkan",
+    "selesai",
+    "berjalan",
+    "lulus",
+    "funded",
+    "approved",
+    "disbursed",
+    "completed",
+    "active",
+    "accepted",
+  ]);
+  const seenKeys = new Set();
+  const funders = [];
+  let count = 0;
+
+  for (const rec of allExternal) {
+    if (!rec || typeof rec !== "object") continue;
+    const recKey = String(rec.leader_key || "").trim();
+    const recNorm = normalizePersonLookupName(rec.leader_name || "");
+    const matched =
+      (leaderKey && recKey && leaderKey === recKey) ||
+      (leaderNorm && recNorm && (leaderNorm === recNorm || recNorm.includes(leaderNorm) || leaderNorm.includes(recNorm)));
+    if (!matched) continue;
+
+    const fs = String(rec.funding_status || "").trim().toLowerCase();
+    const isApproved =
+      approvedStates.has(fs) || (!rejectedOrDraft.has(fs) && Number(rec.approved_amount || 0) > 0);
+    if (!isApproved) continue;
+
+    const dedup = String(rec.external_key || rec.id || `${rec.title}_${rec.fiscal_year}`);
+    if (seenKeys.has(dedup)) continue;
+    seenKeys.add(dedup);
+    count += 1;
+
+    const srcKey = String(rec.source_type || "").toLowerCase();
+    const funderLabel = String(
+      rec.funder_label || EXTERNAL_SOURCE_LABELS[srcKey] || rec.source_type?.toUpperCase() || rec.scheme_name || "Eksternal"
+    ).trim();
+    if (funderLabel && !funders.includes(funderLabel)) {
+      funders.push(funderLabel);
+    }
+  }
+
+  return {
+    count,
+    funders,
+    text:
+      count > 0
+        ? `Ketua Pengusul (Anonim) — Riwayat Hibah Eksternal: ${count} kali disetujui (${funders.join(", ")})`
+        : "Ketua Pengusul (Anonim) — Belum ada riwayat hibah eksternal disetujui",
+  };
+}
+
 export function createSimulationValidatorEntry(catalog = {}) {
   const gc = (catalog?.grant_calls || [])[0] || {
     id: 1,
     code: "MIRA-RES-2026-1",
     domain: "research",
-    scheme_name: "Penelitian Dosen Internal",
-    max_budget_idr: 7000000,
+    scheme_name: "Penelitian Pemula (PP)",
+    max_budget_idr: 2000000,
     termin_1_percent: 70,
     termin_2_percent: 30,
   };
+  const scheme = getSchemeByCode(catalog, gc.domain || "research", "PP");
+  const maxBudget = Number(scheme?.max_budget_idr || 2000000);
   const rawCode = String(gc.code || "").trim();
   const cleanCode = rawCode.toUpperCase().startsWith("NOVA-") ? `MIRA-${rawCode.slice(5)}` : rawCode || "MIRA-RES-2026-1";
   const rabItems = [
     {
       sequence: 1,
       category: "Pengumpulan Data & Survei Lapangan",
-      item_name: "Survei Lapangan 120 UMKM Malang Raya",
+      item_name: "Survei Lapangan UMKM Malang Raya",
       volume: 1,
       unit: "paket",
-      unit_price_idr: 2250000,
-      requested_subtotal_idr: 2250000,
-      approved_subtotal_idr: 2250000,
+      unit_price_idr: 800000,
+      requested_subtotal_idr: 800000,
+      approved_subtotal_idr: 800000,
     },
     {
       sequence: 2,
       category: "Analisis Laboratorium / Pengujian",
-      item_name: "Komputasi & Validasi Model Prediktif",
+      item_name: "Komputasi & Validasi Model",
       volume: 1,
       unit: "paket",
-      unit_price_idr: 2100000,
-      requested_subtotal_idr: 2100000,
-      approved_subtotal_idr: 2100000,
+      unit_price_idr: 600000,
+      requested_subtotal_idr: 600000,
+      approved_subtotal_idr: 600000,
     },
     {
       sequence: 3,
       category: "Publikasi Ilmiah & HKI",
-      item_name: "APC Jurnal Terakreditasi SINTA 2 & HKI",
+      item_name: "APC Jurnal Terakreditasi SINTA 5-6",
       volume: 1,
       unit: "paket",
-      unit_price_idr: 2500000,
-      requested_subtotal_idr: 2500000,
-      approved_subtotal_idr: 2500000,
+      unit_price_idr: 500000,
+      requested_subtotal_idr: 500000,
+      approved_subtotal_idr: 500000,
     },
   ];
-  const reqTotal = 6850000;
+  const reqTotal = 1900000;
   return {
     is_simulation: true,
     submission_id: "VAL-SIM-2026-001",
     blind_code: "BLIND-SIM-RES-001",
     grant_call_id: Number(gc.id || 1),
     grant_call_code: cleanCode,
-    scheme_name: gc.scheme_name || "Penelitian Dosen Internal",
+    scheme_code: scheme?.code || "PP",
+    scheme_name: scheme?.label || gc.scheme_name || "Penelitian Pemula (PP)",
+    scheme_max_budget_idr: maxBudget,
     domain: gc.domain || "research",
     title: "[Simulasi WR I] Model Prediktif Ketahanan UMKM Melalui Literasi Keuangan Digital",
-    leader_name: "Dosen Pengusul (Simulasi)",
-    target_output_type: "Jurnal Nasional Terakreditasi SINTA 1–2",
+    leader_name: "Ketua Pengusul (Anonim)",
+    _leader_key: "",
+    _leader_norm_name: "",
+    target_output_type: scheme?.target_output || "Laporan penelitian, jurnal nasional terakreditasi Sinta 5-6",
     target_journal_title: "International Journal of Cyber and IT Service Management (IJCITSM)",
     target_journal_lyra_status: "SINTA S1 (Terverifikasi LYRA)",
     target_journal_discontinued: false,
@@ -1186,12 +1495,37 @@ export function createSimulationValidatorEntry(catalog = {}) {
     r2_score: 588,
     r3_score: null,
     completed_reviews_count: 2,
-    passing_score: Number(gc.passing_score || 450),
     average_score: 604,
     reviewer_recommendation: "layak",
     reviewer_recommendations: ["layak", "layak"],
-    reviewer_notes: "Metodologi kuat, luaran jelas, komponen RAB wajar.",
-    max_budget_idr: Number(gc.max_budget_idr || 7000000),
+    reviewer_notes: "[Reviewer 1]: Metodologi kuat, luaran jelas. | [Reviewer 2]: Komponen RAB sudah wajar sesuai skema PP.",
+    reviews: [
+      {
+        reviewer_slot: "reviewer_1",
+        stage: "proposal",
+        bima_score_700: 620,
+        weighted_score_7: 6.2,
+        recommendation: "layak",
+        overall_comment: "Metodologi kuat, luaran jelas.",
+        criteria_scores: [
+          { criterion_code: "MIRA-1", label: "Kualitas & Kebaruan Perumusan Masalah", weight_percent: 25, raw_score: 6, weighted_score_points: 150, note: "Rumusan masalah tajam." },
+          { criterion_code: "MIRA-2", label: "Kesesuaian Metodologi & Pendekatan", weight_percent: 25, raw_score: 7, weighted_score_points: 175, note: "Metode valid." },
+        ],
+      },
+      {
+        reviewer_slot: "reviewer_2",
+        stage: "proposal",
+        bima_score_700: 588,
+        weighted_score_7: 5.88,
+        recommendation: "layak",
+        overall_comment: "Komponen RAB sudah wajar sesuai skema PP.",
+        criteria_scores: [
+          { criterion_code: "MIRA-1", label: "Kualitas & Kebaruan Perumusan Masalah", weight_percent: 25, raw_score: 6, weighted_score_points: 150, note: "Relevan dengan UMKM." },
+          { criterion_code: "MIRA-2", label: "Kesesuaian Metodologi & Pendekatan", weight_percent: 25, raw_score: 6, weighted_score_points: 150, note: "Dapat direplikasi." },
+        ],
+      },
+    ],
+    max_budget_idr: maxBudget,
     termin_1_percent: Number(gc.termin_1_percent || 70),
     termin_2_percent: Number(gc.termin_2_percent || 30),
     workflow_state: "review_completed",
@@ -1227,8 +1561,9 @@ export function normalizeValidatorEntry(rawPayload, catalog = {}) {
   const gc =
     (catalog?.grant_calls || []).find((g) => Number(g.id) === Number(prop.grant_call_id)) ||
     (catalog?.grant_calls || []).find((g) => g.domain === domain) ||
-    { id: 1, code: domain === "pkm" ? "MIRA-PKM-2026-1" : "MIRA-RES-2026-1", max_budget_idr: 7000000, termin_1_percent: 70, termin_2_percent: 30 };
+    { id: 1, code: domain === "pkm" ? "MIRA-PKM-2026-1" : "MIRA-RES-2026-1", max_budget_idr: 12500000, termin_1_percent: 70, termin_2_percent: 30 };
 
+  const schemeObj = getSchemeByCode(catalog, domain, prop.scheme_code);
   const rabAdjustments = Array.isArray(prop.rab_adjustments) ? prop.rab_adjustments : [];
   const rabItems = Array.isArray(prop.rab_items)
     ? prop.rab_items.map((it, idx) => {
@@ -1256,23 +1591,38 @@ export function normalizeValidatorEntry(rawPayload, catalog = {}) {
   const reqTotal = Math.round(
     Number(prop.requested_total_idr ?? prop.total_rab_idr ?? rabItems.reduce((a, b) => a + b.requested_subtotal_idr, 0))
   );
-  const maxBudget = Number(prop.max_budget_idr || gc.max_budget_idr || 7000000);
-  const rawAppFromSub = prop.approved_total_idr ?? (prop.workflow_state === "funded" ? prop.approved_budget_idr : undefined);
-  const appTotal = Math.round(
-    Number(
-      rawAppFromSub ??
-        (rabItems.length > 0 ? rabItems.reduce((a, b) => a + b.approved_subtotal_idr, 0) : Math.min(reqTotal, maxBudget))
-    )
-  );
+  const maxBudget = Number(prop.scheme_max_budget_idr || schemeObj?.max_budget_idr || prop.max_budget_idr || gc.max_budget_idr || 2000000);
+  const rawAppFromSub =
+    prop.approved_total_idr ??
+    prop.validator_decision?.approved_budget_idr ??
+    (["funded", "contracted", "disbursed_t1", "monev", "semhas", "final_report", "output_verified", "disbursed_t2", "closed"].includes(String(prop.workflow_state || "").toLowerCase())
+      ? prop.approved_budget_idr
+      : undefined);
+  const appTotal = Math.round(Number(rawAppFromSub ?? Math.min(reqTotal, maxBudget)));
   const t1Pct = Number(prop.termin_1_percent || gc.termin_1_percent || 70);
   const t2Pct = Number(prop.termin_2_percent || gc.termin_2_percent || 30);
   const t1Amt = Math.round(appTotal * (t1Pct / 100));
   const t2Amt = Math.max(0, appTotal - t1Amt);
 
-  // Extract proposal-stage reviews if coming from workflow_submissions
+  // Extract proposal-stage reviews and compute R1/R2/R3/avg cleanly
   const propReviews = Array.isArray(prop.reviews)
     ? prop.reviews.filter((r) => !r.stage || String(r.stage).toLowerCase() === "proposal")
     : [];
+  const revScoreFromObj = (rv) => {
+    if (!rv) return null;
+    if (rv.bima_score_700 != null && Number.isFinite(Number(rv.bima_score_700))) return Number(Number(rv.bima_score_700).toFixed(2));
+    if (rv.weighted_score_7 != null && Number.isFinite(Number(rv.weighted_score_7))) return Number((Number(rv.weighted_score_7) * 100).toFixed(2));
+    if (rv.weighted_score_100 != null && Number.isFinite(Number(rv.weighted_score_100))) return Number(((Number(rv.weighted_score_100) / 100) * 700).toFixed(2));
+    return null;
+  };
+  const r1Score = prop.r1_score ?? revScoreFromObj(propReviews[0]);
+  const r2Score = prop.r2_score ?? revScoreFromObj(propReviews[1]);
+  const r3Score = prop.r3_score ?? revScoreFromObj(propReviews[2]);
+  const validScores = [r1Score, r2Score, r3Score].filter((v) => v != null && Number.isFinite(Number(v))).map(Number);
+  const avgScore =
+    prop.average_score ??
+    (validScores.length > 0 ? Number((validScores.reduce((a, b) => a + b, 0) / validScores.length).toFixed(2)) : null);
+
   const revRecs = Array.isArray(prop.reviewer_recommendations) && prop.reviewer_recommendations.length > 0
     ? prop.reviewer_recommendations
     : propReviews.map((r) => r.recommendation).filter(Boolean);
@@ -1288,34 +1638,43 @@ export function normalizeValidatorEntry(rawPayload, catalog = {}) {
     ? `MIRA-${rawCode.slice(5)}`
     : rawCode || (domain === "pkm" ? "MIRA-PKM-2026-1" : "MIRA-RES-2026-1");
 
+  // Internal leader key/name ONLY for matching external grants (never rendered in Validator UI)
+  const rawLeaderName = String(prop.leader?.name || prop.leader_name || "").trim();
+  const rawLeaderKey = String(prop.leader?.key || prop.leader_key || "").trim();
   const subId = String(prop.submission_id || prop.id || `VAL-${Date.now().toString(36).toUpperCase()}`);
   return {
     is_simulation: Boolean(prop.is_simulation),
     _from_workflow: Boolean(prop._from_workflow),
     _updated_at: String(prop.updated_at || ""),
+    _leader_key: rawLeaderKey,
+    _leader_person_id: prop.leader?.person_id ?? prop.leader_person_id ?? null,
+    _leader_norm_name: normalizePersonLookupName(rawLeaderName),
     submission_id: subId,
     blind_code: String(prop.blind_code || `BLIND-${subId.slice(-6).toUpperCase()}`),
     grant_call_id: Number(prop.grant_call_id || gc.id || 1),
     grant_call_code: cleanCode,
-    scheme_name: prop.scheme_name || gc.scheme_name || (domain === "pkm" ? "PkM Kemitraan Internal" : "Penelitian Dosen Internal"),
+    scheme_code: prop.scheme_code || schemeObj?.code || "",
+    scheme_name: prop.scheme_name || schemeObj?.label || gc.scheme_name || (domain === "pkm" ? "PkM Kemitraan Internal" : "Penelitian Dosen Internal"),
+    scheme_max_budget_idr: maxBudget,
     domain,
     title: String(prop.title || "(Usulan Tanpa Judul)"),
-    leader_name: String(prop.leader?.name || prop.leader_name || "-"),
+    leader_name: "Ketua Pengusul (Anonim)",
     target_output_type: String(prop.target_output_type || "-"),
     target_journal_title: String(prop.target_journal_title || "-"),
     target_journal_lyra_status: String(prop.target_journal_lyra_status || "Belum dicek"),
     target_journal_discontinued: Boolean(prop.target_journal_discontinued),
-    r1_score: prop.r1_score ?? null,
-    r2_score: prop.r2_score ?? null,
-    r3_score: prop.r3_score ?? null,
-    completed_reviews_count: Number(
-      prop.completed_reviews_count ??
-        (propReviews.length > 0
-          ? propReviews.length
-          : [prop.r1_score, prop.r2_score, prop.r3_score].filter((v) => v != null && Number.isFinite(Number(v))).length)
+    institutional_roadmap: String(prop.institutional_roadmap || ""),
+    partner_name: String(prop.partner_name || ""),
+    r1_score: r1Score,
+    r2_score: r2Score,
+    r3_score: r3Score,
+    reviews: propReviews,
+    completed_reviews_count: Math.max(
+      Number(prop.completed_reviews_count || 0),
+      propReviews.length,
+      validScores.length
     ),
-    passing_score: Number(prop.passing_score || gc.passing_score || 450),
-    average_score: prop.average_score ?? null,
+    average_score: avgScore,
     reviewer_recommendation: prop.reviewer_recommendation || revRecs[0] || "",
     reviewer_recommendations: revRecs,
     reviewer_notes: revNotes,
@@ -1358,12 +1717,16 @@ export function computeValidatorTotals(entry) {
     items.length > 0
       ? items.reduce((acc, it) => acc + Math.max(0, Math.round(Number(it.requested_subtotal_idr || 0))), 0)
       : Math.max(0, Math.round(Number(entry?.requested_total_idr || 0)));
+  // Validator WR I modifies ONLY total approved RAB directly
+  const rawApproved = entry?.approved_total_idr;
   const approved =
-    items.length > 0
-      ? items.reduce((acc, it) => acc + Math.max(0, Math.round(Number(it.approved_subtotal_idr ?? it.requested_subtotal_idr ?? 0))), 0)
-      : Math.max(0, Math.round(Number(entry?.approved_total_idr ?? requested)));
+    rawApproved != null && Number.isFinite(Number(rawApproved))
+      ? Math.max(0, Math.round(Number(rawApproved)))
+      : items.length > 0
+        ? items.reduce((acc, it) => acc + Math.max(0, Math.round(Number(it.approved_subtotal_idr ?? it.requested_subtotal_idr ?? 0))), 0)
+        : requested;
 
-  const maxBudget = Number(entry?.max_budget_idr || 7000000);
+  const maxBudget = Number(entry?.scheme_max_budget_idr || entry?.max_budget_idr || 2000000);
   const t1Pct = Number(entry?.termin_1_percent || 70);
   const t1Amount = Math.round(approved * (t1Pct / 100));
   const t2Amount = Math.max(0, approved - t1Amount);
@@ -1447,20 +1810,21 @@ export function computeValidatorScoreMetrics(entry) {
     vals.length > 0
       ? Number((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2))
       : toBima(entry?.average_score);
-  const passingScore = Number(entry?.passing_score || 450);
-  const abovePassing = avgBima != null ? avgBima >= passingScore : false;
   const spread = vals.length >= 2 ? Number((Math.max(...vals) - Math.min(...vals)).toFixed(2)) : 0;
   const recs = Array.isArray(entry?.reviewer_recommendations) ? entry.reviewer_recommendations : [];
   const opposingRecs = recs.includes("layak") && recs.includes("tidak_layak");
   const wideSpreadAlert = spread > 100 || opposingRecs;
   const readyForDecision = completedCount >= 2;
+  const toScale7 = (b) => (b != null ? Number((b / 100).toFixed(2)) : null);
   return {
     r1_bima: r1,
     r2_bima: r2,
     r3_bima: r3,
     avg_bima: avgBima,
-    passing_score: passingScore,
-    above_passing: abovePassing,
+    r1_7: toScale7(r1),
+    r2_7: toScale7(r2),
+    r3_7: toScale7(r3),
+    avg_7: toScale7(avgBima),
     spread_bima: spread,
     wide_spread_alert: wideSpreadAlert,
     completed_reviews_count: completedCount,
@@ -1508,10 +1872,10 @@ export function buildValidatorDecisionPayload(entry, validatorProfile, decision 
   const totals = computeValidatorTotals(entry);
   if (decision === "funded") {
     if (totals.approved_total_idr <= 0) {
-      throw new Error("Nominal dana disetujui WR I harus lebih besar dari Rp0.");
+      throw new Error("Total RAB disetujui WR I harus lebih besar dari Rp0.");
     }
     if (totals.over_budget) {
-      throw new Error(`Nominal disetujui (${formatIdr(totals.approved_total_idr)}) melebihi pagu maksimal (${formatIdr(totals.max_budget_idr)}).`);
+      throw new Error(`Total RAB disetujui (${formatIdr(totals.approved_total_idr)}) melebihi plafon maksimal skema (${formatIdr(totals.max_budget_idr)}).`);
     }
   } else if (decision === "rejected" && !String(entry?.decision_note || "").trim()) {
     throw new Error("Catatan alasan penolakan wajib diisi sebelum menolak pendanaan.");
@@ -1543,14 +1907,14 @@ export function buildValidatorDecisionPayload(entry, validatorProfile, decision 
       category: it.category,
       item_name: it.item_name,
       requested_subtotal_idr: Number(it.requested_subtotal_idr || 0),
-      approved_subtotal_idr: decision === "rejected" ? 0 : Number(it.approved_subtotal_idr ?? it.requested_subtotal_idr ?? 0),
+      approved_subtotal_idr: Number(it.requested_subtotal_idr || 0),
     })),
     rab_adjustments: (entry.rab_items || []).map((it) => ({
       sequence: it.sequence,
       category: it.category,
       item_name: it.item_name,
       requested_subtotal_idr: Number(it.requested_subtotal_idr || 0),
-      approved_subtotal_idr: decision === "rejected" ? 0 : Number(it.approved_subtotal_idr ?? it.requested_subtotal_idr ?? 0),
+      approved_subtotal_idr: Number(it.requested_subtotal_idr || 0),
     })),
     disbursements: (entry.disbursements || []).map((d) => ({
       sequence: d.sequence,
@@ -1584,7 +1948,34 @@ export function saveValidatorQueue(queueItems = [], storage = globalThis.localSt
   return writeJsonStorage(VALIDATOR_QUEUE_STORAGE_KEY, clean, storage);
 }
 
-const VALIDATOR_ELIGIBLE_STATES = new Set(["blind_review", "review_completed", "funded", "rejected"]);
+const VALIDATOR_ELIGIBLE_STATES = new Set([
+  "blind_review",
+  "review_completed",
+  "funded",
+  "contracted",
+  "disbursed_t1",
+  "monev",
+  "semhas",
+  "final_report",
+  "output_verified",
+  "disbursed_t2",
+  "closed",
+  "rejected",
+]);
+
+const VALIDATOR_FUNDED_STATES = new Set([
+  "funded",
+  "contracted",
+  "disbursed_t1",
+  "monev",
+  "semhas",
+  "final_report",
+  "output_verified",
+  "disbursed_t2",
+  "closed",
+]);
+
+const fmtBima7 = (b) => (b != null ? `${b} / 700 (${Number(b / 100).toFixed(2).replace(".", ",")} / 7,00)` : "-");
 
 export function renderValidatorPage(container, ctx) {
   const { catalog, lecturer, state, onToast, openConfirmModal } = ctx;
@@ -1616,16 +2007,17 @@ export function renderValidatorPage(container, ctx) {
   const allEntries = realMerged.length > 0 ? realMerged : [simEntry];
 
   if (!state.validatorState) {
+    const firstPending = allEntries.find((e) => ["blind_review", "review_completed"].includes(String(e.workflow_state || "").toLowerCase()));
     state.validatorState = {
-      selectedId: allEntries[0].submission_id,
+      selectedId: (firstPending || allEntries[0])?.submission_id || "",
       filter: "all",
+      _clearedEmpty: false,
       entriesById: Object.fromEntries(allEntries.map((e) => [e.submission_id, e])),
     };
   } else {
     const nextMap = {};
     for (const e of allEntries) {
       const prev = state.validatorState.entriesById?.[e.submission_id];
-      // Preserve live RAB edits in current session only if workflow updated_at hasn't changed
       if (prev && prev._updated_at === e._updated_at && !e._from_workflow) {
         nextMap[e.submission_id] = prev;
       } else if (prev && prev._from_workflow && prev._updated_at === e._updated_at && prev.workflow_state === e.workflow_state) {
@@ -1635,53 +2027,59 @@ export function renderValidatorPage(container, ctx) {
       }
     }
     state.validatorState.entriesById = nextMap;
-    if (!nextMap[state.validatorState.selectedId]) {
+    if (state.validatorState.selectedId && !nextMap[state.validatorState.selectedId]) {
+      state.validatorState.selectedId = "";
+    }
+    if (!state.validatorState._clearedEmpty && !state.validatorState.selectedId && allEntries.length > 0) {
       state.validatorState.selectedId = allEntries[0].submission_id;
     }
   }
 
   const vs = state.validatorState;
   const allList = Object.values(vs.entriesById);
-  const pendingDecisionList = allList.filter((it) => ["blind_review", "review_completed"].includes(String(it.workflow_state || "")));
+  const pendingDecisionList = allList.filter((it) => ["blind_review", "review_completed"].includes(String(it.workflow_state || "").toLowerCase()));
+  const fundedList = allList.filter((it) => VALIDATOR_FUNDED_STATES.has(String(it.workflow_state || "").toLowerCase()));
+  const rejectedList = allList.filter((it) => String(it.workflow_state || "").toLowerCase() === "rejected");
   const valFilter = String(vs.filter || "all");
   const entriesList = allList.filter((it) => {
-    const m = computeValidatorScoreMetrics(it);
-    if (valFilter === "above_passing") return m.above_passing;
-    if (valFilter === "below_passing") return m.avg_bima != null && !m.above_passing;
-    if (valFilter === "wide_spread") return m.wide_spread_alert;
-    if (valFilter === "pending") return ["blind_review", "review_completed"].includes(String(it.workflow_state || ""));
+    const wf = String(it.workflow_state || "").toLowerCase();
+    if (valFilter === "pending") return ["blind_review", "review_completed"].includes(wf);
+    if (valFilter === "funded") return VALIDATOR_FUNDED_STATES.has(wf);
+    if (valFilter === "rejected") return wf === "rejected";
     return true;
   });
-  const active = vs.entriesById[vs.selectedId] || entriesList[0] || allList[0];
-  const activeMetrics = computeValidatorScoreMetrics(active);
-  const totals = computeValidatorTotals(active);
+  const active = vs.selectedId ? vs.entriesById[vs.selectedId] || null : null;
+  const activeMetrics = active ? computeValidatorScoreMetrics(active) : null;
+  const totals = active ? computeValidatorTotals(active) : { requested_total_idr: 0, approved_total_idr: 0, efficiency_delta_idr: 0, max_budget_idr: 0, over_budget: false };
+  const extHistory = active ? summarizeLeaderExternalGrants(active, catalog) : null;
 
-  // Sync calculated 70/30 amounts if still pre-award or scheduled
-  if (Array.isArray(active.disbursements) && active.disbursements.length >= 2) {
-    if (active.disbursements[0].status === "scheduled" || active.disbursements[0].status === "ready") {
-      active.disbursements[0].amount = totals.termin_1_amount_idr;
-    }
-    if (active.disbursements[1].status === "scheduled" || active.disbursements[1].status === "ready") {
-      active.disbursements[1].amount = totals.termin_2_amount_idr;
-    }
-  }
+  const lyraDisc = active
+    ? Boolean(active.target_journal_discontinued) ||
+      String(active.target_journal_lyra_status || "").toLowerCase().includes("discontinued")
+    : false;
 
-  const lyraDisc =
-    Boolean(active.target_journal_discontinued) ||
-    String(active.target_journal_lyra_status || "").toLowerCase().includes("discontinued");
+  const activeReviewsList = active
+    ? (Array.isArray(active.reviews) && active.reviews.length > 0
+        ? active.reviews
+        : [
+            activeMetrics?.r1_bima != null ? { reviewer_slot: "reviewer_1", bima_score_700: activeMetrics.r1_bima, weighted_score_7: activeMetrics.r1_7, recommendation: active.reviewer_recommendations?.[0] || "-", overall_comment: "", criteria_scores: [] } : null,
+            activeMetrics?.r2_bima != null ? { reviewer_slot: "reviewer_2", bima_score_700: activeMetrics.r2_bima, weighted_score_7: activeMetrics.r2_7, recommendation: active.reviewer_recommendations?.[1] || "-", overall_comment: "", criteria_scores: [] } : null,
+            activeMetrics?.r3_bima != null ? { reviewer_slot: "reviewer_3", bima_score_700: activeMetrics.r3_bima, weighted_score_7: activeMetrics.r3_7, recommendation: active.reviewer_recommendations?.[2] || "-", overall_comment: "", criteria_scores: [] } : null,
+          ].filter(Boolean))
+    : [];
 
   container.innerHTML = `
     <div class="card">
       <div class="card-header">
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-            <h2 class="card-title">${svgIcon("shield")} Validasi RAB, Pendanaan &amp; Pencairan Termin (WR I)</h2>
+            <h2 class="card-title">${svgIcon("shield")} Validasi RAB &amp; Keputusan Pendanaan (WR I)</h2>
             <span class="badge badge-green">${svgIcon("check-circle")} Ditunjuk ${escHtml(assignedBy)}</span>
           </div>
-          <p class="card-subtitle">Validasi kewajaran RAB per item, sesuaikan pagu dana disetujui, dan tetapkan keputusan pendanaan (Didanai 70%/30% atau Ditolak). Keputusan langsung tersinkron ke Beranda Dosen &amp; Rekap Admin LP2M.</p>
+          <p class="card-subtitle">Validasi anonim hasil penilaian 2/2 Reviewer (skala 700 / 7), riwayat hibah eksternal ketua pengusul, penyesuaian Total RAB disetujui, dan penetapan Didanai / Ditolak.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <span class="badge ${pendingDecisionList.length > 0 ? "badge-blue" : "badge-green"}">Menunggu Keputusan: ${escHtml(pendingDecisionList.length)}</span>
+          <span class="badge ${pendingDecisionList.length > 0 ? "badge-blue" : "badge-green"}">Menunggu Validasi: ${escHtml(pendingDecisionList.length)}</span>
         </div>
       </div>
 
@@ -1693,36 +2091,30 @@ export function renderValidatorPage(container, ctx) {
           : ""
       }
 
-      <div class="grid-4" style="margin-bottom:16px;">
+      <div class="grid-3" style="margin-bottom:16px;">
         <div class="kpi-card">
           <div class="kpi-label">RAB Diajukan</div>
-          <div class="kpi-value" style="font-size:19px;">${escHtml(formatIdr(totals.requested_total_idr))}</div>
-          <div class="kpi-sub">Pagu Maks: ${escHtml(formatIdr(totals.max_budget_idr))}</div>
+          <div class="kpi-value tabular-nums" style="font-size:19px;">${active ? escHtml(formatIdr(totals.requested_total_idr)) : "Rp0"}</div>
+          <div class="kpi-sub">${active ? `Plafon Skema (${escHtml(active.scheme_code || "-")}): ${escHtml(formatIdr(totals.max_budget_idr))}` : "Pilih usulan dari antrean"}</div>
         </div>
         <div class="kpi-card ${totals.over_budget ? "warn" : "green"}">
-          <div class="kpi-label">Disetujui WR I</div>
-          <div class="kpi-value" style="font-size:19px;">${escHtml(formatIdr(totals.approved_total_idr))}</div>
-          <div class="kpi-sub">${totals.over_budget ? "Melebihi pagu skema!" : `Selisih efisiensi: ${formatIdr(totals.efficiency_delta_idr)}`}</div>
+          <div class="kpi-label">Total RAB Disetujui WR I</div>
+          <div class="kpi-value tabular-nums" style="font-size:19px;">${active ? escHtml(formatIdr(totals.approved_total_idr)) : "Rp0"}</div>
+          <div class="kpi-sub">${active ? (totals.over_budget ? "Melebihi plafon skema!" : `Selisih efisiensi: ${formatIdr(totals.efficiency_delta_idr)}`) : "Belum ada usulan dipilih"}</div>
         </div>
         <div class="kpi-card gold">
-          <div class="kpi-label">Termin 1 (${escHtml(active.termin_1_percent)}%)</div>
-          <div class="kpi-value" style="font-size:19px;">${escHtml(formatIdr(totals.termin_1_amount_idr))}</div>
-          <div class="kpi-sub">Pasca SK &amp; Kontrak</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Termin 2 (${escHtml(active.termin_2_percent)}%)</div>
-          <div class="kpi-value" style="font-size:19px;">${escHtml(formatIdr(totals.termin_2_amount_idr))}</div>
-          <div class="kpi-sub">Pasca Lap. Akhir &amp; Luaran</div>
+          <div class="kpi-label">Rata-rata Nilai Reviewer</div>
+          <div class="kpi-value tabular-nums" style="font-size:19px;">${active && activeMetrics?.avg_bima != null ? `${escHtml(activeMetrics.avg_bima)} / 700` : "-"}</div>
+          <div class="kpi-sub">${active && activeMetrics?.avg_7 != null ? `Skala 7: ${escHtml(Number(activeMetrics.avg_7).toFixed(2).replace(".", ","))} / 7,00` : "Menunggu hasil review"}</div>
         </div>
       </div>
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
         ${[
-          ["all", `Semua Antrean (${allList.length})`],
-          ["pending", `Menunggu Keputusan (${pendingDecisionList.length})`],
-          ["above_passing", "Di Atas Passing Grade (>= 450)"],
-          ["below_passing", "Di Bawah Passing Grade (< 450)"],
-          ["wide_spread", "Selisih Skor Lebar (Opsi R3)"],
+          ["all", `Semua (${allList.length})`],
+          ["pending", `Menunggu Validasi (${pendingDecisionList.length})`],
+          ["funded", `Didanai (${fundedList.length})`],
+          ["rejected", `Ditolak (${rejectedList.length})`],
         ]
           .map(
             ([fk, fl]) =>
@@ -1740,17 +2132,18 @@ export function renderValidatorPage(container, ctx) {
                 ? `<div class="empty-state-box"><p>Tidak ada usulan yang cocok dengan filter aktif.</p></div>`
                 : entriesList
                     .map((it) => {
-                      const isAct = it.submission_id === active.submission_id;
+                      const isAct = active && it.submission_id === active.submission_id;
                       const itTot = computeValidatorTotals(it);
                       const itM = computeValidatorScoreMetrics(it);
+                      const isFunded = VALIDATOR_FUNDED_STATES.has(String(it.workflow_state || "").toLowerCase());
                       return `
                 <button type="button" class="mira-queue-item ${isAct ? "active" : ""}" data-val-pick="${escHtml(it.submission_id)}" aria-pressed="${isAct ? "true" : "false"}">
                   <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;">
-                    <span class="badge ${it.workflow_state === "funded" || it.workflow_state === "final_report" || it.workflow_state === "output_verified" ? "badge-green" : it.workflow_state === "rejected" ? "badge-red" : itM.ready_for_decision ? "badge-blue" : "badge-gold"}">${itM.ready_for_decision ? escHtml(formatWorkflowLabel(it.workflow_state)) : `Menunggu R2 (${itM.completed_reviews_count}/2)`}</span>
-                    ${itM.avg_bima != null ? `<span class="badge ${itM.above_passing ? "badge-green" : "badge-gold"}">MIRA: ${escHtml(itM.avg_bima)}</span>` : ""}
+                    <span class="badge ${isFunded ? "badge-green" : it.workflow_state === "rejected" ? "badge-red" : itM.ready_for_decision ? "badge-blue" : "badge-gold"}">${itM.ready_for_decision ? escHtml(formatWorkflowLabel(it.workflow_state)) : `Menunggu R2 (${itM.completed_reviews_count}/2)`}</span>
+                    ${itM.avg_bima != null ? `<span class="badge badge-slate">${escHtml(itM.avg_bima)} / 700</span>` : ""}
                   </div>
                   <div class="mira-queue-item-title">${escHtml(it.title)}</div>
-                  <div class="mira-queue-item-meta">${escHtml(it.leader_name)} &bull; RAB: ${escHtml(formatIdr(itTot.approved_total_idr))}</div>
+                  <div class="mira-queue-item-meta">Ketua Pengusul (Anonim) &bull; RAB: ${escHtml(formatIdr(itTot.approved_total_idr))}</div>
                 </button>`;
                     })
                     .join("")
@@ -1759,88 +2152,126 @@ export function renderValidatorPage(container, ctx) {
         </div>
 
         <div>
+          ${
+            !active
+              ? `<div class="empty-state-box" id="val-empty-selection-box" style="padding:28px 20px;">
+                   <h3 style="margin:0 0 6px;color:var(--bima-navy);">Belum Ada Usulan Dipilih</h3>
+                   <p style="margin:0;">Pilih usulan dari antrean validasi WR I di sebelah kiri untuk meninjau hasil review lengkap, riwayat hibah eksternal ketua (anonim), dan menetapkan Total RAB.</p>
+                 </div>`
+              : `
           <div class="mira-dossier-box">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;">
               <div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
-                  <span class="badge badge-blue">${escHtml(active.submission_id)}</span>
+                  <span class="badge badge-blue">${escHtml(active.blind_code || active.submission_id)}</span>
+                  ${active.scheme_code ? `<span class="badge badge-slate">${escHtml(active.scheme_code)}</span>` : ""}
                   <span class="badge ${lyraDisc ? "badge-red" : "badge-green"}">${escHtml(active.target_journal_lyra_status || "Belum dicek")}</span>
                   <span class="badge badge-slate">Status: ${escHtml(formatWorkflowLabel(active.workflow_state))}</span>
                 </div>
                 <h3 style="margin:0;font-size:16px;color:var(--bima-navy);">${escHtml(active.title)}</h3>
-                <div style="font-size:12.5px;color:var(--text-secondary);margin-top:4px;">Ketua: <b>${escHtml(active.leader_name)}</b> &bull; Skema: ${escHtml(active.scheme_name)}</div>
+                <div id="val-anon-leader-ext" style="font-size:12.5px;color:var(--text-secondary);margin-top:6px;">
+                  <b>${escHtml(extHistory?.text || "Ketua Pengusul (Anonim) — Belum ada riwayat hibah eksternal disetujui")}</b>
+                </div>
+                <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">
+                  Skema: <b>${escHtml(active.scheme_name)}</b> (Plafon ${escHtml(formatIdr(totals.max_budget_idr))})
+                  ${active.institutional_roadmap ? ` &bull; Roadmap: ${escHtml(active.institutional_roadmap)}` : ""}
+                </div>
               </div>
             </div>
 
-            <div class="mira-meta-grid">
+            <div class="mira-meta-grid" style="margin-top:10px;">
               <div class="mira-meta-cell">
-                <div class="mira-meta-label">Skor MIRA R1 / R2 ${activeMetrics.r3_bima != null ? "/ R3" : ""}</div>
-                <div class="mira-meta-val">R1: ${escHtml(activeMetrics.r1_bima ?? "-")} &bull; R2: ${escHtml(activeMetrics.r2_bima ?? "-")}${activeMetrics.r3_bima != null ? ` &bull; R3: ${escHtml(activeMetrics.r3_bima)}` : ""}</div>
+                <div class="mira-meta-label">Skor Reviewer 1 (R1)</div>
+                <div class="mira-meta-val tabular-nums">${escHtml(fmtBima7(activeMetrics.r1_bima))}</div>
               </div>
               <div class="mira-meta-cell">
-                <div class="mira-meta-label">Rata-rata vs Passing Grade (${escHtml(activeMetrics.passing_score)})</div>
-                <div class="mira-meta-val">
-                  ${escHtml(activeMetrics.avg_bima ?? "-")} / 700
-                  ${activeMetrics.avg_bima != null ? `<span class="badge ${activeMetrics.above_passing ? "badge-green" : "badge-gold"}">${activeMetrics.above_passing ? "Di Atas Passing Grade" : "Di Bawah Passing Grade"}</span>` : ""}
-                  ${activeMetrics.wide_spread_alert ? `<span class="badge badge-red">Selisih Skor Lebar (Opsi R3)</span>` : ""}
+                <div class="mira-meta-label">Skor Reviewer 2 (R2)</div>
+                <div class="mira-meta-val tabular-nums">${escHtml(fmtBima7(activeMetrics.r2_bima))}${activeMetrics.r3_bima != null ? `<div style="font-size:11.5px;margin-top:2px;">R3: ${escHtml(fmtBima7(activeMetrics.r3_bima))}</div>` : ""}</div>
+              </div>
+              <div class="mira-meta-cell">
+                <div class="mira-meta-label">Rata-rata Skor Reviewer</div>
+                <div class="mira-meta-val tabular-nums">
+                  ${escHtml(fmtBima7(activeMetrics.avg_bima))}
+                  ${activeMetrics.wide_spread_alert ? `<span class="badge badge-red" style="margin-left:4px;">Selisih Skor Lebar</span>` : ""}
                 </div>
               </div>
               <div class="mira-meta-cell">
-                <div class="mira-meta-label">Kelengkapan 2/2 Reviewer</div>
-                <div class="mira-meta-val">${escHtml(activeMetrics.completed_reviews_count)}/2 Selesai ${activeMetrics.ready_for_decision ? "(Siap WR I)" : "(Menunggu R2)"}</div>
-              </div>
-              <div class="mira-meta-cell">
-                <div class="mira-meta-label">Target Luaran</div>
-                <div class="mira-meta-val">${escHtml(active.target_output_type)}</div>
+                <div class="mira-meta-label">Kelengkapan Reviewer &amp; Luaran</div>
+                <div class="mira-meta-val">${escHtml(activeMetrics.completed_reviews_count)}/2 Selesai &bull; ${escHtml(active.target_output_type)}</div>
               </div>
             </div>
 
-            ${
-              active.reviewer_notes
-                ? `<div class="alert alert-info" style="margin-bottom:0;font-size:12.5px;"><b>Catatan Reviewer:</b> ${escHtml(active.reviewer_notes)}</div>`
-                : ""
-            }
+            <div style="margin-top:12px;">
+              <div class="mira-meta-label" style="margin-bottom:6px;">Hasil Penilaian Reviewer Lengkap (Anonim)</div>
+              ${
+                activeReviewsList.length === 0
+                  ? `<div style="font-size:12.5px;color:var(--text-muted);">Belum ada rincian borang reviewer masuk.</div>`
+                  : activeReviewsList
+                      .map((rv, rvIdx) => {
+                        const rvBima = rv.bima_score_700 ?? (rv.weighted_score_7 != null ? Number((Number(rv.weighted_score_7) * 100).toFixed(2)) : null);
+                        const critRows = Array.isArray(rv.criteria_scores) ? rv.criteria_scores : [];
+                        return `
+                      <div class="mira-dossier-box" style="margin-bottom:8px;padding:10px 12px;background:var(--bg-canvas);">
+                        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
+                          <b>Reviewer ${rvIdx + 1} (Anonim)</b>
+                          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                            <span class="badge badge-blue">${escHtml(fmtBima7(rvBima))}</span>
+                            <span class="badge badge-slate">Rekomendasi: ${escHtml(rv.recommendation_label || rv.recommendation || "-")}</span>
+                          </div>
+                        </div>
+                        ${
+                          critRows.length > 0
+                            ? `<div class="table-wrap" style="margin-bottom:6px;">
+                                <table class="mira-table">
+                                  <thead><tr><th>Indikator</th><th width="65">Bobot</th><th width="60">Nilai</th><th width="95">Tertimbang</th><th>Catatan Indikator</th></tr></thead>
+                                  <tbody>
+                                    ${critRows
+                                      .map(
+                                        (cr) => `<tr>
+                                          <td><b>${escHtml(cr.label || cr.criterion_code)}</b></td>
+                                          <td class="num-col">${escHtml(cr.weight_percent)}%</td>
+                                          <td class="num-col"><b>${escHtml(cr.raw_score)}/7</b></td>
+                                          <td class="num-col">${escHtml(cr.weighted_score_points ?? Number((Number(cr.raw_score || 0) * Number(cr.weight_percent || 0)).toFixed(2)))}</td>
+                                          <td>${escHtml(cr.note || "-")}</td>
+                                        </tr>`
+                                      )
+                                      .join("")}
+                                  </tbody>
+                                </table>
+                              </div>`
+                            : ""
+                        }
+                        <div style="font-size:12px;color:var(--text-secondary);">
+                          <b>Catatan Umum Reviewer ${rvIdx + 1}:</b> ${escHtml(rv.overall_comment || "-")}
+                        </div>
+                      </div>`;
+                      })
+                      .join("")
+              }
+            </div>
           </div>
 
-          <h3 class="mira-section-heading">${svgIcon("sliders")} Validasi &amp; Penyesuaian Rincian RAB</h3>
-          <div class="table-wrap" style="margin-bottom:14px;">
+          <h3 class="mira-section-heading">${svgIcon("sliders")} Rincian RAB Usulan (Baca-Saja) &amp; Penetapan Total RAB WR I</h3>
+          <div class="table-wrap" style="margin-bottom:12px;">
             <table class="mira-table">
               <thead>
                 <tr>
-                  <th>Kategori &amp; Uraian Item</th>
-                  <th>Vol</th>
-                  <th>Usulan Subtotal</th>
-                  <th width="180">Disetujui WR I (Rp)</th>
+                  <th>Kategori &amp; Uraian Item (Referensi Pengusul)</th>
+                  <th width="110">Vol</th>
+                  <th width="160" style="text-align:right;">Usulan Subtotal (Rp)</th>
                 </tr>
               </thead>
               <tbody>
                 ${
                   (active.rab_items || []).length === 0
-                    ? `<tr><td colspan="4">
-                         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-                           <span>Tidak ada rincian item; sesuaikan total nominal disetujui:</span>
-                           <input type="number" min="0" step="50000" class="form-control table-input-md" id="val-total-direct" aria-label="Nominal disetujui WR I (Rp)" value="${escHtml(totals.approved_total_idr)}" />
-                         </div>
-                       </td></tr>`
+                    ? `<tr><td colspan="3" style="color:var(--text-muted);">Tidak ada rincian item RAB terlampir. Total usulan pengusul: <b>${escHtml(formatIdr(totals.requested_total_idr))}</b>.</td></tr>`
                     : (active.rab_items || [])
                         .map(
-                          (it, idx) => `
+                          (it) => `
                         <tr>
                           <td><b>${escHtml(it.item_name)}</b><div style="font-size:12px;color:var(--text-muted);">${escHtml(it.category)}</div></td>
                           <td>${escHtml(it.volume)} ${escHtml(it.unit)}</td>
-                          <td>${escHtml(formatIdr(it.requested_subtotal_idr))}</td>
-                          <td>
-                            <input
-                              type="number"
-                              min="0"
-                              step="50000"
-                              class="form-control table-input-sm"
-                              id="val-rab-item-${idx}"
-                              aria-label="Nominal disetujui untuk ${escHtml(it.item_name)}"
-                              data-val-rab-idx="${idx}"
-                              value="${escHtml(it.approved_subtotal_idr ?? it.requested_subtotal_idr)}"
-                            />
-                          </td>
+                          <td class="num-col"><b>${escHtml(formatIdr(it.requested_subtotal_idr))}</b></td>
                         </tr>`
                         )
                         .join("")
@@ -1849,20 +2280,42 @@ export function renderValidatorPage(container, ctx) {
             </table>
           </div>
 
+          <div class="mira-dossier-box" style="margin-bottom:12px;">
+            <div class="grid-2" style="align-items:end;">
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="val-total-direct">Total RAB Disetujui WR I (Rp) * &mdash; Maks. Plafon Skema ${escHtml(formatIdr(totals.max_budget_idr))}</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="${escHtml(totals.max_budget_idr)}"
+                  step="50000"
+                  class="form-control"
+                  id="val-total-direct"
+                  aria-label="Total RAB Disetujui WR I (Rp)"
+                  value="${escHtml(totals.approved_total_idr)}"
+                />
+              </div>
+              <div style="font-size:12.5px;color:var(--text-secondary);">
+                Total Diajukan Pengusul: <b>${escHtml(formatIdr(totals.requested_total_idr))}</b><br/>
+                Selisih Penyesuaian: <b>${escHtml(formatIdr(totals.efficiency_delta_idr))}</b>
+              </div>
+            </div>
+          </div>
+
           ${
             totals.over_budget
-              ? `<div class="alert alert-danger" role="alert">Nominal disetujui (${escHtml(formatIdr(totals.approved_total_idr))}) melebihi pagu maksimal skema (${escHtml(formatIdr(totals.max_budget_idr))}). Kurangi item RAB sebelum menyetujui pendanaan.</div>`
+              ? `<div class="alert alert-danger" role="alert">Total RAB disetujui (${escHtml(formatIdr(totals.approved_total_idr))}) melebihi plafon maksimal skema (${escHtml(formatIdr(totals.max_budget_idr))}). Kurangi Total RAB sebelum menyetujui pendanaan.</div>`
               : ""
           }
 
           <div class="grid-2" style="margin-bottom:12px;">
             <div class="form-group" style="margin-bottom:0;">
-              <label class="form-label" for="val-contract-number">Nomor SK / Kontrak Hibah (Opsional)</label>
+              <label class="form-label" for="val-contract-number">Nomor SK Pendanaan (Opsional)</label>
               <input type="text" class="form-control" id="val-contract-number" value="${escHtml(active.contract_number)}" placeholder="Diisi WR I atau Admin LP2M (mis. SK-LP2M/2026/...)" />
             </div>
             <div class="form-group" style="margin-bottom:0;">
               <label class="form-label" for="val-notes">Catatan Keputusan WR I (Wajib bila Tolak)</label>
-              <input type="text" class="form-control" id="val-notes" value="${escHtml(active.decision_note)}" placeholder="Catatan persetujuan pagu RAB atau alasan penolakan..." />
+              <input type="text" class="form-control" id="val-notes" value="${escHtml(active.decision_note)}" placeholder="Catatan penyesuaian Total RAB atau alasan penolakan..." />
             </div>
           </div>
 
@@ -1872,54 +2325,12 @@ export function renderValidatorPage(container, ctx) {
               : ""
           }
 
-          <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:18px;">
+          <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:8px;">
             <button type="button" class="btn btn-danger btn-sm" id="btn-val-reject-funding" ${!activeMetrics.ready_for_decision || active.workflow_state === "rejected" ? "disabled" : ""}>${svgIcon("x")} Tolak Usulan</button>
             <button type="button" class="btn btn-primary btn-sm" id="btn-val-approve-funding" ${!activeMetrics.ready_for_decision || totals.over_budget || totals.approved_total_idr <= 0 ? "disabled" : ""}>${svgIcon("check-circle")} Setujui Didanai</button>
           </div>
-
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-            <h3 class="mira-section-heading" style="margin:0;">${svgIcon("zap")} Rincian Termin Pendanaan 70% / 30%</h3>
-          </div>
-
-          <div class="table-wrap" style="margin-bottom:14px;">
-            <table class="mira-table">
-              <thead><tr><th>Termin &amp; Syarat</th><th>Nominal</th><th>Status</th><th>No. Ref. Transfer</th><th style="text-align:right;">Aksi</th></tr></thead>
-              <tbody>
-                ${(active.disbursements || [])
-                  .map((d, dIdx) => {
-                    const gate = canApproveTerminDisbursement(active, d.sequence);
-                    const isDone = d.status === "disbursed" || d.status === "approved";
-                    return `
-                    <tr>
-                      <td><b>${escHtml(d.stage_label)}</b><div style="font-size:12px;color:var(--text-muted);">${escHtml(d.condition_notes || "")}</div></td>
-                      <td><b>${escHtml(formatIdr(d.amount))}</b></td>
-                      <td><span class="badge ${isDone ? "badge-green" : gate.ok ? "badge-blue" : "badge-gold"}">${escHtml(formatDisbStatusLabel(d.status))}</span></td>
-                      <td>
-                        <input
-                          type="text"
-                          class="form-control table-input-sm"
-                          id="val-trf-${dIdx}"
-                          aria-label="Nomor referensi transfer ${escHtml(d.stage_label)}"
-                          data-val-trf="${dIdx}"
-                          value="${escHtml(d.transfer_reference || "")}"
-                          placeholder="TRF-2026-..."
-                        />
-                      </td>
-                      <td style="text-align:right;">
-                        <button
-                          type="button"
-                          class="btn btn-sm ${gate.ok ? "btn-primary" : "btn-outline"}"
-                          data-val-disb-idx="${dIdx}"
-                          ${!gate.ok || isDone ? "disabled" : ""}
-                          title="${escHtml(gate.reason || "Setujui pencairan termin")}"
-                        >${isDone ? "Disetujui" : "Setujui Cair"}</button>
-                      </td>
-                    </tr>`;
-                  })
-                  .join("")}
-              </tbody>
-            </table>
-          </div>
+          `
+          }
         </div>
       </div>
     </div>
@@ -1943,48 +2354,29 @@ export function renderValidatorPage(container, ctx) {
 
   container.querySelectorAll("[data-val-pick]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      vs.selectedId = btn.getAttribute("data-val-pick");
+      vs.selectedId = btn.getAttribute("data-val-pick") || "";
+      vs._clearedEmpty = false;
       rerender();
     });
   });
 
-  container.querySelectorAll("[data-val-rab-idx]").forEach((inp) => {
-    inp.addEventListener("change", (e) => {
-      const idx = Number(inp.getAttribute("data-val-rab-idx"));
-      if (active.rab_items[idx]) {
-        active.rab_items[idx].approved_subtotal_idr = Math.max(0, Math.round(Number(e.target.value || 0)));
-        const nextTot = computeValidatorTotals(active);
-        active.approved_total_idr = nextTot.approved_total_idr;
-        persistEntry(active);
-        rerender();
-      }
-    });
-  });
-
   container.querySelector("#val-total-direct")?.addEventListener("change", (e) => {
+    if (!active) return;
     active.approved_total_idr = Math.max(0, Math.round(Number(e.target.value || 0)));
     persistEntry(active);
     rerender();
   });
 
   container.querySelector("#val-contract-number")?.addEventListener("input", (e) => {
-    active.contract_number = e.target.value;
+    if (active) active.contract_number = e.target.value;
   });
 
   container.querySelector("#val-notes")?.addEventListener("input", (e) => {
-    active.decision_note = e.target.value;
-  });
-
-  container.querySelectorAll("[data-val-trf]").forEach((inp) => {
-    inp.addEventListener("input", (e) => {
-      const dIdx = Number(inp.getAttribute("data-val-trf"));
-      if (active.disbursements[dIdx]) {
-        active.disbursements[dIdx].transfer_reference = e.target.value;
-      }
-    });
+    if (active) active.decision_note = e.target.value;
   });
 
   const executeFundingDecision = async (decision) => {
+    if (!active) return;
     try {
       const nextState = decision === "funded" ? "funded" : "rejected";
       active.workflow_state = nextState;
@@ -2016,20 +2408,18 @@ export function renderValidatorPage(container, ctx) {
       }
       await syncWorkflowToLocalServer("/api/local/save-validator-decision", payload);
 
-      // Clear active form inputs and advance to next pending validation item
       const decidedId = active.submission_id;
       active.decision_note = "";
       active.contract_number = "";
       const nextPending = Object.values(vs.entriesById).find(
-        (it) => it.submission_id !== decidedId && ["blind_review", "review_completed"].includes(String(it.workflow_state || ""))
+        (it) => it.submission_id !== decidedId && ["blind_review", "review_completed"].includes(String(it.workflow_state || "").toLowerCase())
       );
-      if (nextPending) {
-        vs.selectedId = nextPending.submission_id;
-      }
+      vs.selectedId = nextPending ? nextPending.submission_id : "";
+      vs._clearedEmpty = !nextPending;
 
       onToast(
         decision === "funded"
-          ? `Usulan ditetapkan DIDANAI (${formatIdr(payload.approved_total_idr)}) — Timeline Dosen & Rekap LP2M langsung diperbarui.`
+          ? `Usulan ditetapkan DIDANAI (${formatIdr(payload.approved_total_idr)}) — Timeline Dosen & Rekap Admin LP2M langsung diperbarui.`
           : "Usulan ditetapkan DITOLAK oleh WR I — status langsung diperbarui."
       );
       rerender();
@@ -2039,11 +2429,12 @@ export function renderValidatorPage(container, ctx) {
   };
 
   container.querySelector("#btn-val-approve-funding")?.addEventListener("click", (e) => {
+    if (!active) return;
     const curTot = computeValidatorTotals(active);
     if (typeof openConfirmModal === "function") {
       openConfirmModal({
         title: "Konfirmasi Persetujuan Pendanaan (WR I)",
-        message: `Tetapkan usulan "${active.title}" sebagai DIDANAI sebesar ${formatIdr(curTot.approved_total_idr)} (Termin 1: ${formatIdr(curTot.termin_1_amount_idr)} / Termin 2: ${formatIdr(curTot.termin_2_amount_idr)})?`,
+        message: `Tetapkan usulan "${active.title}" sebagai DIDANAI dengan Total RAB sebesar ${formatIdr(curTot.approved_total_idr)}?`,
         confirmLabel: "Ya, Setujui Didanai",
         confirmVariant: "primary",
         triggerEl: e.currentTarget,
@@ -2055,6 +2446,7 @@ export function renderValidatorPage(container, ctx) {
   });
 
   container.querySelector("#btn-val-reject-funding")?.addEventListener("click", (e) => {
+    if (!active) return;
     if (!String(active.decision_note || "").trim()) {
       onToast("Isi Catatan Keputusan WR I sebagai alasan penolakan terlebih dahulu.", true);
       container.querySelector("#val-notes")?.focus();
@@ -2072,38 +2464,5 @@ export function renderValidatorPage(container, ctx) {
     } else {
       executeFundingDecision("rejected");
     }
-  });
-
-  container.querySelectorAll("[data-val-disb-idx]").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      const dIdx = Number(btn.getAttribute("data-val-disb-idx"));
-      const d = active.disbursements[dIdx];
-      if (!d) return;
-      const gate = canApproveTerminDisbursement(active, d.sequence);
-      if (!gate.ok) {
-        onToast(gate.reason, true);
-        return;
-      }
-      const approveTermin = async () => {
-        d.status = String(d.transfer_reference || "").trim() ? "disbursed" : "approved";
-        persistEntry(active);
-        const payload = buildValidatorDecisionPayload(active, lecturer.profile, "disbursement");
-        await syncWorkflowToLocalServer("/api/local/save-validator-decision", payload);
-        onToast(`${d.stage_label} (${formatIdr(d.amount)}) berhasil disetujui.`);
-        rerender();
-      };
-      if (typeof openConfirmModal === "function") {
-        openConfirmModal({
-          title: `Konfirmasi Persetujuan ${d.stage_label}`,
-          message: `Setujui pencairan ${d.stage_label} sebesar ${formatIdr(d.amount)}?`,
-          confirmLabel: "Ya, Setujui Pencairan",
-          confirmVariant: "primary",
-          triggerEl: e.currentTarget,
-          onConfirm: approveTermin,
-        });
-      } else {
-        approveTermin();
-      }
-    });
   });
 }

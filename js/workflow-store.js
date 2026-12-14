@@ -5,6 +5,8 @@
 
 export const CYCLE_SCHEDULE_STORAGE_KEY = "mira_cycle_schedule_v1";
 export const WORKFLOW_SUBMISSIONS_STORAGE_KEY = "mira_workflow_submissions_v1";
+export const CUSTOM_RUBRICS_STORAGE_KEY = "mira_custom_rubrics_v1";
+export const REVIEWER_DECREES_STORAGE_KEY = "mira_reviewer_decrees_v1";
 
 export const SDG_OPTIONS = [
   "SDG 1 - Tanpa Kemiskinan",
@@ -101,7 +103,10 @@ export const CYCLE_PHASE_META = [
 
 export const DEFAULT_CYCLE_SCHEDULE = {
   schema_version: "1.0",
+  period_id: "003",
   academic_year: "2026/2027",
+  period_start: "2026-09-01",
+  period_end: "2027-06-15",
   mode: "calendar", // "calendar" | "override"
   override_phase: "submission",
   updated_at: "2026-09-01T00:00:00Z",
@@ -222,12 +227,16 @@ export function normalizeCycleSchedule(raw = {}) {
       label: String(ov.label || def.label || meta.label).trim(),
     };
   }
-  const mode = String(src.mode || "").trim().toLowerCase() === "override" ? "override" : "calendar";
+  const rawMode = String(src.mode || "").trim().toLowerCase();
+  const mode = rawMode === "override" ? "override" : rawMode === "calendar" ? "calendar" : "auto";
   const validKeys = new Set(CYCLE_PHASE_META.map((m) => m.key));
   const overridePhase = validKeys.has(src.override_phase) ? src.override_phase : "submission";
   return {
     schema_version: "1.0",
+    period_id: String(src.period_id || DEFAULT_CYCLE_SCHEDULE.period_id).trim(),
     academic_year: String(src.academic_year || DEFAULT_CYCLE_SCHEDULE.academic_year).trim(),
+    period_start: String(src.period_start || phases.submission?.start || DEFAULT_CYCLE_SCHEDULE.period_start).trim(),
+    period_end: String(src.period_end || phases.final_report_t2?.end || DEFAULT_CYCLE_SCHEDULE.period_end).trim(),
     mode,
     override_phase: overridePhase,
     updated_at: String(src.updated_at || DEFAULT_CYCLE_SCHEDULE.updated_at).trim(),
@@ -289,7 +298,9 @@ export function resolveActiveScheduleGates(schedule, nowDate = new Date()) {
       activePhaseIndex = matchedIdx;
       activePhaseKey = meta.key;
       activePhaseLabel = norm.phases[meta.key]?.label || meta.label;
-      submissionWindowOpen = activePhaseKey === "submission";
+      const subWin = norm.phases.submission;
+      const subInRange = Boolean(subWin?.start && subWin?.end && todayIso >= subWin.start && todayIso <= subWin.end);
+      submissionWindowOpen = activePhaseKey === "submission" || subInRange;
     } else {
       const firstStart = norm.phases[CYCLE_PHASE_META[0].key]?.start || "";
       const lastMeta = CYCLE_PHASE_META[CYCLE_PHASE_META.length - 1];
@@ -418,6 +429,24 @@ function computeBimaScoreFromReview(review = {}) {
   return 0;
 }
 
+function computeStageReviewSummary(reviews = [], stage = "monev") {
+  const target = String(stage || "proposal").trim().toLowerCase() || "proposal";
+  const byReviewer = new Map();
+  let idx = 0;
+  for (const r of Array.isArray(reviews) ? reviews : []) {
+    if (!r || typeof r !== "object") continue;
+    const rStage = String(r.stage || "proposal").trim().toLowerCase() || "proposal";
+    if (rStage !== target) continue;
+    const rk = String(r.reviewer_key || r.reviewer?.key || r.reviewer_slot || "").trim() || `idx_${idx}`;
+    byReviewer.set(rk, computeBimaScoreFromReview(r));
+    idx += 1;
+  }
+  const scores = Array.from(byReviewer.values());
+  if (scores.length === 0) return { count: 0, avg: null };
+  const avg = Number((scores.reduce((acc, v) => acc + v, 0) / scores.length).toFixed(2));
+  return { count: scores.length, avg };
+}
+
 export function normalizeWorkflowSubmissionRecord(raw = {}) {
   const unwrapped = raw?.proposal && typeof raw.proposal === "object" ? raw.proposal : raw || {};
   const clean = stripPii(unwrapped);
@@ -438,11 +467,15 @@ export function normalizeWorkflowSubmissionRecord(raw = {}) {
   const blindCode = String(clean.blind_code || "").trim() || generateBlindCode(submissionId);
   const coLecturers = normalizeCoLecturers(clean.co_lecturers);
   const reviews = Array.isArray(clean.reviews) ? clean.reviews.map((r) => ({ ...r })) : [];
+  const monevSum = computeStageReviewSummary(reviews, "monev");
+  const semhasSum = computeStageReviewSummary(reviews, "semhas");
 
   const contractObj = clean.contract && typeof clean.contract === "object" ? clean.contract : {};
   const skNumber = String(clean.sk_number ?? contractObj.sk_number ?? "").trim();
   const contractNumber = String(clean.contract_number ?? contractObj.contract_number ?? "").trim();
   const skDate = String(clean.sk_date ?? contractObj.sk_date ?? "").trim();
+  const stNumber = String(clean.st_number ?? contractObj.st_number ?? "").trim();
+  const stDate = String(clean.st_date ?? contractObj.st_date ?? "").trim();
   const t1Status = String(clean.t1_status ?? contractObj.t1_status ?? "pending").trim();
   const t1ProofUrl = String(clean.t1_proof_url ?? contractObj.t1_proof_url ?? "").trim();
   const t1TransferDate = String(clean.t1_transfer_date ?? contractObj.t1_transfer_date ?? "").trim();
@@ -468,14 +501,24 @@ export function normalizeWorkflowSubmissionRecord(raw = {}) {
     workflow_state: String(clean.workflow_state || "submitted").trim(),
     co_lecturers: coLecturers,
     assigned_reviewers: Array.isArray(clean.assigned_reviewers) ? clean.assigned_reviewers.filter(Boolean) : [],
+    assigned_reviewers_by_stage:
+      clean.assigned_reviewers_by_stage && typeof clean.assigned_reviewers_by_stage === "object"
+        ? clean.assigned_reviewers_by_stage
+        : {},
     reviews,
     r1_score: clean.r1_score ?? null,
     r2_score: clean.r2_score ?? null,
     r3_score: clean.r3_score ?? null,
     average_score: clean.average_score ?? null,
+    monev_reviews_count: monevSum.count,
+    monev_avg_score: monevSum.avg,
+    semhas_reviews_count: semhasSum.count,
+    semhas_avg_score: semhasSum.avg,
     sk_number: skNumber,
     contract_number: contractNumber,
     sk_date: skDate,
+    st_number: stNumber,
+    st_date: stDate,
     t1_status: t1Status,
     t1_proof_url: t1ProofUrl,
     t1_transfer_date: t1TransferDate,
@@ -486,6 +529,8 @@ export function normalizeWorkflowSubmissionRecord(raw = {}) {
       sk_number: skNumber,
       contract_number: contractNumber,
       sk_date: skDate,
+      st_number: stNumber,
+      st_date: stDate,
       t1_status: t1Status,
       t1_proof_url: t1ProofUrl,
       t1_transfer_date: t1TransferDate,
@@ -698,10 +743,15 @@ export function applyDeskEvalToSubmission(
   const checklist = deskEvalData.checklist && typeof deskEvalData.checklist === "object" ? deskEvalData.checklist : {};
 
   const sub = list[idx];
+  const nextByStage = {
+    ...(sub.assigned_reviewers_by_stage || {}),
+    ...(assignedReviewers.length > 0 ? { proposal: assignedReviewers } : {}),
+  };
   const updated = normalizeWorkflowSubmissionRecord({
     ...sub,
     workflow_state: nextState,
     assigned_reviewers: assignedReviewers.length > 0 ? assignedReviewers : sub.assigned_reviewers,
+    assigned_reviewers_by_stage: nextByStage,
     revision_due_at: revisionDueAt,
     revision_notes: decision === "returned_for_revision" ? notes : "",
     administrative_status: decision,
@@ -755,7 +805,9 @@ export function applyReviewToSubmission(
 
   const reviews = Array.isArray(sub.reviews) ? [...sub.reviews] : [];
   const revIdx = reviews.findIndex(
-    (r) => String(r.reviewer_key || "").trim() === reviewerKey && String(r.stage || "proposal").toLowerCase() === stage
+    (r) =>
+      String(r.reviewer_key || r.reviewer?.key || "").trim() === reviewerKey &&
+      String(r.stage || "proposal").toLowerCase() === stage
   );
   if (revIdx >= 0) {
     reviews[revIdx] = { ...reviews[revIdx], ...nextReview };
@@ -774,8 +826,7 @@ export function applyReviewToSubmission(
     const proposalByReviewer = new Map();
     for (const r of reviews) {
       if (String(r.stage || "proposal").toLowerCase() !== "proposal") continue;
-      const rk = String(r.reviewer_key || "").trim();
-      if (!rk) continue;
+      const rk = String(r.reviewer_key || r.reviewer?.key || "").trim() || `idx_${proposalByReviewer.size}`;
       proposalByReviewer.set(rk, computeBimaScoreFromReview(r));
     }
     const distinctScores = Array.from(proposalByReviewer.values());
@@ -792,6 +843,9 @@ export function applyReviewToSubmission(
     }
   }
 
+  const monevSum = computeStageReviewSummary(reviews, "monev");
+  const semhasSum = computeStageReviewSummary(reviews, "semhas");
+
   const updated = normalizeWorkflowSubmissionRecord({
     ...sub,
     reviews,
@@ -800,6 +854,10 @@ export function applyReviewToSubmission(
     r3_score: r3,
     average_score: avgScore,
     completed_reviews_count: completedReviewsCount,
+    monev_reviews_count: monevSum.count,
+    monev_avg_score: monevSum.avg,
+    semhas_reviews_count: semhasSum.count,
+    semhas_avg_score: semhasSum.avg,
     workflow_state: nextState,
     updated_at: nowIso,
   });
@@ -885,6 +943,8 @@ export function applyContractDisbursementToSubmission(
   const skNumber = String(contractData.sk_number ?? sub.sk_number ?? "").trim();
   const contractNumber = String(contractData.contract_number ?? sub.contract_number ?? "").trim();
   const skDate = String(contractData.sk_date ?? sub.sk_date ?? "").trim();
+  const stNumber = String(contractData.st_number ?? sub.st_number ?? "").trim();
+  const stDate = String(contractData.st_date ?? sub.st_date ?? "").trim();
   const t1Status = String(contractData.t1_status ?? sub.t1_status ?? "pending").trim();
   const t1ProofUrl = String(contractData.t1_proof_url ?? sub.t1_proof_url ?? "").trim();
   const t1TransferDate = String(contractData.t1_transfer_date ?? sub.t1_transfer_date ?? "").trim();
@@ -895,8 +955,12 @@ export function applyContractDisbursementToSubmission(
   let nextState = sub.workflow_state || "funded";
   if (contractData.workflow_state) {
     nextState = String(contractData.workflow_state).trim();
-  } else if (t2Status === "disbursed" && ["final_report", "output_verified"].includes(nextState)) {
-    nextState = "output_verified";
+  } else if (t2Status === "disbursed" && ["monev", "semhas", "final_report", "output_verified", "disbursed_t2", "closed"].includes(nextState)) {
+    nextState = "closed";
+  } else if (t1Status === "disbursed" && ["funded", "contracted", "contract_signed"].includes(nextState)) {
+    nextState = "disbursed_t1";
+  } else if ((skNumber || contractNumber || stNumber) && nextState === "funded") {
+    nextState = "contracted";
   }
 
   const updated = normalizeWorkflowSubmissionRecord({
@@ -905,6 +969,8 @@ export function applyContractDisbursementToSubmission(
     sk_number: skNumber,
     contract_number: contractNumber,
     sk_date: skDate,
+    st_number: stNumber,
+    st_date: stDate,
     t1_status: t1Status,
     t1_proof_url: t1ProofUrl,
     t1_transfer_date: t1TransferDate,
@@ -915,6 +981,8 @@ export function applyContractDisbursementToSubmission(
       sk_number: skNumber,
       contract_number: contractNumber,
       sk_date: skDate,
+      st_number: stNumber,
+      st_date: stDate,
       t1_status: t1Status,
       t1_proof_url: t1ProofUrl,
       t1_transfer_date: t1TransferDate,
@@ -933,15 +1001,115 @@ export function applyContractDisbursementToSubmission(
 
 const EXECUTION_STATE_RANK = {
   funded: 1,
-  contract_signed: 1,
+  contracted: 2,
+  contract_signed: 2,
+  disbursed_t1: 2,
   execution: 2,
   progress_report: 3,
   monev: 4,
   semhas: 5,
   final_report: 6,
   output_verified: 7,
+  disbursed_t2: 8,
   closed: 8,
 };
+
+export function applyStageReviewersToSubmission(
+  submissionId,
+  stage = "proposal",
+  reviewerKeys = [],
+  catalog = null,
+  storage = globalThis.localStorage
+) {
+  const list = loadWorkflowSubmissions(catalog, storage);
+  const idx = findSubmissionIndex(list, submissionId);
+  if (idx < 0) {
+    throw new Error(`Usulan dengan ID '${submissionId}' tidak ditemukan.`);
+  }
+  const cleanStage = String(stage || "proposal").trim().toLowerCase();
+  if (!["proposal", "monev", "semhas"].includes(cleanStage)) {
+    throw new Error(`Tahap review tidak valid: '${stage}'.`);
+  }
+  const cleanKeys = Array.from(
+    new Set((Array.isArray(reviewerKeys) ? reviewerKeys : []).map((k) => String(k || "").trim()).filter(Boolean))
+  );
+  const sub = list[idx];
+  const nextByStage = {
+    ...(sub.assigned_reviewers_by_stage || {}),
+    [cleanStage]: cleanKeys,
+  };
+  const updated = normalizeWorkflowSubmissionRecord({
+    ...sub,
+    assigned_reviewers_by_stage: nextByStage,
+    assigned_reviewers: cleanStage === "proposal" ? cleanKeys : sub.assigned_reviewers,
+    updated_at: new Date().toISOString(),
+  });
+  list[idx] = updated;
+  saveWorkflowSubmissions(list, storage);
+  return updated;
+}
+
+export function loadCustomRubrics(catalog = null, storage = globalThis.localStorage) {
+  const catRaw = catalog?.custom_rubrics || null;
+  const localRaw = readJsonStorage(CUSTOM_RUBRICS_STORAGE_KEY, null, storage);
+  if (localRaw && typeof localRaw === "object" && localRaw.stages) {
+    if (!catRaw || !catRaw.stages) return localRaw;
+    return parseIsoMs(localRaw.updated_at) >= parseIsoMs(catRaw.updated_at) ? localRaw : catRaw;
+  }
+  return catRaw && typeof catRaw === "object" ? catRaw : { schema_version: "1.0", updated_at: "", stages: {} };
+}
+
+export function saveCustomRubrics(rubricsObj, storage = globalThis.localStorage) {
+  const next = {
+    schema_version: "1.0",
+    updated_at: new Date().toISOString(),
+    stages: stripPii(rubricsObj?.stages && typeof rubricsObj.stages === "object" ? rubricsObj.stages : rubricsObj || {}),
+  };
+  writeJsonStorage(CUSTOM_RUBRICS_STORAGE_KEY, next, storage);
+  return next;
+}
+
+export function loadReviewerDecrees(catalog = null, storage = globalThis.localStorage) {
+  const fallback = {
+    schema_version: "1.0",
+    updated_at: "",
+    reviewer_focus: {},
+    processes: {
+      proposal: { sk_number: "", sk_date: "", st_number: "", st_date: "", activity_date_range: "", activity_time: "08.00 WIB - Selesai", execution_mode: "Online", scheme_note: "Penilaian Proposal Hibah Internal", reviewer_keys: [] },
+      monev: { sk_number: "", sk_date: "", st_number: "", st_date: "", activity_date_range: "", activity_time: "08.00 WIB - Selesai", execution_mode: "Online", scheme_note: "Monitoring dan Evaluasi (Monev) Hibah Internal", reviewer_keys: [] },
+      semhas: { sk_number: "", sk_date: "", st_number: "", st_date: "", activity_date_range: "", activity_time: "08.00 WIB - Selesai", execution_mode: "Online", scheme_note: "Seminar Hasil (Semhas) Hibah Internal", reviewer_keys: [] },
+    },
+  };
+  const catRaw = catalog?.reviewer_decrees || null;
+  const localRaw = readJsonStorage(REVIEWER_DECREES_STORAGE_KEY, null, storage);
+  let chosen = fallback;
+  if (localRaw && typeof localRaw === "object" && localRaw.processes) {
+    chosen = catRaw && catRaw.processes && parseIsoMs(catRaw.updated_at) > parseIsoMs(localRaw.updated_at) ? catRaw : localRaw;
+  } else if (catRaw && typeof catRaw === "object" && catRaw.processes) {
+    chosen = catRaw;
+  }
+  return {
+    schema_version: "1.0",
+    updated_at: String(chosen.updated_at || ""),
+    reviewer_focus: chosen.reviewer_focus && typeof chosen.reviewer_focus === "object" ? { ...chosen.reviewer_focus } : {},
+    processes: {
+      proposal: { ...fallback.processes.proposal, ...(chosen.processes?.proposal || {}) },
+      monev: { ...fallback.processes.monev, ...(chosen.processes?.monev || {}) },
+      semhas: { ...fallback.processes.semhas, ...(chosen.processes?.semhas || {}) },
+    },
+  };
+}
+
+export function saveReviewerDecrees(decreesObj, storage = globalThis.localStorage) {
+  const next = stripPii({
+    schema_version: "1.0",
+    updated_at: new Date().toISOString(),
+    reviewer_focus: decreesObj?.reviewer_focus || {},
+    processes: decreesObj?.processes || {},
+  });
+  writeJsonStorage(REVIEWER_DECREES_STORAGE_KEY, next, storage);
+  return next;
+}
 
 export function applyExecutionProgressToSubmission(
   submissionId,
