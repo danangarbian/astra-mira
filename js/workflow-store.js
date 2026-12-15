@@ -187,7 +187,10 @@ function writeJsonStorage(key, value, storage = globalThis.localStorage) {
   try {
     storage.setItem(key, JSON.stringify(value));
     return true;
-  } catch {
+  } catch (err) {
+    if (typeof console !== "undefined" && console.warn) {
+      console.warn(`[MIRA] Gagal menyimpan '${key}' ke localStorage:`, err?.message || err);
+    }
     return false;
   }
 }
@@ -866,6 +869,24 @@ export function returnProposalToDraft(
   return updated;
 }
 
+export function canEvaluateDeskEval(sub) {
+  if (!sub || typeof sub !== "object") {
+    return { ok: false, reason: "Usulan tidak ditemukan." };
+  }
+  const wf = String(sub.workflow_state || "submitted").trim().toLowerCase();
+  const reviews = Array.isArray(sub.reviews) ? sub.reviews : [];
+  const hasValidatorDecision = Boolean(
+    sub.validator_decision && (sub.validator_decision.decision_status || sub.validator_decision.action)
+  );
+  if (reviews.length > 0 || hasValidatorDecision || REVIEW_OR_LATER_PROPOSAL_STATES.has(wf) || !PRE_REVIEW_RETURNABLE_STATES.has(wf)) {
+    return {
+      ok: false,
+      reason: `Desk Evaluation sudah selesai/terkunci karena usulan berada pada tahap '${wf || "review"}'.`,
+    };
+  }
+  return { ok: true, reason: "" };
+}
+
 export function applyDeskEvalToSubmission(
   submissionId,
   deskEvalData = {},
@@ -897,6 +918,12 @@ export function applyDeskEvalToSubmission(
     throw new Error(`Keputusan desk eval tidak valid: '${rawDec}'.`);
   }
 
+  const sub = list[idx];
+  const deGate = canEvaluateDeskEval(sub);
+  if (!deGate.ok) {
+    throw new Error(deGate.reason);
+  }
+
   const nextState =
     decision === "draft"
       ? "draft"
@@ -915,7 +942,6 @@ export function applyDeskEvalToSubmission(
   const rawList = (Array.isArray(rawReviewers) ? rawReviewers : []).map((k) => String(k || "").trim()).filter(Boolean);
   const assignedReviewers = Array.from(new Set(rawList));
 
-  const sub = list[idx];
   const notes = String(deskEvalData.notes || deskEvalData.revision_notes || deskEvalData.comment || "").trim();
 
   if (decision === "returned_for_revision" || decision === "draft") {
@@ -1265,7 +1291,11 @@ export function applyStageReviewersToSubmission(
   }
   const rawClean = (Array.isArray(reviewerKeys) ? reviewerKeys : []).map((k) => String(k || "").trim()).filter(Boolean);
   const cleanKeys = Array.from(new Set(rawClean));
-  if (rawClean.length !== cleanKeys.length || cleanKeys.length < 2) {
+  const minRequired = cleanStage === "proposal" ? 2 : 1;
+  if (rawClean.length !== cleanKeys.length || cleanKeys.length < minRequired) {
+    if (minRequired === 1) {
+      throw new Error(`Plotting Reviewer tahap '${cleanStage}' wajib memilih 1 Reviewer.`);
+    }
     throw new Error(`Plotting Reviewer tahap '${cleanStage}' wajib memilih minimal 2 Reviewer berbeda (R1 ≠ R2).`);
   }
   const sub = list[idx];

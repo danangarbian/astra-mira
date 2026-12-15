@@ -5,6 +5,9 @@
  */
 
 import {
+  openPrintableContractWindow,
+  openPrintableSkWindow,
+  openPrintableStPenelitianWindow,
   renderAdminExecutionMatrix,
   renderAdminPage,
   renderAdminProposalsHub,
@@ -18,6 +21,7 @@ import { loadCustomOutputLinks, renderOutputLinkerPage } from "./output-linker.j
 import { renderPasswordManagerPage } from "./password-manager.js";
 import {
   bindCoLecturerInvitationHandlers,
+  bindPdfOpenHandlers,
   combineQuotaProposals,
   computeCallQuotaUsage,
   createEmptyProposalDraft,
@@ -121,6 +125,9 @@ const appState = {
   lanMode: false,
   rawLecturer: null,
   lastHydratedDigest: "",
+  scrollToRapor: false,
+  _hydrateSeq: 0,
+  _lastLocalMutationMs: 0,
 };
 
 export function resolveMenuFromHash(hashStr = "") {
@@ -375,21 +382,27 @@ async function hydrateWorkflowFromLocalServer(forceRefresh = false) {
     markWorkflowSubmissionsServerAuthoritative(false);
     return false;
   }
+  const mySeq = (appState._hydrateSeq = Number(appState._hydrateSeq || 0) + 1);
+  const startMutationMs = Number(appState._lastLocalMutationMs || 0);
   try {
     const isAdm = authAdapter.isAuthenticated() && authAdapter.isAdmin();
     const myKey = String(appState.lecturer?.profile?.key || "").trim();
     const curHash = String(globalThis.location?.hash || "").toLowerCase();
+    let explicitBlindRole = "";
     let wfUrl = "/api/local/workflow-state?role=guest";
     if (isAdm) {
+      explicitBlindRole = "admin";
       wfUrl = "/api/local/workflow-state?role=admin";
     } else if (myKey) {
-      const explicitBlindRole =
+      explicitBlindRole =
         curHash.startsWith("#/penilaian") || curHash.startsWith("#/reviewer")
           ? "reviewer"
-          : curHash.startsWith("#/validasi-review")
+          : curHash.startsWith("#/validasi-review") || curHash.startsWith("#/validator")
             ? "validator"
             : "lecturer";
       wfUrl = `/api/local/workflow-state?role=${encodeURIComponent(explicitBlindRole)}&viewer_key=${encodeURIComponent(myKey)}`;
+    } else {
+      explicitBlindRole = "guest";
     }
     const resp = await globalThis.fetch(wfUrl, { cache: "no-store" });
     if (!resp.ok) {
@@ -417,6 +430,12 @@ async function hydrateWorkflowFromLocalServer(forceRefresh = false) {
       uatResetApplied = true;
     }
 
+    // Bug #10 guard: jangan timpa state lokal jika ada mutasi lokal lebih baru saat request berlangsung
+    // atau jika sesi masih 'guest' (belum terautentikasi), karena endpoint guest mengembalikan payload blind.
+    const mutationOccurredDuringFetch =
+      startMutationMs !== Number(appState._lastLocalMutationMs || 0) ||
+      (mySeq < Number(appState._hydrateSeq || 0) && !forceRefresh);
+
     const digest = JSON.stringify({
       s: Array.isArray(data.submissions) ? data.submissions : null,
       sc: data.schedule || null,
@@ -428,12 +447,41 @@ async function hydrateWorkflowFromLocalServer(forceRefresh = false) {
     const changed = forceRefresh || uatResetApplied || digest !== appState.lastHydratedDigest;
     appState.lastHydratedDigest = digest;
 
-    if (Array.isArray(data.submissions)) {
+    if (Array.isArray(data.submissions) && !mutationOccurredDuringFetch && explicitBlindRole !== "guest") {
       if (appState.catalog && Array.isArray(appState.catalog.workflow_submissions)) {
         appState.catalog.workflow_submissions = [];
       }
       markWorkflowSubmissionsServerAuthoritative(true);
-      saveWorkflowSubmissions(data.submissions);
+      if (explicitBlindRole === "reviewer" || explicitBlindRole === "validator") {
+        // Saat mode blind reviewer/validator, server menyamarkan leader/co_lecturers seluruh usulan.
+        // Pertahankan identitas kepemilikan lokal yang sudah ada agar tab Dosen Pengusul tidak kehilangan data.
+        const existingLocal = loadWorkflowSubmissions(appState.catalog);
+        const existingById = new Map(
+          (Array.isArray(existingLocal) ? existingLocal : [])
+            .filter((x) => x && x.submission_id)
+            .map((x) => [x.submission_id, x])
+        );
+        const mergedSubmissions = data.submissions.map((srvSub) => {
+          const prev = srvSub?.submission_id ? existingById.get(srvSub.submission_id) : null;
+          if (!prev || (!prev.leader && !(prev.co_lecturers || []).length)) return srvSub;
+          return {
+            ...srvSub,
+            leader: prev.leader,
+            co_lecturers: Array.isArray(prev.co_lecturers) ? prev.co_lecturers : srvSub.co_lecturers,
+            students: Array.isArray(prev.students) && prev.students.length > 0 ? prev.students : srvSub.students,
+            faculty: prev.faculty || srvSub.faculty || "",
+            prodi: prev.prodi || srvSub.prodi || "",
+            commitment_pdf_url: prev.commitment_pdf_url || srvSub.commitment_pdf_url || "",
+            commitment_pdf_name: prev.commitment_pdf_name || srvSub.commitment_pdf_name || "",
+            partner_name: prev.partner_name || srvSub.partner_name || "",
+            partner_statement_url: prev.partner_statement_url || srvSub.partner_statement_url || "",
+            partner_statement_name: prev.partner_statement_name || srvSub.partner_statement_name || "",
+          };
+        });
+        saveWorkflowSubmissions(mergedSubmissions);
+      } else {
+        saveWorkflowSubmissions(data.submissions);
+      }
     }
     if (data.schedule && typeof data.schedule === "object") {
       saveCycleSchedule(data.schedule);
@@ -1143,6 +1191,7 @@ export function renderDashboardPage(container, overrideCtx = null) {
     btn.addEventListener("click", () => {
       appState.selectedRaporSubId = btn.getAttribute("data-dash-view-rapor");
       appState.proposerReportState = null;
+      appState.scrollToRapor = true;
       onNavigateFn("proposal");
     });
   });
@@ -1157,6 +1206,11 @@ export function renderDashboardPage(container, overrideCtx = null) {
 
   container.querySelectorAll("[data-apply-gc]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      const latestLock = getSubmissionLockInfo(catalog, lecturer, isAdmin);
+      if (latestLock.locked) {
+        onToastFn(latestLock.reasonText || "Penerimaan usulan baru sedang terkunci.", true);
+        return;
+      }
       const gcId = Number(btn.getAttribute("data-apply-gc"));
       const gc = (catalog.grant_calls || []).find((g) => Number(g.id) === gcId);
       appState.selectedGrantCallId = gcId;
@@ -1185,6 +1239,7 @@ export function renderDashboardPage(container, overrideCtx = null) {
       },
     });
   });
+  bindPdfOpenHandlers(container);
 }
 
 function renderAnonymizedStageReviewsHtml(reviews = [], stage = "monev") {
@@ -1340,23 +1395,15 @@ export function renderExecutionPage(container, overrideCtx = null) {
   const progressLocked = Boolean(progressSavedHref) && !Boolean(stage4UnlockInfo);
   const finalLocked = Boolean(finalSavedHref) && !Boolean(stage5UnlockInfo);
 
-  const assignedMonev = Array.isArray(currentProj?.assigned_reviewers_by_stage?.monev)
-    ? currentProj.assigned_reviewers_by_stage.monev.filter(Boolean)
-    : [];
-  const requiredMonevCount = Math.max(1, assignedMonev.length);
   const monevReviewsCount = (currentProj?.reviews || []).filter(
     (r) => String(r?.stage || "").toLowerCase() === "monev"
   ).length;
-  const monevDone = monevReviewsCount >= requiredMonevCount;
+  const monevDone = monevReviewsCount >= 1;
 
-  const assignedSemhas = Array.isArray(currentProj?.assigned_reviewers_by_stage?.semhas)
-    ? currentProj.assigned_reviewers_by_stage.semhas.filter(Boolean)
-    : [];
-  const requiredSemhasCount = Math.max(1, assignedSemhas.length);
   const semhasReviewsCount = (currentProj?.reviews || []).filter(
     (r) => String(r?.stage || "").toLowerCase() === "semhas"
   ).length;
-  const semhasDone = semhasReviewsCount >= requiredSemhasCount;
+  const semhasDone = semhasReviewsCount >= 1;
 
   const outputVerified = execWfState === "output_verified" || execWfState === "disbursed_t2" || execWfState === "closed";
 
@@ -1466,6 +1513,15 @@ export function renderExecutionPage(container, overrideCtx = null) {
                      <div class="mira-meta-cell"><div class="mira-meta-label">Nominal Termin 1 (70%)</div><div class="mira-meta-val">${escHtml(formatIdr(t1Amt))}</div></div>
                      <div class="mira-meta-cell"><div class="mira-meta-label">Status &amp; Bukti T1</div><div class="mira-meta-val"><span class="badge ${t1Disbursed ? "badge-green" : "badge-gold"}">${t1Disbursed ? "Sudah Dicairkan" : "Menunggu Pencairan"}</span>${t1Proof ? ` <a href="${escHtml(t1Proof)}" target="_blank" rel="noopener noreferrer">[Bukti Transfer]</a>` : ""}</div></div>
                    </div>
+                   ${
+                     currentProj._isWorkflow
+                       ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;" class="no-print">
+                            <button type="button" class="btn btn-outline btn-sm" id="btn-exec-dl-sk">${svgIcon("download")} Unduh / Cetak SK</button>
+                            <button type="button" class="btn btn-outline btn-sm" id="btn-exec-dl-st">${svgIcon("download")} Unduh / Cetak Surat Tugas (ST)</button>
+                            <button type="button" class="btn btn-outline btn-sm" id="btn-exec-dl-contract">${svgIcon("download")} Unduh / Cetak Kontrak</button>
+                          </div>`
+                       : ""
+                   }
                    ${
                      isMemberReadOnly
                        ? `<div style="margin-top:10px;font-size:12.5px;">Logbook Pelaksanaan: ${logbookSavedHref ? `<a href="${escHtml(logbookSavedHref)}" target="_blank" rel="noopener noreferrer">Buka Logbook</a>` : "Belum diunggah oleh Ketua Pengusul."}</div>`
@@ -1783,6 +1839,7 @@ export function renderExecutionPage(container, overrideCtx = null) {
       if (currentProj._isWorkflow) {
         btn.disabled = true;
         try {
+          appState._lastLocalMutationMs = Date.now();
           const progressData = {
             submission_id: currentProj.submission_id,
             saved_stage: stageNum,
@@ -1795,6 +1852,9 @@ export function renderExecutionPage(container, overrideCtx = null) {
           };
           applyExecutionProgressToSubmission(currentProj.submission_id, progressData, catalog);
           const syncRes = await syncWorkflowToLocalServer("/api/local/save-execution-progress", progressData);
+          if (syncRes?.status && syncRes.status >= 400) {
+            throw new Error(syncRes.error || `Gagal menyinkronkan progres Tahap ${stageNum} ke server (HTTP ${syncRes.status}).`);
+          }
           if (syncRes?.synced && syncRes?.submission) {
             upsertWorkflowSubmission(syncRes.submission, catalog);
           }
@@ -1820,6 +1880,16 @@ export function renderExecutionPage(container, overrideCtx = null) {
         renderExecutionPage(container, overrideCtx);
       }
     });
+  });
+
+  container.querySelector("#btn-exec-dl-sk")?.addEventListener("click", () => {
+    if (currentProj?._isWorkflow) openPrintableSkWindow(currentProj, onToastFn);
+  });
+  container.querySelector("#btn-exec-dl-st")?.addEventListener("click", () => {
+    if (currentProj?._isWorkflow) openPrintableStPenelitianWindow(currentProj, onToastFn);
+  });
+  container.querySelector("#btn-exec-dl-contract")?.addEventListener("click", () => {
+    if (currentProj?._isWorkflow) openPrintableContractWindow(currentProj, onToastFn);
   });
 
   container.querySelector("#btn-print-exec")?.addEventListener("click", () => globalThis.print());
@@ -2428,10 +2498,10 @@ async function boot() {
   const root = document.getElementById("mira-root");
   if (!root) return;
   try {
-    await hydrateWorkflowFromLocalServer();
     if (authAdapter.isAuthenticated()) {
       await loadAuthenticatedLecturer(authAdapter.getSession());
     }
+    await hydrateWorkflowFromLocalServer();
     renderApp();
   } catch (err) {
     authAdapter.logout();

@@ -324,6 +324,101 @@ export function safeHref(url) {
   }
 }
 
+export function safePdfHref(url) {
+  const s = String(url ?? "").trim();
+  if (!s) return null;
+  if (/^\/api\/local\/files\/[a-zA-Z0-9_-]+\.pdf$/i.test(s)) {
+    return s;
+  }
+  if (/^data:application\/pdf;base64,[a-zA-Z0-9+/=]+$/i.test(s)) {
+    return s;
+  }
+  return safeHref(s);
+}
+
+export function renderPdfOpenActionHtml(url, label = "Buka PDF", extraCls = "btn btn-outline btn-sm") {
+  const safeUrl = safePdfHref(url);
+  if (!safeUrl) return "";
+  if (safeUrl.toLowerCase().startsWith("data:application/pdf;base64,")) {
+    return `<button type="button" class="${escHtml(extraCls)}" data-open-pdf-data="${escHtml(safeUrl)}">${svgIcon("external-link")} ${escHtml(label)}</button>`;
+  }
+  return `<a class="${escHtml(extraCls)}" href="${escHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${svgIcon("external-link")} ${escHtml(label)}</a>`;
+}
+
+export function bindPdfOpenHandlers(container) {
+  if (!container || typeof container.querySelectorAll !== "function") return;
+  container.querySelectorAll("[data-open-pdf-data]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const dataUrl = String(btn.getAttribute("data-open-pdf-data") || "").trim();
+      const b64 = dataUrl.includes(",") ? dataUrl.split(",", 2)[1] : "";
+      if (!b64) return;
+      try {
+        const binStr = globalThis.atob(b64);
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i += 1) bytes[i] = binStr.charCodeAt(i);
+        const blob = new globalThis.Blob([bytes], { type: "application/pdf" });
+        const blobUrl = globalThis.URL.createObjectURL(blob);
+        const win = typeof globalThis.open === "function" ? globalThis.open(blobUrl, "_blank") : null;
+        if (!win && typeof document !== "undefined") {
+          const a = document.createElement("a");
+          a.href = blobUrl;
+          a.download = "dokumen_mira.pdf";
+          document.body?.appendChild(a);
+          a.click();
+          a.remove();
+        }
+        setTimeout(() => globalThis.URL?.revokeObjectURL?.(blobUrl), 60000);
+      } catch {
+        // ignore invalid base64
+      }
+    });
+  });
+}
+
+export async function uploadPdfAttachmentFile(file, submissionId = "sub", docType = "proposal") {
+  if (!file) throw new Error("Pilih berkas PDF terlebih dahulu.");
+  const fname = String(file.name || "").trim();
+  const mime = String(file.type || "").trim().toLowerCase();
+  if (!fname.toLowerCase().endsWith(".pdf") || (mime && mime !== "application/pdf")) {
+    throw new Error("Format berkas tidak valid. Hanya file PDF (.pdf) yang diperbolehkan.");
+  }
+  if (!file.size || file.size <= 0) {
+    throw new Error("Berkas PDF kosong (0 byte).");
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    throw new Error("Ukuran berkas PDF maksimal 10 MB.");
+  }
+  const buf = await file.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  if (bytes.length < 5 || bytes[0] !== 0x25 || bytes[1] !== 0x50 || bytes[2] !== 0x44 || bytes[3] !== 0x46 || bytes[4] !== 0x2d) {
+    throw new Error("Berkas bukan file PDF yang sah (header %PDF- tidak ditemukan).");
+  }
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  const b64 = globalThis.btoa(bin);
+  const res = await syncWorkflowToLocalServer("/api/local/upload-pdf", {
+    submission_id: submissionId || "sub",
+    doc_type: docType,
+    filename: fname,
+    content_base64: b64,
+  });
+  if (res?.synced && res?.file_url) {
+    return { ok: true, url: res.file_url, name: fname, size: file.size };
+  }
+  if (res?.status && res.status >= 400) {
+    throw new Error(res.error || "Server menolak unggahan berkas PDF.");
+  }
+  if (file.size > 300 * 1024) {
+    throw new Error(
+      "Mode statis tanpa server lokal membatasi unggahan PDF maksimal 300 KB agar penyimpanan browser tidak penuh. Kompres PDF <= 300 KB atau jalankan server lokal MIRA."
+    );
+  }
+  return { ok: true, url: `data:application/pdf;base64,${b64}`, name: fname, size: file.size };
+}
+
 export function formatIdr(val) {
   const n = Math.round(Number(val || 0));
   if (!Number.isFinite(n)) return "Rp0";
@@ -593,9 +688,17 @@ export function createEmptyProposalDraft(grantCall = null, lecturerProfile = nul
     lyra_suggestions: [],
     lyra_autofill_notice: "",
     proposal_pdf_url: "",
+    proposal_pdf_name: "",
+    proposal_pdf_size: 0,
     commitment_pdf_url: "",
+    commitment_pdf_name: "",
+    commitment_pdf_size: 0,
     requires_ethical_clearance: false,
     ethical_clearance_pdf_url: "",
+    ethical_clearance_pdf_name: "",
+    ethical_clearance_pdf_size: 0,
+    partner_statement_name: "",
+    partner_statement_size: 0,
     integrity_confirmed: false,
     workflow_state: "draft",
     revision_due_at: "",
@@ -779,8 +882,8 @@ export function validateProposalDraft(draft, grantCall, lyraResultOverride = nul
     if (!String(draft?.partner_type || "").trim()) {
       addErr(1, "partner_type", "Jenis Mitra Baru wajib dipilih.");
     }
-    if (!safeHref(draft?.partner_statement_url)) {
-      addErr(1, "partner_statement_url", "Mitra baru wajib melampirkan tautan Surat Pernyataan Mitra (URL https:// valid).");
+    if (!safePdfHref(draft?.partner_statement_url)) {
+      addErr(1, "partner_statement_url", "Mitra baru wajib mengunggah file PDF Surat Pernyataan Mitra (.pdf).");
     }
   } else if (Number(gc.requires_partner) === 1 && !String(draft?.partner_name || "").trim()) {
     addErr(1, "partner_name", "Skema PkM mensyaratkan Mitra Sasaran wajib dipilih dari Data KERMA atau ditambahkan.");
@@ -833,14 +936,14 @@ export function validateProposalDraft(draft, grantCall, lyraResultOverride = nul
     warnings.push("Disarankan menjalankan 'Cek Mutu di LYRA' sebelum mengirim usulan.");
   }
 
-  if (!safeHref(draft?.proposal_pdf_url)) {
-    addErr(4, "proposal_pdf_url", "Tautan PDF Proposal (Google Drive / URL https://) wajib valid.");
+  if (!safePdfHref(draft?.proposal_pdf_url)) {
+    addErr(4, "proposal_pdf_url", "Berkas PDF Proposal (.pdf) wajib diunggah.");
   }
-  if (!safeHref(draft?.commitment_pdf_url)) {
-    addErr(4, "commitment_pdf_url", "Tautan Surat Pernyataan Ketua (URL https://) wajib valid.");
+  if (!safePdfHref(draft?.commitment_pdf_url)) {
+    addErr(4, "commitment_pdf_url", "Berkas PDF Surat Pernyataan Ketua (.pdf) wajib diunggah.");
   }
-  if (draft?.requires_ethical_clearance && !safeHref(draft?.ethical_clearance_pdf_url)) {
-    addErr(4, "ethical_clearance_pdf_url", "Tautan PDF Ethical Clearance wajib valid bila checkbox Ethical Clearance dicentang.");
+  if (draft?.requires_ethical_clearance && !safePdfHref(draft?.ethical_clearance_pdf_url)) {
+    addErr(4, "ethical_clearance_pdf_url", "Berkas PDF Ethical Clearance (.pdf) wajib diunggah bila checkbox Ethical Clearance dicentang.");
   }
   if (!draft?.integrity_confirmed) {
     addErr(4, "integrity_confirmed", "Checklist pernyataan kesanggupan dan integritas usulan wajib dicentang.");
@@ -974,7 +1077,9 @@ export function buildProposalSubmissionPayload(draft, grantCall, lecturerProfile
       partner_name: String(draft.partner_name || "").trim(),
       partner_level: partnerLevel,
       partner_type: partnerType,
-      partner_statement_url: safeHref(draft.partner_statement_url) || "",
+      partner_statement_url: safePdfHref(draft.partner_statement_url) || "",
+      partner_statement_name: String(draft.partner_statement_name || "").trim(),
+      partner_statement_size: Number(draft.partner_statement_size || 0),
       proposal_year: Number(draft.proposal_year || new Date().getFullYear()),
       implementation_year: Number(draft.implementation_year || new Date().getFullYear() + 1),
       leader: {
@@ -1017,10 +1122,16 @@ export function buildProposalSubmissionPayload(draft, grantCall, lecturerProfile
       target_journal_issn: String(lyra.issn || draft.target_journal_issn || "").trim(),
       target_journal_lyra_status: String(lyra.scopus_status || "").trim(),
       target_journal_discontinued: Boolean(lyra.discontinued),
-      proposal_pdf_url: safeHref(draft.proposal_pdf_url) || "",
-      commitment_pdf_url: safeHref(draft.commitment_pdf_url) || "",
+      proposal_pdf_url: safePdfHref(draft.proposal_pdf_url) || "",
+      proposal_pdf_name: String(draft.proposal_pdf_name || "").trim(),
+      proposal_pdf_size: Number(draft.proposal_pdf_size || 0),
+      commitment_pdf_url: safePdfHref(draft.commitment_pdf_url) || "",
+      commitment_pdf_name: String(draft.commitment_pdf_name || "").trim(),
+      commitment_pdf_size: Number(draft.commitment_pdf_size || 0),
       requires_ethical_clearance: Boolean(draft.requires_ethical_clearance),
-      ethical_clearance_pdf_url: safeHref(draft.ethical_clearance_pdf_url) || "",
+      ethical_clearance_pdf_url: safePdfHref(draft.ethical_clearance_pdf_url) || "",
+      ethical_clearance_pdf_name: String(draft.ethical_clearance_pdf_name || "").trim(),
+      ethical_clearance_pdf_size: Number(draft.ethical_clearance_pdf_size || 0),
       integrity_confirmed: Boolean(draft.integrity_confirmed),
       workflow_state:
         draft.workflow_state === "returned_for_revision" || draft.workflow_state === "draft"
@@ -1236,6 +1347,8 @@ export function cloneProposalToNextDraft(sourceProposal, grantCall = null, lectu
     partner_level: String(src.partner_level || ""),
     partner_type: String(src.partner_type || ""),
     partner_statement_url: String(src.partner_statement_url || ""),
+    partner_statement_name: String(src.partner_statement_name || ""),
+    partner_statement_size: Number(src.partner_statement_size || 0),
     co_lecturers: Array.isArray(src.co_lecturers) ? structuredClone(src.co_lecturers) : [],
     students: Array.isArray(src.students) && src.students.length > 0 ? structuredClone(src.students) : fresh.students,
     rab_items: Array.isArray(src.rab_items) && src.rab_items.length > 0 ? structuredClone(src.rab_items) : fresh.rab_items,
@@ -1244,8 +1357,14 @@ export function cloneProposalToNextDraft(sourceProposal, grantCall = null, lectu
     target_journal_issn: String(src.target_journal_issn || ""),
     requires_ethical_clearance: Boolean(src.requires_ethical_clearance),
     ethical_clearance_pdf_url: String(src.ethical_clearance_pdf_url || ""),
+    ethical_clearance_pdf_name: String(src.ethical_clearance_pdf_name || ""),
+    ethical_clearance_pdf_size: Number(src.ethical_clearance_pdf_size || 0),
     proposal_pdf_url: String(src.proposal_pdf_url || ""),
+    proposal_pdf_name: String(src.proposal_pdf_name || ""),
+    proposal_pdf_size: Number(src.proposal_pdf_size || 0),
     commitment_pdf_url: String(src.commitment_pdf_url || ""),
+    commitment_pdf_name: String(src.commitment_pdf_name || ""),
+    commitment_pdf_size: Number(src.commitment_pdf_size || 0),
   };
 }
 
@@ -1344,10 +1463,16 @@ export function buildPrintableProposalHtml(draftOrSub, grantCall = null, catalog
     )
     .join("");
 
-  const propPdf = safeHref(draft?.proposal_pdf_url);
-  const commitPdf = safeHref(draft?.commitment_pdf_url);
-  const ecPdf = safeHref(draft?.ethical_clearance_pdf_url);
-  const partnerStmtPdf = safeHref(draft?.partner_statement_url);
+  const propPdf = safePdfHref(draft?.proposal_pdf_url);
+  const commitPdf = safePdfHref(draft?.commitment_pdf_url);
+  const ecPdf = safePdfHref(draft?.ethical_clearance_pdf_url);
+  const partnerStmtPdf = safePdfHref(draft?.partner_statement_url);
+  const fmtDocCell = (href, nameFallback, missingLabel = "Belum diunggah") => {
+    if (!href) return missingLabel;
+    const isData = href.startsWith("data:");
+    const label = escHtml(nameFallback || (isData ? "Berkas PDF Terlampir" : href));
+    return `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer"${isData ? ` download="${escHtml(nameFallback || "dokumen.pdf")}"` : ""}>${label}</a>`;
+  };
   const effMaxBudget = Number(draft?.scheme_max_budget_idr || schemeObj?.max_budget_idr || gc?.max_budget_idr || 0);
   const effRoadmap =
     draft?.institutional_roadmap === "__OTHER__"
@@ -1392,7 +1517,7 @@ export function buildPrintableProposalHtml(draftOrSub, grantCall = null, catalog
       <tr><th>TKT &amp; Kata Kunci</th><td>TKT ${escHtml(draft?.tkt_level || "-")} &bull; Kata Kunci: ${escHtml(draft?.keywords || "-")}</td></tr>
       <tr><th>SDG Utama</th><td><b>${escHtml(sdgList[0])}</b></td></tr>
       <tr><th>SDG Tambahan</th><td>${sdgList.length > 1 ? escHtml(sdgList.slice(1).join(" | ")) : "-"}</td></tr>
-      <tr><th>Mitra Sasaran</th><td>${partnerFullDisplay}${partnerStmtPdf ? `<div style="font-size:11.5px;margin-top:3px;">Surat Pernyataan Mitra: <a href="${escHtml(partnerStmtPdf)}" target="_blank" rel="noopener noreferrer">${escHtml(partnerStmtPdf)}</a></div>` : ""}</td></tr>
+      <tr><th>Mitra Sasaran</th><td>${partnerFullDisplay}${partnerStmtPdf ? `<div style="font-size:11.5px;margin-top:3px;">Surat Pernyataan Mitra: ${fmtDocCell(partnerStmtPdf, draft?.partner_statement_name || "Surat Pernyataan Mitra.pdf")}</div>` : ""}</td></tr>
       <tr><th>Abstrak Ringkas</th><td>${escHtml(draft?.abstract_text || "-")}</td></tr>
     </table>
 
@@ -1420,12 +1545,12 @@ export function buildPrintableProposalHtml(draftOrSub, grantCall = null, catalog
       <tr><th>Status Verifikasi LYRA</th><td>${escHtml(lyraStatusText)}${draft?.target_journal_discontinued ? " (DIBLOKIR — DISCONTINUED)" : ""}</td></tr>
     </table>
 
-    <h3>5. Daftar Tautan Berkas yang Diunggah Ketua</h3>
+    <h3>5. Daftar Berkas PDF yang Diunggah Ketua</h3>
     <table>
-      <tr><th width="210">PDF Proposal Usulan</th><td>${propPdf ? `<a href="${escHtml(propPdf)}" target="_blank" rel="noopener noreferrer">${escHtml(propPdf)}</a>` : "Belum diunggah"}</td></tr>
-      <tr><th>PDF Surat Pernyataan Ketua</th><td>${commitPdf ? `<a href="${escHtml(commitPdf)}" target="_blank" rel="noopener noreferrer">${escHtml(commitPdf)}</a>` : "Belum diunggah"}</td></tr>
-      ${partnerStmtPdf || draft?.partner_mode === "custom" ? `<tr><th>Surat Pernyataan Mitra</th><td>${partnerStmtPdf ? `<a href="${escHtml(partnerStmtPdf)}" target="_blank" rel="noopener noreferrer">${escHtml(partnerStmtPdf)}</a>` : "Belum diunggah"}</td></tr>` : ""}
-      <tr><th>Ethical Clearance</th><td>${draft?.requires_ethical_clearance ? (ecPdf ? `<a href="${escHtml(ecPdf)}" target="_blank" rel="noopener noreferrer">${escHtml(ecPdf)}</a>` : "Diperlukan (belum diunggah)") : (ecPdf ? `<a href="${escHtml(ecPdf)}" target="_blank" rel="noopener noreferrer">${escHtml(ecPdf)}</a>` : "Tidak dipersyaratkan")}</td></tr>
+      <tr><th width="210">PDF Proposal Usulan</th><td>${fmtDocCell(propPdf, draft?.proposal_pdf_name || "Proposal Usulan.pdf")}</td></tr>
+      <tr><th>PDF Surat Pernyataan Ketua</th><td>${fmtDocCell(commitPdf, draft?.commitment_pdf_name || "Surat Pernyataan Ketua.pdf")}</td></tr>
+      ${partnerStmtPdf || draft?.partner_mode === "custom" ? `<tr><th>Surat Pernyataan Mitra</th><td>${fmtDocCell(partnerStmtPdf, draft?.partner_statement_name || "Surat Pernyataan Mitra.pdf")}</td></tr>` : ""}
+      <tr><th>Ethical Clearance</th><td>${draft?.requires_ethical_clearance ? fmtDocCell(ecPdf, draft?.ethical_clearance_pdf_name || "Ethical Clearance.pdf", "Diperlukan (belum diunggah)") : fmtDocCell(ecPdf, draft?.ethical_clearance_pdf_name || "Ethical Clearance.pdf", "Tidak dipersyaratkan")}</td></tr>
     </table>
   </body></html>`;
 }
@@ -1585,7 +1710,7 @@ export function getSubmissionLockInfo(catalog = {}, lecturer = null, isAdmin = f
   const phaseRange = gates.phaseDates?.[gates.activePhaseKey]?.rangeLabel || "";
   const reasonText = allDomainsInExecution
     ? "Seluruh bidang hibah Anda (Penelitian & PkM) telah memasuki fase pelaksanaan aktif pada siklus berjalan."
-    : `Penerimaan usulan baru saat ini ditutup. Tahap siklus aktif: ${gates.activePhaseLabel}${phaseRange ? ` (${phaseRange})` : ""}.`;
+    : `Penerimaan usulan baru otomatis terkunci setelah masa pengajuan berakhir sampai Admin LP2M membuka kembali masa usulan siklus berikutnya. Tahap siklus aktif: ${gates.activePhaseLabel}${phaseRange ? ` (${phaseRange})` : ""}.`;
   return {
     gates,
     locked,
@@ -1602,7 +1727,9 @@ export function renderCoLecturerInvitationsCardHtml(submissions = [], lecturer =
     (sub) =>
       sub &&
       String(sub.workflow_state || "").toLowerCase() !== "draft" &&
-      (sub.co_lecturers || []).some((m) => isLecturerMemberOfSubmission(m, lecturer))
+      (sub.co_lecturers || []).some(
+        (m) => isLecturerMemberOfSubmission(m, lecturer) && String(m.approval_status || "pending").toLowerCase() === "pending"
+      )
   );
   if (invites.length === 0) return "";
 
@@ -1611,12 +1738,9 @@ export function renderCoLecturerInvitationsCardHtml(submissions = [], lecturer =
       <div class="card-header">
         <div>
           <h3 class="card-title">${svgIcon("shield")} Persetujuan Anggota Tim Pengusul (${invites.length})</h3>
-          <p class="card-subtitle">Tinjau rincian usulan, tautan berkas yang diunggah Ketua, serta RAB sebelum menyetujui atau menolak keanggotaan tim.</p>
+          <p class="card-subtitle">Tinjau rincian usulan, berkas PDF yang diunggah Ketua, serta RAB sebelum menyetujui atau menolak keanggotaan tim.</p>
         </div>
-        <span class="badge badge-gold">${invites.filter((s) => {
-          const me = (s.co_lecturers || []).find((m) => isLecturerMemberOfSubmission(m, lecturer));
-          return !me || me.approval_status === "pending";
-        }).length} Menunggu Persetujuan</span>
+        <span class="badge badge-gold">${invites.length} Menunggu Persetujuan</span>
       </div>
       <div style="display:flex;flex-direction:column;gap:14px;">
         ${invites
@@ -1630,9 +1754,9 @@ export function renderCoLecturerInvitationsCardHtml(submissions = [], lecturer =
                   ? `<span class="badge badge-red">Ditolak</span>`
                   : `<span class="badge badge-gold">Menunggu Persetujuan</span>`;
             const totalRab = Number(sub.total_rab_idr ?? computeRabTotal(sub.rab_items || []));
-            const propHref = safeHref(sub.proposal_pdf_url);
-            const commitHref = safeHref(sub.commitment_pdf_url);
-            const ecHref = safeHref(sub.ethical_clearance_pdf_url);
+            const propHref = safePdfHref(sub.proposal_pdf_url);
+            const commitHref = safePdfHref(sub.commitment_pdf_url);
+            const ecHref = safePdfHref(sub.ethical_clearance_pdf_url);
             const noteId = `co-note-${idx}-${escHtml(sub.submission_id)}`;
 
             return `
@@ -1658,13 +1782,13 @@ export function renderCoLecturerInvitationsCardHtml(submissions = [], lecturer =
                 </div>
 
                 <div style="padding:10px 12px;border-radius:var(--radius-sm);border:1px solid var(--border-subtle);background:var(--bg-muted);margin-bottom:10px;">
-                  <div style="font-size:12.5px;font-weight:700;color:var(--bima-navy);margin-bottom:6px;">Daftar Tautan Berkas yang Diunggah Ketua</div>
+                  <div style="font-size:12.5px;font-weight:700;color:var(--bima-navy);margin-bottom:6px;">Daftar Berkas PDF yang Diunggah Ketua</div>
                   <ul style="margin:0 0 0 18px;font-size:12.5px;">
-                    <li>PDF Proposal: ${propHref ? `<a href="${escHtml(propHref)}" target="_blank" rel="noopener noreferrer">Buka Tautan PDF Proposal ${svgIcon("external-link")}</a>` : "Belum tersedia"}</li>
-                    <li>Surat Pernyataan Ketua: ${commitHref ? `<a href="${escHtml(commitHref)}" target="_blank" rel="noopener noreferrer">Buka Surat Pernyataan ${svgIcon("external-link")}</a>` : "Belum tersedia"}</li>
+                    <li>PDF Proposal: ${propHref ? renderPdfOpenActionHtml(propHref, sub.proposal_pdf_name || "Buka PDF Proposal", "btn-outline btn-sm") : "Belum tersedia"}</li>
+                    <li>Surat Pernyataan Ketua: ${commitHref ? renderPdfOpenActionHtml(commitHref, sub.commitment_pdf_name || "Buka Surat Pernyataan", "btn-outline btn-sm") : "Belum tersedia"}</li>
                     ${
                       sub.requires_ethical_clearance || ecHref
-                        ? `<li>Ethical Clearance: ${ecHref ? `<a href="${escHtml(ecHref)}" target="_blank" rel="noopener noreferrer">Buka Ethical Clearance ${svgIcon("external-link")}</a>` : "Diperlukan (belum diunggah)"}</li>`
+                        ? `<li>Ethical Clearance: ${ecHref ? renderPdfOpenActionHtml(ecHref, sub.ethical_clearance_pdf_name || "Buka Ethical Clearance", "btn-outline btn-sm") : "Diperlukan (belum diunggah)"}</li>`
                         : ""
                     }
                   </ul>
@@ -2284,9 +2408,6 @@ export function renderProposalPage(container, ctx) {
         <div class="mira-dossier-box" style="margin-top:12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
             <span class="mira-section-heading" style="margin:0;">Mitra Sasaran / Kolaborasi (${partnersDirectory.length} Mitra Terdaftar Data KERMA) ${Number(currentGc?.requires_partner) === 1 ? "*" : "(Opsional)"}</span>
-            <a href="https://kerma-surat.asia.ac.id/partner" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
-              ${svgIcon("globe")} Cek Direktori Kerja Sama (kerma-surat.asia.ac.id)
-            </a>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
             <button type="button" class="btn btn-primary btn-sm" id="btn-wiz-open-partner-modal">
@@ -2326,8 +2447,11 @@ export function renderProposalPage(container, ctx) {
                      ${partnerErr ? `<div class="field-error" id="err-wiz-partner" role="alert">${escHtml(partnerErr)}</div>` : ""}
                    </div>
                    <div class="form-group" style="margin-bottom:6px;">
-                     <label class="form-label" for="wiz-partner-statement-url">Tautan Surat Pernyataan Mitra (Wajib https://) *</label>
-                     <input type="url" class="form-control ${partnerStmtErr ? "is-invalid" : ""}" id="wiz-partner-statement-url" value="${escHtml(draft.partner_statement_url || "")}" placeholder="https://drive.google.com/file/d/..." ${partnerStmtErr ? 'aria-invalid="true" aria-describedby="err-wiz-partner-stmt"' : ""} />
+                     <label class="form-label" for="wiz-partner-statement-file">Unggah File PDF Surat Pernyataan Mitra (Hanya PDF .pdf) *</label>
+                     <input type="file" accept=".pdf,application/pdf" class="form-control ${partnerStmtErr ? "is-invalid" : ""}" id="wiz-partner-statement-file" ${partnerStmtErr ? 'aria-invalid="true" aria-describedby="err-wiz-partner-stmt"' : ""} />
+                     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;">
+                       ${safePdfHref(draft.partner_statement_url) ? `${renderPdfOpenActionHtml(draft.partner_statement_url, draft.partner_statement_name || "Surat Pernyataan Mitra.pdf", "btn-outline btn-sm")}` : `<span style="font-size:12px;color:var(--text-muted);">Belum ada file PDF diunggah (hanya format .pdf).</span>`}
+                     </div>
                      ${partnerStmtErr ? `<div class="field-error" id="err-wiz-partner-stmt" role="alert">${escHtml(partnerStmtErr)}</div>` : ""}
                    </div>
                  </div>
@@ -2566,13 +2690,19 @@ export function renderProposalPage(container, ctx) {
         <div id="lyra-gate-preview">${renderLyraGateResultHtml(draft.lyra_result)}</div>
         <div class="grid-2">
           <div class="form-group">
-            <label class="form-label" for="wiz-pdf-url">Tautan PDF Proposal (Google Drive https://) *</label>
-            <input type="url" class="form-control ${pdfErr ? "is-invalid" : ""}" id="wiz-pdf-url" value="${escHtml(draft.proposal_pdf_url)}" placeholder="https://drive.google.com/file/d/..." ${pdfErr ? 'aria-invalid="true" aria-describedby="err-wiz-pdf-url"' : ""} />
+            <label class="form-label" for="wiz-pdf-file">Unggah File PDF Proposal (Hanya PDF .pdf) *</label>
+            <input type="file" accept=".pdf,application/pdf" class="form-control ${pdfErr ? "is-invalid" : ""}" id="wiz-pdf-file" ${pdfErr ? 'aria-invalid="true" aria-describedby="err-wiz-pdf-url"' : ""} />
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;">
+              ${safePdfHref(draft.proposal_pdf_url) ? renderPdfOpenActionHtml(draft.proposal_pdf_url, draft.proposal_pdf_name || "Proposal Usulan.pdf", "btn-outline btn-sm") : `<span style="font-size:12px;color:var(--text-muted);">Belum ada file PDF proposal diunggah (hanya format .pdf).</span>`}
+            </div>
             ${pdfErr ? `<div class="field-error" id="err-wiz-pdf-url" role="alert">${escHtml(pdfErr)}</div>` : ""}
           </div>
           <div class="form-group">
-            <label class="form-label" for="wiz-commit-url">Tautan PDF Surat Pernyataan Ketua (https://) *</label>
-            <input type="url" class="form-control ${commitErr ? "is-invalid" : ""}" id="wiz-commit-url" value="${escHtml(draft.commitment_pdf_url)}" placeholder="https://drive.google.com/file/d/..." ${commitErr ? 'aria-invalid="true" aria-describedby="err-wiz-commit-url"' : ""} />
+            <label class="form-label" for="wiz-commit-file">Unggah File PDF Surat Pernyataan Ketua (Hanya PDF .pdf) *</label>
+            <input type="file" accept=".pdf,application/pdf" class="form-control ${commitErr ? "is-invalid" : ""}" id="wiz-commit-file" ${commitErr ? 'aria-invalid="true" aria-describedby="err-wiz-commit-url"' : ""} />
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;">
+              ${safePdfHref(draft.commitment_pdf_url) ? renderPdfOpenActionHtml(draft.commitment_pdf_url, draft.commitment_pdf_name || "Surat Pernyataan Ketua.pdf", "btn-outline btn-sm") : `<span style="font-size:12px;color:var(--text-muted);">Belum ada file PDF surat pernyataan diunggah (hanya format .pdf).</span>`}
+            </div>
             ${commitErr ? `<div class="field-error" id="err-wiz-commit-url" role="alert">${escHtml(commitErr)}</div>` : ""}
           </div>
         </div>
@@ -2592,15 +2722,18 @@ export function renderProposalPage(container, ctx) {
             Centang bila riset/PkM melibatkan subjek manusia, wawancara/survei responden, atau data sensitif mitra. Berkas template bertanda <b>CONTOH / DRAF AWAL — Menunggu Template Resmi LP2M</b>.
           </div>
           <div class="form-group" style="margin-bottom:0;">
-            <label class="form-label" for="wiz-ethical-url">Tautan PDF Ethical Clearance (Google Drive / URL https://) ${draft.requires_ethical_clearance ? "*" : "(Opsional)"}</label>
-            <input type="url" class="form-control ${ethicalErr ? "is-invalid" : ""}" id="wiz-ethical-url" value="${escHtml(draft.ethical_clearance_pdf_url || "")}" placeholder="https://drive.google.com/file/d/..." ${ethicalErr ? 'aria-invalid="true" aria-describedby="err-wiz-ethical-url"' : ""} />
+            <label class="form-label" for="wiz-ethical-file">Unggah File PDF Ethical Clearance (Hanya PDF .pdf) ${draft.requires_ethical_clearance ? "*" : "(Opsional)"}</label>
+            <input type="file" accept=".pdf,application/pdf" class="form-control ${ethicalErr ? "is-invalid" : ""}" id="wiz-ethical-file" ${ethicalErr ? 'aria-invalid="true" aria-describedby="err-wiz-ethical-url"' : ""} />
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;">
+              ${safePdfHref(draft.ethical_clearance_pdf_url) ? renderPdfOpenActionHtml(draft.ethical_clearance_pdf_url, draft.ethical_clearance_pdf_name || "Ethical Clearance.pdf", "btn-outline btn-sm") : `<span style="font-size:12px;color:var(--text-muted);">Belum ada file PDF Ethical Clearance diunggah (hanya format .pdf).</span>`}
+            </div>
             ${ethicalErr ? `<div class="field-error" id="err-wiz-ethical-url" role="alert">${escHtml(ethicalErr)}</div>` : ""}
           </div>
         </div>
         <div class="mira-dossier-box" style="margin-top:12px;">
           <label for="wiz-integrity-confirm" style="display:flex;align-items:flex-start;gap:8px;font-size:13px;font-weight:600;cursor:pointer;">
             <input type="checkbox" id="wiz-integrity-confirm" ${draft.integrity_confirmed ? "checked" : ""} style="margin-top:3px;" ${integrityErr ? 'aria-invalid="true" aria-describedby="err-wiz-integrity"' : ""} />
-            <span>Saya menyatakan seluruh data usulan, anggota tim, RAB, mitra, dan tautan berkas adalah benar serta bebas dari duplikasi/plagiarisme sesuai ketentuan LP2M ITB Asia Malang. *</span>
+            <span>Saya menyatakan seluruh data usulan, anggota tim, RAB, mitra, dan berkas PDF unggahan adalah benar serta bebas dari duplikasi/plagiarisme sesuai ketentuan LP2M ITB Asia Malang. *</span>
           </label>
           ${integrityErr ? `<div class="field-error" id="err-wiz-integrity" role="alert">${escHtml(integrityErr)}</div>` : ""}
         </div>`
@@ -2677,11 +2810,11 @@ export function renderProposalPage(container, ctx) {
         : ""
     }
 
-    <div class="card">
+    <div class="card" id="rapor-hasil-seleksi-section" tabindex="-1">
       <div class="card-header">
         <div>
           <h3 class="card-title">${svgIcon("clipboard")} Rapor Hasil Seleksi &amp; Umpan Balik Usulan</h3>
-          <p class="card-subtitle">Transparansi 3 blok: Cek Kelengkapan Admin LP2M (7 hari), Skor &amp; Komentar Substansi <b>100% Anonim</b> (Reviewer 1 / Reviewer 2), serta Validasi RAB WR I.</p>
+          <p class="card-subtitle">Transparansi 3 tahap: Cek Kelengkapan Admin LP2M (7 hari), Skor &amp; Komentar Substansi <b>100% Anonim</b> (Reviewer 1 / Reviewer 2), serta Validasi RAB WR I.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           ${
@@ -2708,7 +2841,7 @@ export function renderProposalPage(container, ctx) {
               const gridCls = visibleBlocks >= 3 ? "grid-3" : visibleBlocks === 2 ? "grid-2" : "";
               return `<div class="${gridCls}" style="margin-bottom:12px;">
                <div class="mira-dossier-box">
-                 <div class="mira-section-heading">Blok 1 &bull; Cek Kelengkapan Admin LP2M</div>
+                 <div class="mira-section-heading">Tahap 1 &bull; Cek Kelengkapan Admin LP2M</div>
                  <div style="font-size:12.5px;"><b>${escHtml(reportData.desk_eval.status_label)}</b></div>
                  <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">
                    Ethical Clearance: ${reportData.desk_eval.requires_ethical_clearance ? (reportData.desk_eval.ethical_clearance_valid ? "Diperlukan &amp; Valid" : "Diperlukan (Belum Valid)") : "N/A"}
@@ -2718,8 +2851,8 @@ export function renderProposalPage(container, ctx) {
                </div>
                ${
                  showReviews
-                   ? `<div class="mira-dossier-box" id="rapor-blok-reviews">
-                        <div class="mira-section-heading">Blok 2 &bull; Penilaian Substansi (100% Anonim)</div>
+                   ? `<div class="mira-dossier-box" id="rapor-tahap-reviews">
+                        <div class="mira-section-heading">Tahap 2 &bull; Penilaian Substansi (100% Anonim)</div>
                         ${
                           reportData.reviews.items.length > 0
                             ? `<div style="font-size:12px;margin-bottom:6px;">
@@ -2741,8 +2874,8 @@ export function renderProposalPage(container, ctx) {
                }
                ${
                  showValidator
-                   ? `<div class="mira-dossier-box" id="rapor-blok-validator">
-                        <div class="mira-section-heading">Blok 3 &bull; Keputusan &amp; RAB WR I</div>
+                   ? `<div class="mira-dossier-box" id="rapor-tahap-validator">
+                        <div class="mira-section-heading">Tahap 3 &bull; Keputusan &amp; RAB WR I</div>
                         <div style="font-size:12.5px;">Keputusan: <b>${escHtml(reportData.validator.decision || "Menunggu WR I")}</b></div>
                         <div style="font-size:12px;margin-top:4px;">RAB Diajukan: <b>${escHtml(formatIdr(reportData.validator.requested_total_idr))}</b></div>
                         <div style="font-size:12px;">RAB Disetujui WR I: <b>${reportData.validator.approved_total_idr != null ? escHtml(formatIdr(reportData.validator.approved_total_idr)) : "-"}</b></div>
@@ -2833,7 +2966,23 @@ export function renderProposalPage(container, ctx) {
     }
   };
 
+  bindPdfOpenHandlers(container);
   bindCoLecturerInvitationHandlers(container, ctx, () => rerender());
+
+  if (state.scrollToRapor) {
+    state.scrollToRapor = false;
+    setTimeout(() => {
+      const raporSec = container.querySelector("#rapor-hasil-seleksi-section");
+      if (raporSec) {
+        if (typeof raporSec.scrollIntoView === "function") {
+          raporSec.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+        if (typeof raporSec.focus === "function") {
+          raporSec.focus({ preventScroll: true });
+        }
+      }
+    }, 0);
+  }
 
   container.querySelectorAll("[data-goto-menu]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -2856,7 +3005,8 @@ export function renderProposalPage(container, ctx) {
     btn.addEventListener("click", () => {
       state.selectedRaporSubId = btn.getAttribute("data-view-rapor-id");
       state.proposerReportState = null;
-      rerender("rapor-sub-select");
+      state.scrollToRapor = true;
+      rerender();
     });
   });
 
@@ -2927,14 +3077,14 @@ export function renderProposalPage(container, ctx) {
       partner_name: draft.partner_mode === "custom" ? "wiz-partner-custom" : "btn-wiz-open-partner-modal",
       partner_level: "wiz-partner-level",
       partner_type: "wiz-partner-type",
-      partner_statement_url: "wiz-partner-statement-url",
+      partner_statement_url: "wiz-partner-statement-file",
       students: "stu-nim-0",
       rab_items: "rab-name-0",
       target_output_type: "wiz-output-type",
       lyra: "wiz-journal-title",
-      proposal_pdf_url: "wiz-pdf-url",
-      commitment_pdf_url: "wiz-commit-url",
-      ethical_clearance_pdf_url: "wiz-ethical-url",
+      proposal_pdf_url: "wiz-pdf-file",
+      commitment_pdf_url: "wiz-commit-file",
+      ethical_clearance_pdf_url: "wiz-ethical-file",
       integrity_confirmed: "wiz-integrity-confirm",
     };
     const el = firstField ? container.querySelector(`#${mapId[firstField]}`) : null;
@@ -3017,6 +3167,10 @@ export function renderProposalPage(container, ctx) {
   container.querySelector("#btn-print-compilation")?.addEventListener("click", handlePrintWizard);
 
   container.querySelector("#btn-submit-proposal")?.addEventListener("click", async () => {
+    if (isSubmissionLocked && !editingReturned) {
+      onToast("Penerimaan usulan baru sedang terkunci pada tahap siklus berjalan.", true);
+      return;
+    }
     draft._submitAttempted = true;
     markAllTouched(draft);
     const check = validateProposalDraft(draft, currentGc, catalog, quotaCtx);
@@ -3302,9 +3456,22 @@ export function renderProposalPage(container, ctx) {
     draft._touched.partner_type = true;
     draft.partner_type = e.target.value;
   });
-  container.querySelector("#wiz-partner-statement-url")?.addEventListener("input", (e) => {
+  container.querySelector("#wiz-partner-statement-file")?.addEventListener("change", async (e) => {
+    const file = e.target?.files?.[0] || null;
+    if (!file) return;
     draft._touched.partner_statement_url = true;
-    draft.partner_statement_url = e.target.value;
+    try {
+      const up = await uploadPdfAttachmentFile(file, draft.submission_id, "partner_statement");
+      draft.partner_statement_url = up.url;
+      draft.partner_statement_name = up.name;
+      draft.partner_statement_size = up.size;
+      onToast(`PDF Surat Pernyataan Mitra "${up.name}" berhasil diunggah.`);
+      rerender("wiz-partner-statement-file");
+    } catch (err) {
+      e.target.value = "";
+      onToast(err?.message || "Gagal mengunggah PDF Surat Pernyataan Mitra.", true);
+      rerender("wiz-partner-statement-file");
+    }
   });
 
   const pickPartnerFromCatalog = (pid) => {
@@ -3597,30 +3764,38 @@ export function renderProposalPage(container, ctx) {
       else inp.removeAttribute("aria-invalid");
     }
   });
-  container.querySelector("#wiz-pdf-url")?.addEventListener("input", (e) => {
-    draft.proposal_pdf_url = e.target.value;
-  });
-  container.querySelector("#wiz-pdf-url")?.addEventListener("blur", () => {
+  container.querySelector("#wiz-pdf-file")?.addEventListener("change", async (e) => {
+    const file = e.target?.files?.[0] || null;
+    if (!file) return;
     draft._touched.proposal_pdf_url = true;
-    const msg = validateProposalDraft(draft, currentGc, catalog, quotaCtx).fieldErrors?.proposal_pdf_url;
-    const inp = container.querySelector("#wiz-pdf-url");
-    if (inp) {
-      inp.classList.toggle("is-invalid", Boolean(msg));
-      if (msg) inp.setAttribute("aria-invalid", "true");
-      else inp.removeAttribute("aria-invalid");
+    try {
+      const up = await uploadPdfAttachmentFile(file, draft.submission_id, "proposal_pdf");
+      draft.proposal_pdf_url = up.url;
+      draft.proposal_pdf_name = up.name;
+      draft.proposal_pdf_size = up.size;
+      onToast(`PDF Proposal "${up.name}" berhasil diunggah.`);
+      rerender("wiz-pdf-file");
+    } catch (err) {
+      e.target.value = "";
+      onToast(err?.message || "Gagal mengunggah PDF Proposal.", true);
+      rerender("wiz-pdf-file");
     }
   });
-  container.querySelector("#wiz-commit-url")?.addEventListener("input", (e) => {
-    draft.commitment_pdf_url = e.target.value;
-  });
-  container.querySelector("#wiz-commit-url")?.addEventListener("blur", () => {
+  container.querySelector("#wiz-commit-file")?.addEventListener("change", async (e) => {
+    const file = e.target?.files?.[0] || null;
+    if (!file) return;
     draft._touched.commitment_pdf_url = true;
-    const msg = validateProposalDraft(draft, currentGc, catalog, quotaCtx).fieldErrors?.commitment_pdf_url;
-    const inp = container.querySelector("#wiz-commit-url");
-    if (inp) {
-      inp.classList.toggle("is-invalid", Boolean(msg));
-      if (msg) inp.setAttribute("aria-invalid", "true");
-      else inp.removeAttribute("aria-invalid");
+    try {
+      const up = await uploadPdfAttachmentFile(file, draft.submission_id, "commitment_pdf");
+      draft.commitment_pdf_url = up.url;
+      draft.commitment_pdf_name = up.name;
+      draft.commitment_pdf_size = up.size;
+      onToast(`PDF Surat Pernyataan Ketua "${up.name}" berhasil diunggah.`);
+      rerender("wiz-commit-file");
+    } catch (err) {
+      e.target.value = "";
+      onToast(err?.message || "Gagal mengunggah PDF Surat Pernyataan Ketua.", true);
+      rerender("wiz-commit-file");
     }
   });
   container.querySelector("#wiz-req-ethical")?.addEventListener("change", (e) => {
@@ -3628,17 +3803,21 @@ export function renderProposalPage(container, ctx) {
     draft._touched.ethical_clearance_pdf_url = true;
     rerender("wiz-req-ethical");
   });
-  container.querySelector("#wiz-ethical-url")?.addEventListener("input", (e) => {
-    draft.ethical_clearance_pdf_url = e.target.value;
-  });
-  container.querySelector("#wiz-ethical-url")?.addEventListener("blur", () => {
+  container.querySelector("#wiz-ethical-file")?.addEventListener("change", async (e) => {
+    const file = e.target?.files?.[0] || null;
+    if (!file) return;
     draft._touched.ethical_clearance_pdf_url = true;
-    const msg = validateProposalDraft(draft, currentGc, catalog, quotaCtx).fieldErrors?.ethical_clearance_pdf_url;
-    const inp = container.querySelector("#wiz-ethical-url");
-    if (inp) {
-      inp.classList.toggle("is-invalid", Boolean(msg));
-      if (msg) inp.setAttribute("aria-invalid", "true");
-      else inp.removeAttribute("aria-invalid");
+    try {
+      const up = await uploadPdfAttachmentFile(file, draft.submission_id, "ethical_clearance");
+      draft.ethical_clearance_pdf_url = up.url;
+      draft.ethical_clearance_pdf_name = up.name;
+      draft.ethical_clearance_pdf_size = up.size;
+      onToast(`PDF Ethical Clearance "${up.name}" berhasil diunggah.`);
+      rerender("wiz-ethical-file");
+    } catch (err) {
+      e.target.value = "";
+      onToast(err?.message || "Gagal mengunggah PDF Ethical Clearance.", true);
+      rerender("wiz-ethical-file");
     }
   });
   container.querySelector("#wiz-integrity-confirm")?.addEventListener("change", (e) => {

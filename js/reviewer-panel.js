@@ -8,7 +8,17 @@
  */
 
 import { EXTERNAL_SOURCE_LABELS, loadAdminExternalOverlay } from "./external-grants.js";
-import { computeRabTotal, escHtml, formatIdr, getSchemeByCode, safeHref, svgIcon } from "./proposal-wizard.js";
+import {
+  bindPdfOpenHandlers,
+  computeRabTotal,
+  escHtml,
+  formatIdr,
+  getSchemeByCode,
+  renderPdfOpenActionHtml,
+  safeHref,
+  safePdfHref,
+  svgIcon,
+} from "./proposal-wizard.js";
 import {
   applyReviewToSubmission,
   applyValidatorDecisionToSubmission,
@@ -481,7 +491,8 @@ export function convertProposalSubmissionToBlindPackage(rawPayload, { blindCode 
     target_journal_issn: String(prop.target_journal_issn || "-"),
     target_journal_lyra_status: String(prop.target_journal_lyra_status || "Belum dicek"),
     target_journal_discontinued: Boolean(prop.target_journal_discontinued),
-    proposal_pdf_url: safeHref(prop.proposal_pdf_url) || "",
+    proposal_pdf_url: safePdfHref(prop.proposal_pdf_url) || "",
+    proposal_pdf_name: String(prop.proposal_pdf_name || ""),
     logbook_url: safeHref(prop.logbook_url || execObj.logbook_url) || "",
     progress_report_url: safeHref(prop.progress_report_url || execObj.progress_report_url) || "",
     monev_material_url: safeHref(prop.monev_material_url || execObj.monev_material_url) || "",
@@ -489,20 +500,21 @@ export function convertProposalSubmissionToBlindPackage(rawPayload, { blindCode 
     semhas_material_url: safeHref(prop.semhas_material_url || execObj.semhas_material_url) || "",
     spj_url: safeHref(prop.spj_url || execObj.spj_url) || "",
     requires_ethical_clearance: Boolean(prop.requires_ethical_clearance),
-    ethical_clearance_pdf_url: safeHref(prop.ethical_clearance_pdf_url) || "",
+    ethical_clearance_pdf_url: safePdfHref(prop.ethical_clearance_pdf_url) || "",
+    ethical_clearance_pdf_name: String(prop.ethical_clearance_pdf_name || ""),
     documents: Array.isArray(prop.documents)
       ? prop.documents
           .filter((d) => {
             const dtype = String(d?.document_type || "proposal").trim().toLowerCase();
             return (
-              safeHref(d?.web_url) &&
+              safePdfHref(d?.web_url) &&
               !["leader_statement", "commitment_pdf", "commitment", "partner_statement"].includes(dtype)
             );
           })
           .map((d) => ({
             document_type: String(d.document_type || "proposal"),
             title: String(d.title || "Dokumen Usulan"),
-            web_url: safeHref(d.web_url),
+            web_url: safePdfHref(d.web_url),
           }))
       : [],
   };
@@ -638,10 +650,14 @@ export function buildPendingReviewerPackages(catalog = {}, lecturer = {}, savedR
     const assigned = stageAssigned.length > 0 ? stageAssigned : fallbackAssigned;
     if (!myKey || assigned.length === 0 || !assigned.includes(myKey)) continue;
 
+    // Monev dan Semhas cukup 1 reviewer: jika tahap tersebut sudah memiliki >= 1 penilaian, keluarkan dari antrean
+    const stageReviews = (sub.reviews || []).filter((r) => String(r?.stage || "proposal").toLowerCase() === stage);
+    if ((stage === "monev" || stage === "semhas") && stageReviews.length >= 1) continue;
+
     // Skip if this reviewer already submitted for this active stage
-    const alreadySubmitted = (sub.reviews || []).some((r) => {
+    const alreadySubmitted = stageReviews.some((r) => {
       const rKey = String(r?.reviewer_key || r?.reviewer?.key || "").trim();
-      return rKey === myKey && String(r?.stage || "proposal").toLowerCase() === stage;
+      return rKey === myKey;
     });
     if (alreadySubmitted) continue;
 
@@ -778,7 +794,7 @@ export function renderReviewerPage(container, ctx) {
 
   const docLinks = [];
   const pushDocLink = (label, rawUrl, primary = false) => {
-    const href = safeHref(rawUrl);
+    const href = safePdfHref(rawUrl) || safeHref(rawUrl);
     if (href && !docLinks.some((x) => x.url === href)) {
       docLinks.push({ label, url: href, primary });
     }
@@ -919,12 +935,11 @@ export function renderReviewerPage(container, ctx) {
                 ${
                   docLinks.length > 0
                     ? docLinks
-                        .map(
-                          (d) =>
-                            `<a class="btn ${d.primary ? "btn-primary" : "btn-outline"} btn-sm" href="${escHtml(d.url)}" target="_blank" rel="noopener noreferrer">${svgIcon("external-link")} ${escHtml(d.label)}</a>`
+                        .map((d) =>
+                          renderPdfOpenActionHtml(d.url, d.label, d.primary ? "btn-primary btn-sm" : "btn-outline btn-sm")
                         )
                         .join("")
-                    : `<span class="badge badge-slate">Belum ada tautan PDF terlampir</span>`
+                    : `<span class="badge badge-slate">Belum ada dokumen PDF terlampir</span>`
                 }
               </div>
             </div>
@@ -1151,6 +1166,7 @@ export function renderReviewerPage(container, ctx) {
   `;
 
   const rerender = () => renderReviewerPage(container, ctx);
+  bindPdfOpenHandlers(container);
 
   const loadSimulation = () => {
     const simPkg = createSimulationReviewPackage(catalog, 1, "proposal");
@@ -1332,8 +1348,8 @@ export function evaluateProposalDeskEval(proposalPayload, catalog = {}) {
   const lyraDisc =
     Boolean(prop.target_journal_discontinued) ||
     String(prop.target_journal_lyra_status || "").toLowerCase().includes("discontinued");
-  const hasPdf = Boolean(safeHref(prop.proposal_pdf_url));
-  const hasCommit = Boolean(safeHref(prop.commitment_pdf_url));
+  const hasPdf = Boolean(safePdfHref(prop.proposal_pdf_url));
+  const hasCommit = Boolean(safePdfHref(prop.commitment_pdf_url));
   const hasTax = Boolean(
     prop.science_taxonomy_id ||
       (prop.rumpun_ilmu && prop.pohon_ilmu && prop.cabang_ilmu) ||
