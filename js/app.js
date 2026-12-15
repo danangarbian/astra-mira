@@ -53,6 +53,7 @@ import {
   isNewerUatResetTimestamp,
   loadCycleSchedule,
   loadWorkflowSubmissions,
+  markWorkflowSubmissionsServerAuthoritative,
   readLastUatResetApplied,
   recordUatResetApplied,
   resetInMemoryUatState,
@@ -363,11 +364,17 @@ async function fetchCatalog(forceReload = false) {
   const resp = await fetch("data/mira_catalog.json", { cache: "no-store" });
   if (!resp.ok) throw new Error(`Gagal memuat katalog MIRA (HTTP ${resp.status}).`);
   appState.catalog = await resp.json();
+  if (appState.localWorkflowSynced && appState.catalog && Array.isArray(appState.catalog.workflow_submissions)) {
+    appState.catalog.workflow_submissions = [];
+  }
   return appState.catalog;
 }
 
 async function hydrateWorkflowFromLocalServer(forceRefresh = false) {
-  if (typeof globalThis.fetch !== "function") return false;
+  if (typeof globalThis.fetch !== "function") {
+    markWorkflowSubmissionsServerAuthoritative(false);
+    return false;
+  }
   try {
     const isAdm = authAdapter.isAuthenticated() && authAdapter.isAdmin();
     const myKey = String(appState.lecturer?.profile?.key || "").trim();
@@ -385,9 +392,15 @@ async function hydrateWorkflowFromLocalServer(forceRefresh = false) {
       wfUrl = `/api/local/workflow-state?role=${encodeURIComponent(explicitBlindRole)}&viewer_key=${encodeURIComponent(myKey)}`;
     }
     const resp = await globalThis.fetch(wfUrl, { cache: "no-store" });
-    if (!resp.ok) return false;
+    if (!resp.ok) {
+      markWorkflowSubmissionsServerAuthoritative(false);
+      return false;
+    }
     const data = await resp.json().catch(() => null);
-    if (!data || data.ok === false) return false;
+    if (!data || data.ok === false) {
+      markWorkflowSubmissionsServerAuthoritative(false);
+      return false;
+    }
 
     appState.localWorkflowSynced = true;
     appState.lanMode = Boolean(data.lan_mode);
@@ -395,8 +408,11 @@ async function hydrateWorkflowFromLocalServer(forceRefresh = false) {
     let uatResetApplied = false;
     const serverResetAt = String(data.uat_reset_at || "").trim();
     if (isNewerUatResetTimestamp(serverResetAt, readLastUatResetApplied())) {
-      clearAllUatBrowserData();
+      clearAllUatBrowserData(globalThis.localStorage, serverResetAt);
       recordUatResetApplied(serverResetAt);
+      if (appState.catalog && Array.isArray(appState.catalog.workflow_submissions)) {
+        appState.catalog.workflow_submissions = [];
+      }
       resetInMemoryUatState(appState);
       uatResetApplied = true;
     }
@@ -413,6 +429,10 @@ async function hydrateWorkflowFromLocalServer(forceRefresh = false) {
     appState.lastHydratedDigest = digest;
 
     if (Array.isArray(data.submissions)) {
+      if (appState.catalog && Array.isArray(appState.catalog.workflow_submissions)) {
+        appState.catalog.workflow_submissions = [];
+      }
+      markWorkflowSubmissionsServerAuthoritative(true);
       saveWorkflowSubmissions(data.submissions);
     }
     if (data.schedule && typeof data.schedule === "object") {
@@ -448,6 +468,7 @@ async function hydrateWorkflowFromLocalServer(forceRefresh = false) {
     }
     return { ok: true, changed, rolesChanged, uatResetApplied };
   } catch {
+    markWorkflowSubmissionsServerAuthoritative(false);
     return false;
   }
 }

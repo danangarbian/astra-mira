@@ -5,6 +5,7 @@
 
 export const CYCLE_SCHEDULE_STORAGE_KEY = "mira_cycle_schedule_v1";
 export const WORKFLOW_SUBMISSIONS_STORAGE_KEY = "mira_workflow_submissions_v1";
+export const WORKFLOW_SUBMISSIONS_SERVER_AUTH_KEY = "mira_workflow_submissions_server_auth_v1";
 export const CUSTOM_RUBRICS_STORAGE_KEY = "mira_custom_rubrics_v1";
 export const REVIEWER_DECREES_STORAGE_KEY = "mira_reviewer_decrees_v1";
 export const LAST_UAT_RESET_APPLIED_KEY = "mira_last_uat_reset_applied_v1";
@@ -13,10 +14,12 @@ export const UAT_RESET_PRESERVED_KEYS = new Set([
   "mira_astra_session_v1",
   "mira_local_pwd_override_v1",
   "mira_lyra_cache_db_v1",
+  LAST_UAT_RESET_APPLIED_KEY,
 ]);
 
 const KNOWN_UAT_BROWSER_KEYS = [
   WORKFLOW_SUBMISSIONS_STORAGE_KEY,
+  WORKFLOW_SUBMISSIONS_SERVER_AUTH_KEY,
   "mira_role_overrides_v1",
   "mira_review_queue_v1",
   "mira_review_results_v1",
@@ -26,7 +29,6 @@ const KNOWN_UAT_BROWSER_KEYS = [
   CUSTOM_RUBRICS_STORAGE_KEY,
   REVIEWER_DECREES_STORAGE_KEY,
   CYCLE_SCHEDULE_STORAGE_KEY,
-  LAST_UAT_RESET_APPLIED_KEY,
 ];
 
 export const SDG_OPTIONS = [
@@ -588,16 +590,52 @@ export function normalizeWorkflowSubmissionRecord(raw = {}) {
   };
 }
 
+export function isWorkflowSubmissionsServerAuthoritative(storage = globalThis.localStorage) {
+  if (!storage || typeof storage.getItem !== "function") return false;
+  try {
+    return String(storage.getItem(WORKFLOW_SUBMISSIONS_SERVER_AUTH_KEY) || "").trim() === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function markWorkflowSubmissionsServerAuthoritative(enabled = true, storage = globalThis.localStorage) {
+  if (!storage) return false;
+  try {
+    if (enabled) {
+      if (typeof storage.setItem !== "function") return false;
+      storage.setItem(WORKFLOW_SUBMISSIONS_SERVER_AUTH_KEY, "1");
+    } else if (typeof storage.removeItem === "function") {
+      storage.removeItem(WORKFLOW_SUBMISSIONS_SERVER_AUTH_KEY);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function loadWorkflowSubmissions(catalog = null, storage = globalThis.localStorage) {
   const catList = Array.isArray(catalog?.workflow_submissions) ? catalog.workflow_submissions : [];
   const browserRaw = readJsonStorage(WORKFLOW_SUBMISSIONS_STORAGE_KEY, [], storage);
   const browserList = Array.isArray(browserRaw) ? browserRaw : [];
+  const lastResetAt = readLastUatResetApplied(storage);
+  const lastResetMs = lastResetAt ? parseIsoMs(lastResetAt) : 0;
+  const serverAuthoritative = isWorkflowSubmissionsServerAuthoritative(storage);
 
   const merged = new Map();
-  for (const raw of catList) {
-    if (!raw || typeof raw !== "object") continue;
-    const norm = normalizeWorkflowSubmissionRecord(raw);
-    merged.set(norm.submission_id, norm);
+  if (!serverAuthoritative) {
+    for (const raw of catList) {
+      if (!raw || typeof raw !== "object") continue;
+      if (lastResetAt) {
+        const rawTs = String(raw.updated_at || raw.submitted_at || raw.created_at || catalog?.generated_at || "").trim();
+        const rawMs = rawTs ? parseIsoMs(rawTs) : 0;
+        if (!lastResetMs || !rawTs || !rawMs || rawMs <= lastResetMs) {
+          continue;
+        }
+      }
+      const norm = normalizeWorkflowSubmissionRecord(raw);
+      merged.set(norm.submission_id, norm);
+    }
   }
   for (const raw of browserList) {
     if (!raw || typeof raw !== "object") continue;
@@ -1576,10 +1614,14 @@ export async function syncWorkflowToLocalServer(endpoint, payload = {}) {
   }
 }
 
-export function clearAllUatBrowserData(storage = globalThis.localStorage) {
+export function clearAllUatBrowserData(storage = globalThis.localStorage, resetAtOrOptions = "") {
   if (!storage || typeof storage.removeItem !== "function") {
-    return { ok: false, cleared: false, removed_keys: [] };
+    return { ok: false, cleared: false, removed_keys: [], reset_at: "" };
   }
+  const explicitResetAt =
+    typeof resetAtOrOptions === "string"
+      ? resetAtOrOptions.trim()
+      : String(resetAtOrOptions?.resetAt || "").trim();
   const keysToRemove = new Set();
   if (typeof storage.length === "number" && typeof storage.key === "function") {
     for (let i = 0; i < storage.length; i += 1) {
@@ -1614,7 +1656,9 @@ export function clearAllUatBrowserData(storage = globalThis.localStorage) {
       // Ignore individual key removal failures
     }
   }
-  return { ok: true, cleared: true, removed_keys: removed };
+  const effectiveResetAt = explicitResetAt || new Date().toISOString();
+  recordUatResetApplied(effectiveResetAt, storage);
+  return { ok: true, cleared: true, removed_keys: removed, reset_at: effectiveResetAt };
 }
 
 export function readLastUatResetApplied(storage = globalThis.localStorage) {

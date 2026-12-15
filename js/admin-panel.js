@@ -31,6 +31,7 @@ import {
   loadCycleSchedule,
   loadReviewerDecrees,
   loadWorkflowSubmissions,
+  markWorkflowSubmissionsServerAuthoritative,
   recordUatResetApplied,
   resetInMemoryUatState,
   resolveActiveScheduleGates,
@@ -941,9 +942,15 @@ export function renderAdminPage(container, ctx) {
         }
         serverResetAt = String(res.data?.uat_reset_at || "").trim();
       }
-      clearAllUatBrowserData();
+      clearAllUatBrowserData(globalThis.localStorage, serverResetAt);
       if (serverResetAt) {
         recordUatResetApplied(serverResetAt);
+      }
+      if (localActive) {
+        markWorkflowSubmissionsServerAuthoritative(true);
+      }
+      if (catalog && Array.isArray(catalog.workflow_submissions)) {
+        catalog.workflow_submissions = [];
       }
       resetInMemoryUatState(state);
       state.adminRoleDraft = createInitialRoleDraft(lecturersDir, null);
