@@ -21,18 +21,23 @@ import {
   applyDeskEvalToSubmission,
   applyExecutionProgressToSubmission,
   applyStageReviewersToSubmission,
+  canReturnProposalToDraft,
+  canUnlockExecutionStage,
   CYCLE_PHASE_META,
   downloadExcelXmlTable,
+  getUnapprovedCoLecturers,
   loadCustomRubrics,
   loadCycleSchedule,
   loadReviewerDecrees,
   loadWorkflowSubmissions,
   resolveActiveScheduleGates,
+  returnProposalToDraft,
   saveCustomRubrics,
   saveCycleSchedule,
   saveReviewerDecrees,
   saveWorkflowSubmissions,
   syncWorkflowToLocalServer,
+  unlockExecutionStage,
 } from "./workflow-store.js";
 
 function isValidPasswordTokenKind(kind) {
@@ -63,19 +68,43 @@ export function buildDeskEvalAdminDecision({
   const reqEth = Boolean(prop.requires_ethical_clearance);
   const ethValid = !reqEth ? true : Boolean(checklist.ethical_clearance_valid);
 
-  if ((decision === "returned_for_revision" || decision === "rejected") && !String(notes || "").trim()) {
-    throw new Error("Catatan rincian kekurangan / alasan wajib diisi saat mengembalikan ke Draft (7 Hari) atau menolak usulan.");
+  if ((decision === "returned_for_revision" || decision === "draft" || decision === "rejected") && !String(notes || "").trim()) {
+    throw new Error("Catatan rincian kekurangan / alasan wajib diisi saat mengembalikan ke Draft atau menolak usulan.");
   }
 
-  // Anti-COI check on plotted reviewers
+  if (decision === "returned_for_revision" || decision === "draft") {
+    const returnGate = canReturnProposalToDraft(prop);
+    if (!returnGate.ok) {
+      throw new Error(returnGate.reason);
+    }
+  }
+
+  const plottedList = (plotReviewers || []).map((k) => String(k || "").trim()).filter(Boolean);
+  // Anti-COI check on plotted reviewers first (before count check so COI always surfaces clearly)
   const teamKeys = new Set(
     [prop.leader?.key, ...(prop.co_lecturers || []).map((m) => m?.key)]
       .map((k) => String(k || "").trim())
       .filter(Boolean)
   );
-  for (const rKey of plotReviewers || []) {
-    if (rKey && teamKeys.has(String(rKey).trim())) {
+  for (const rKey of plottedList) {
+    if (teamKeys.has(rKey)) {
       throw new Error(`Conflict of Interest (COI): dosen ${rKey} termasuk tim pengusul dan dilarang menjadi Reviewer.`);
+    }
+  }
+  if (decision === "passed") {
+    const unapprovedCo = getUnapprovedCoLecturers(prop);
+    if (unapprovedCo.length > 0) {
+      const totalCo = (prop.co_lecturers || []).length;
+      const names = unapprovedCo.map((m) => m.name || m.key).filter(Boolean).join(", ");
+      throw new Error(
+        `Persetujuan Dosen Anggota belum lengkap: ${unapprovedCo.length} dari ${totalCo} anggota belum menyetujui (${names}). Seluruh anggota wajib menyetujui sebelum lolos Desk Evaluation.`
+      );
+    }
+    if (plottedList.length < 2) {
+      throw new Error("Minimal 2 Reviewer berbeda (Reviewer 1 dan Reviewer 2) wajib dipilih sebelum meloloskan Desk Evaluation ke Blind Review.");
+    }
+    if (new Set(plottedList).size !== plottedList.length) {
+      throw new Error("Reviewer yang diplot harus berbeda (R1 ≠ R2 ≠ R3). Pilih 2 Reviewer berbeda sebelum lolos ke Blind Review.");
     }
   }
 
@@ -109,9 +138,11 @@ export function buildDeskEvalAdminDecision({
     status_label:
       decision === "passed"
         ? "Lolos Cek Kelengkapan -> Lanjut Blind Review"
-        : decision === "returned_for_revision"
-          ? "Dikembalikan ke Draft (Waktu Perbaikan 7 Hari)"
-          : "Ditolak Administrasi",
+        : decision === "draft"
+          ? "Dikembalikan ke Draft oleh Admin LP2M"
+          : decision === "returned_for_revision"
+            ? "Dikembalikan ke Draft (Waktu Perbaikan 7 Hari)"
+            : "Ditolak Administrasi",
     checklist: {
       proposal_file_valid: Boolean(checklist.proposal_file_valid ?? true),
       commitment_file_valid: Boolean(checklist.commitment_file_valid ?? true),
@@ -124,6 +155,7 @@ export function buildDeskEvalAdminDecision({
     revision_notes: decision === "returned_for_revision" ? String(notes || "").trim() : "",
     notes: String(notes || "").trim(),
     proposal_cluster: propCluster,
+    assigned_reviewers: plottedList,
     plotted_reviewers: clusterSummary,
   };
 }
@@ -1262,10 +1294,13 @@ const ADMIN_FUNDED_STATES = new Set([
 ]);
 
 const ADMIN_WF_LABELS = {
-  draft: "Draf",
+  draft: "Draft (Dikembalikan Admin)",
   submitted: "Menunggu Desk Eval",
   desk_eval: "Cek Kelengkapan",
   returned_for_revision: "Dikembalikan (7 Hari)",
+  desk_rejected: "Ditolak Desk Eval",
+  revision_requested: "Perlu Revisi",
+  under_review: "Sedang Direview",
   blind_review: "Blind Review",
   review_completed: "Siap Validasi WR I",
   funded: "Didanai",
@@ -1420,9 +1455,9 @@ export function renderAdminProposalsHub(container, ctx) {
   const totalRejected = recapRows.filter((r) => r.isRejected).length;
   const totalProblematic = recapRows.filter((r) => r.isProblematic).length;
 
-  // Block B: Automatic Incoming Proposals Inbox (prioritize submitted/desk_eval/returned_for_revision)
+  // Block B: Automatic Incoming Proposals Inbox (prioritize submitted/desk_eval/returned_for_revision/draft)
   const inboxList = [...wfSubs].sort((a, b) => {
-    const prio = (wf) => (wf === "submitted" || wf === "desk_eval" ? 0 : wf === "returned_for_revision" ? 1 : 2);
+    const prio = (wf) => (wf === "submitted" || wf === "desk_eval" ? 0 : wf === "returned_for_revision" || wf === "draft" ? 1 : 2);
     return prio(a.workflow_state) - prio(b.workflow_state);
   });
 
@@ -1430,7 +1465,7 @@ export function renderAdminProposalsHub(container, ctx) {
     hubState.selectedSubId = "";
   }
   if (!hubState.clearedAfterDecision && !hubState.selectedSubId) {
-    const firstWaiting = inboxList.find((s) => ["submitted", "desk_eval", "returned_for_revision"].includes(s.workflow_state)) || inboxList[0];
+    const firstWaiting = inboxList.find((s) => ["submitted", "desk_eval", "returned_for_revision", "draft"].includes(s.workflow_state)) || inboxList[0];
     hubState.selectedSubId = firstWaiting ? firstWaiting.submission_id : "";
   }
   const activeSub = hubState.selectedSubId ? wfSubs.find((s) => s.submission_id === hubState.selectedSubId) || null : null;
@@ -1630,7 +1665,10 @@ export function renderAdminProposalsHub(container, ctx) {
 
         ${
           activeSub
-            ? `<div class="mira-dossier-box">
+            ? (() => {
+                const unapprovedCo = getUnapprovedCoLecturers(activeSub);
+                const returnGate = canReturnProposalToDraft(activeSub);
+                return `<div class="mira-dossier-box">
                  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
                    <div>
                      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
@@ -1663,6 +1701,23 @@ export function renderAdminProposalsHub(container, ctx) {
                            .join("")
                    }
                  </div>
+
+                 ${
+                   unapprovedCo.length > 0
+                     ? `<div class="alert alert-warn" id="adm-desk-member-gate-alert" role="alert" style="margin-bottom:10px;">
+                          ${svgIcon("lock")} <b>Menunggu Persetujuan Anggota (${unapprovedCo.length}/${(activeSub.co_lecturers || []).length} belum menyetujui):</b>
+                          Seluruh dosen anggota (${escHtml(unapprovedCo.map((m) => m.name || m.key).join(", "))}) wajib berstatus <b>Disetujui</b> sebelum Admin dapat meloloskan usulan ke Blind Review.
+                        </div>`
+                     : ""
+                 }
+
+                 ${
+                   !returnGate.ok
+                     ? `<div class="alert alert-info" id="adm-desk-review-locked-alert" role="status" style="margin-bottom:10px;">
+                          ${svgIcon("lock")} <b>Kunci Proses Review:</b> ${escHtml(returnGate.reason)} Tombol pengembalian ke draft dinonaktifkan.
+                        </div>`
+                     : ""
+                 }
 
                  <div class="grid-2" style="margin-bottom:10px;">
                    <label for="adm-chk-prop" style="display:flex;align-items:center;gap:8px;font-size:12.5px;"><input type="checkbox" id="adm-chk-prop" ${deskChecklist.proposal_file_valid ? "checked" : ""} /> Berkas Proposal PDF Valid</label>
@@ -1700,17 +1755,25 @@ export function renderAdminProposalsHub(container, ctx) {
                  </div>
 
                  <div class="form-group" style="margin-bottom:10px;">
-                   <label class="form-label" for="adm-desk-notes">Catatan Kelengkapan / Kekurangan (Wajib untuk Kembalikan 7 Hari / Tolak)</label>
+                   <label class="form-label" for="adm-desk-notes">Catatan Kelengkapan / Kekurangan (Wajib untuk Kembalikan ke Draft / Tolak)</label>
                    <textarea class="form-textarea" id="adm-desk-notes" rows="2" placeholder="Rincian kekurangan berkas atau catatan verifikator LP2M...">${escHtml(deskChecklist.notes || "")}</textarea>
                  </div>
+
+                 ${
+                   state.adminDeskError
+                     ? `<div class="alert alert-danger" id="adm-desk-error-box" style="margin-bottom:10px;">${escHtml(state.adminDeskError)}</div>`
+                     : ""
+                 }
 
                  <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
                    <button type="button" class="btn btn-danger btn-sm" id="btn-adm-reject-overdue">${svgIcon("x")} Tolak (Tenggat 7 Hari Terlewat)</button>
                    <button type="button" class="btn btn-danger btn-sm" id="btn-adm-reject-admin">${svgIcon("x")} Tolak Administrasi</button>
-                   <button type="button" class="btn btn-gold btn-sm" id="btn-adm-return-7d">${svgIcon("refresh")} Kembalikan ke Draft (7 Hari)</button>
-                   <button type="button" class="btn btn-primary btn-sm" id="btn-adm-pass-blind">${svgIcon("send")} Lolos &amp; Teruskan ke Reviewer (Blind)</button>
+                   <button type="button" class="btn btn-outline btn-sm" id="btn-adm-return-draft" ${returnGate.ok ? "" : `disabled title="${escHtml(returnGate.reason)}"`}>${svgIcon("refresh")} Kembalikan ke Draft</button>
+                   <button type="button" class="btn btn-gold btn-sm" id="btn-adm-return-7d" ${returnGate.ok ? "" : `disabled title="${escHtml(returnGate.reason)}"`}>${svgIcon("refresh")} Kembalikan ke Draft (7 Hari)</button>
+                   <button type="button" class="btn btn-primary btn-sm" id="btn-adm-pass-blind" ${unapprovedCo.length > 0 ? `disabled title="Menunggu ${unapprovedCo.length} anggota menyetujui"` : ""}>${svgIcon("send")} Lolos &amp; Teruskan ke Reviewer (Blind)</button>
                  </div>
-               </div>`
+               </div>`;
+              })()
             : `<div class="empty-state-box" id="adm-desk-empty-box"><p>Belum ada usulan dipilih (kondisi reset bersih). Pilih usulan dari daftar Kotak Masuk di atas untuk memeriksa berkas atau memplot Reviewer.</p></div>`
         }
       `
@@ -1837,6 +1900,7 @@ export function renderAdminProposalsHub(container, ctx) {
       hubState.selectedSubId = btn.getAttribute("data-adm-pick-sub") || "";
       hubState.clearedAfterDecision = false;
       state.adminDeskSubId = "";
+      state.adminDeskError = "";
       rerender();
     });
   });
@@ -1872,19 +1936,83 @@ export function renderAdminProposalsHub(container, ctx) {
   });
   container.querySelector("#adm-plot-r1")?.addEventListener("change", (e) => {
     state.adminDeskChecklist.r1_key = e.target.value;
+    state.adminDeskError = "";
   });
   container.querySelector("#adm-plot-r2")?.addEventListener("change", (e) => {
     state.adminDeskChecklist.r2_key = e.target.value;
+    state.adminDeskError = "";
   });
   container.querySelector("#adm-plot-r3")?.addEventListener("change", (e) => {
     state.adminDeskChecklist.r3_key = e.target.value;
+    state.adminDeskError = "";
   });
 
   const handleDeskDecision = async (decision, defaultNote = "") => {
     if (!activeSub) return;
+    if (!authAdapter?.isAdmin()) {
+      onToast(getAdminBlockedMessage(), true);
+      return;
+    }
     try {
+      state.adminDeskError = "";
       const noteVal = String(state.adminDeskChecklist.notes || defaultNote).trim();
-      const plotted = [state.adminDeskChecklist.r1_key, state.adminDeskChecklist.r2_key, state.adminDeskChecklist.r3_key].filter(Boolean);
+      if (decision === "returned_for_revision" || decision === "draft") {
+        const returnGate = canReturnProposalToDraft(activeSub);
+        if (!returnGate.ok) {
+          throw new Error(returnGate.reason);
+        }
+        if (!noteVal) {
+          throw new Error("Catatan/alasan pengembalian ke draft wajib diisi.");
+        }
+      }
+      if (decision === "draft") {
+        const updatedDraft = returnProposalToDraft(activeSub.submission_id, noteVal, "admin_lp2m", catalog);
+        const srvRes = await syncWorkflowToLocalServer("/api/local/return-to-draft", {
+          submission_id: activeSub.submission_id,
+          reason: noteVal,
+          actor_role: "admin_lp2m",
+        });
+        if (srvRes?.status && srvRes.status >= 400) {
+          throw new Error(srvRes.error || "Server menolak pengembalian ke draft.");
+        }
+        onToast(`Usulan ${updatedDraft.blind_code} dikembalikan ke Draft untuk diperbaiki oleh Pengusul.`);
+        hubState.selectedSubId = "";
+        hubState.clearedAfterDecision = true;
+        state.adminDeskSubId = "";
+        state.adminDeskError = "";
+        rerender();
+        return;
+      }
+
+      const r1Key = String(state.adminDeskChecklist.r1_key || "").trim();
+      const r2Key = String(state.adminDeskChecklist.r2_key || "").trim();
+      const r3Key = String(state.adminDeskChecklist.r3_key || "").trim();
+      const plotted = [r1Key, r2Key, r3Key].filter(Boolean);
+      const teamKeys = new Set(
+        [activeSub.leader?.key, ...(activeSub.co_lecturers || []).map((m) => m?.key)]
+          .map((k) => String(k || "").trim())
+          .filter(Boolean)
+      );
+      const coiKey = plotted.find((k) => teamKeys.has(k));
+      if (coiKey) {
+        throw new Error(`Conflict of Interest (COI): dosen ${coiKey} termasuk tim pengusul dan dilarang menjadi Reviewer.`);
+      }
+      if (decision === "passed") {
+        const unapprovedCo = getUnapprovedCoLecturers(activeSub);
+        if (unapprovedCo.length > 0) {
+          const totalCo = (activeSub.co_lecturers || []).length;
+          const names = unapprovedCo.map((m) => m.name || m.key).filter(Boolean).join(", ");
+          throw new Error(
+            `Persetujuan Dosen Anggota belum lengkap (${unapprovedCo.length}/${totalCo} belum menyetujui: ${names}). Seluruh anggota wajib menyetujui sebelum lolos Desk Evaluation.`
+          );
+        }
+        if (!r1Key || !r2Key) {
+          throw new Error("Wajib memilih 2 Reviewer berbeda (Reviewer 1 dan Reviewer 2) sebelum meloloskan ke Blind Review.");
+        }
+        if (r1Key === r2Key || (r3Key && (r3Key === r1Key || r3Key === r2Key))) {
+          throw new Error("Reviewer 1, Reviewer 2, dan Reviewer 3 harus dosen berbeda (R1 ≠ R2).");
+        }
+      }
       const decPayload = buildDeskEvalAdminDecision({
         rawProposal: activeSub,
         decision,
@@ -1906,14 +2034,17 @@ export function renderAdminProposalsHub(container, ctx) {
         catalog
       );
 
-      await syncWorkflowToLocalServer("/api/local/save-desk-eval", decPayload);
+      await syncWorkflowToLocalServer("/api/local/save-desk-eval", { ...decPayload, actor_role: "admin_lp2m" });
       if (decision === "passed") {
         const blindPkg = convertProposalSubmissionToBlindPackage(updatedSub, {
           blindCode: updatedSub.blind_code,
           stage: "proposal",
           catalog,
         });
-        await syncWorkflowToLocalServer("/api/local/save-blind-package", blindPkg);
+        await syncWorkflowToLocalServer("/api/local/save-blind-package", {
+          ...blindPkg,
+          assigned_reviewers: plotted,
+        });
       }
 
       onToast(
@@ -1924,12 +2055,16 @@ export function renderAdminProposalsHub(container, ctx) {
       hubState.selectedSubId = "";
       hubState.clearedAfterDecision = true;
       state.adminDeskSubId = "";
+      state.adminDeskError = "";
       rerender();
     } catch (err) {
-      onToast(err.message, true);
+      state.adminDeskError = err.message || "Gagal memproses Desk Evaluation.";
+      onToast(state.adminDeskError, true);
+      rerender();
     }
   };
 
+  container.querySelector("#btn-adm-return-draft")?.addEventListener("click", () => handleDeskDecision("draft"));
   container.querySelector("#btn-adm-return-7d")?.addEventListener("click", () => handleDeskDecision("returned_for_revision"));
   container.querySelector("#btn-adm-reject-admin")?.addEventListener("click", () => handleDeskDecision("rejected"));
   container.querySelector("#btn-adm-reject-overdue")?.addEventListener("click", () =>
@@ -1981,6 +2116,7 @@ export function renderAdminExecutionMatrix(container, ctx) {
 
     rows.push({
       submission_id: s.submission_id,
+      rawSub: s,
       wfState: wf,
       source: "workflow",
       year: Number(s.implementation_year || s.proposal_year || 2026),
@@ -2203,14 +2339,36 @@ export function renderAdminExecutionMatrix(container, ctx) {
                     <td>
                       ${
                         r.source === "workflow" && r.submission_id
-                          ? `<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start;">
-                               ${
-                                 !r.hasOutput
-                                   ? `<button type="button" class="btn btn-primary btn-sm" data-adm-verify-output="${escHtml(r.submission_id)}">${svgIcon("check-circle")} Verifikasi Luaran (Tahap 6)</button>`
-                                   : `<span class="badge badge-green">Tahap 6 Terverifikasi</span>`
-                               }
-                               <button type="button" class="btn btn-outline btn-sm" data-adm-exec-reassign="${escHtml(r.submission_id)}">${svgIcon("users")} Ganti Reviewer</button>
-                             </div>`
+                          ? (() => {
+                              const rawS = r.rawSub || {};
+                              const unlocks = rawS.stage_unlocks && typeof rawS.stage_unlocks === "object" ? rawS.stage_unlocks : {};
+                              const stageMeta = [
+                                [3, "Logbook", Boolean(r.logbookUrl)],
+                                [4, "Kemajuan/Monev", Boolean(r.progressUrl || r.monevUrl)],
+                                [5, "Akhir/Semhas", Boolean(r.finalUrl || r.semhasUrl || r.spjUrl)],
+                              ];
+                              const stageUnlockHtml = stageMeta
+                                .filter(([, , hasDoc]) => hasDoc)
+                                .map(([stNum, stLbl]) => {
+                                  if (unlocks[String(stNum)]?.unlocked) {
+                                    return `<span class="badge badge-gold" data-adm-unlocked-badge="${escHtml(r.submission_id)}:${stNum}">Tahap ${stNum} Dibuka</span>`;
+                                  }
+                                  const chk = canUnlockExecutionStage(rawS, stNum);
+                                  return chk.ok
+                                    ? `<button type="button" class="btn btn-gold btn-sm" data-adm-unlock-stage="${escHtml(r.submission_id)}" data-unlock-stage-num="${stNum}">${svgIcon("refresh")} Buka Kunci Tahap ${stNum} (${escHtml(stLbl)})</button>`
+                                    : `<button type="button" class="btn btn-outline btn-sm" data-adm-unlock-stage="${escHtml(r.submission_id)}" data-unlock-stage-num="${stNum}" disabled title="${escHtml(chk.reason)}">${svgIcon("lock")} Tahap ${stNum} Terkunci (Review Masuk)</button>`;
+                                })
+                                .join("");
+                              return `<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start;">
+                                ${
+                                  !r.hasOutput
+                                    ? `<button type="button" class="btn btn-primary btn-sm" data-adm-verify-output="${escHtml(r.submission_id)}">${svgIcon("check-circle")} Verifikasi Luaran (Tahap 6)</button>`
+                                    : `<span class="badge badge-green">Tahap 6 Terverifikasi</span>`
+                                }
+                                ${stageUnlockHtml}
+                                <button type="button" class="btn btn-outline btn-sm" data-adm-exec-reassign="${escHtml(r.submission_id)}">${svgIcon("users")} Ganti Reviewer</button>
+                              </div>`;
+                            })()
                           : `<span style="font-size:12px;color:var(--text-muted);">Arsip</span>`
                       }
                     </td>
@@ -2222,6 +2380,30 @@ export function renderAdminExecutionMatrix(container, ctx) {
         </table>
       </div>
     </div>
+
+    ${
+      matrixState.unlockModal
+        ? `<div class="mira-modal-backdrop" id="adm-unlock-modal-backdrop">
+             <div class="mira-modal" style="max-width:520px;" role="dialog" aria-modal="true" aria-labelledby="adm-unlock-modal-title">
+               <div class="mira-modal-header">
+                 <h3 class="mira-modal-title" id="adm-unlock-modal-title">Buka Kunci Tahap ${escHtml(matrixState.unlockModal.stageNum)} (Kembalikan ke Draft)</h3>
+                 <button type="button" class="mira-modal-close" id="btn-adm-unlock-close" aria-label="Tutup dialog">${svgIcon("x")}</button>
+               </div>
+               <div class="mira-modal-body">
+                 <p style="font-size:13px;margin-top:0;">Kegiatan: <b>${escHtml(matrixState.unlockModal.title || matrixState.unlockModal.subId)}</b></p>
+                 <div class="form-group" style="margin-bottom:0;">
+                   <label class="form-label" for="adm-unlock-reason">Catatan / Alasan Buka Kunci untuk Dosen Pengusul *</label>
+                   <textarea class="form-textarea" id="adm-unlock-reason" rows="3" placeholder="Misal: Tautan berkas belum dapat diakses atau dokumen perlu diperbarui sebelum penilaian reviewer...">${escHtml(matrixState.unlockModal.reason || "")}</textarea>
+                 </div>
+               </div>
+               <div class="mira-modal-footer">
+                 <button type="button" class="btn btn-outline btn-sm" id="btn-adm-unlock-cancel">Batal</button>
+                 <button type="button" class="btn btn-gold btn-sm" id="btn-adm-unlock-confirm">${svgIcon("refresh")} Ya, Buka Kunci Tahap ${escHtml(matrixState.unlockModal.stageNum)}</button>
+               </div>
+             </div>
+           </div>`
+        : ""
+    }
   `;
 
   const rerender = () => renderAdminExecutionMatrix(container, ctx);
@@ -2256,6 +2438,67 @@ export function renderAdminExecutionMatrix(container, ctx) {
       state.admReviewerFocusSubId = btn.getAttribute("data-adm-exec-reassign") || "";
       if (typeof ctx.onNavigate === "function") ctx.onNavigate("kelola_reviewer");
     });
+  });
+  container.querySelectorAll("[data-adm-unlock-stage]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!authAdapter?.isAdmin()) {
+        onToast(getAdminBlockedMessage(), true);
+        return;
+      }
+      const subId = btn.getAttribute("data-adm-unlock-stage") || "";
+      const stageNum = Number(btn.getAttribute("data-unlock-stage-num") || 0);
+      const row = rows.find((x) => x.submission_id === subId);
+      if (!subId || ![3, 4, 5].includes(stageNum)) return;
+      matrixState.unlockModal = {
+        subId,
+        stageNum,
+        title: row?.title || subId,
+        reason: "",
+      };
+      rerender();
+    });
+  });
+  const closeUnlockModal = () => {
+    matrixState.unlockModal = null;
+    rerender();
+  };
+  container.querySelector("#btn-adm-unlock-close")?.addEventListener("click", closeUnlockModal);
+  container.querySelector("#btn-adm-unlock-cancel")?.addEventListener("click", closeUnlockModal);
+  container.querySelector("#adm-unlock-modal-backdrop")?.addEventListener("click", (e) => {
+    if (e.target?.id === "adm-unlock-modal-backdrop") closeUnlockModal();
+  });
+  container.querySelector("#adm-unlock-reason")?.addEventListener("input", (e) => {
+    if (matrixState.unlockModal) matrixState.unlockModal.reason = e.target.value;
+  });
+  container.querySelector("#btn-adm-unlock-confirm")?.addEventListener("click", async () => {
+    if (!authAdapter?.isAdmin()) {
+      onToast(getAdminBlockedMessage(), true);
+      return;
+    }
+    const modal = matrixState.unlockModal;
+    if (!modal) return;
+    const reason = String(container.querySelector("#adm-unlock-reason")?.value ?? modal.reason ?? "").trim();
+    if (!reason) {
+      onToast("Alasan/catatan buka kunci wajib diisi.", true);
+      return;
+    }
+    try {
+      const updated = unlockExecutionStage(modal.subId, modal.stageNum, reason, "admin_lp2m", catalog);
+      const srvRes = await syncWorkflowToLocalServer("/api/local/unlock-execution-stage", {
+        submission_id: modal.subId,
+        stage: modal.stageNum,
+        reason,
+        actor_role: "admin_lp2m",
+      });
+      if (srvRes?.status && srvRes.status >= 400) {
+        throw new Error(srvRes.error || "Server menolak buka kunci tahap pelaksanaan.");
+      }
+      matrixState.unlockModal = null;
+      onToast(`Tahap ${modal.stageNum} pada '${updated.title || modal.subId}' berhasil dibuka kembali untuk perbaikan Pengusul.`);
+      rerender();
+    } catch (err) {
+      onToast(err?.message || "Gagal membuka kunci tahap pelaksanaan.", true);
+    }
   });
   container.querySelector("#adm-exec-year")?.addEventListener("change", (e) => {
     matrixState.yearFilter = e.target.value;
@@ -2922,7 +3165,7 @@ export function renderAdminValidationDisbursement(container, ctx) {
                       const t2Amt = Number(s.t2_amount_idr || Math.max(0, appBudget - t1Amt));
                       const t1Paid = String(s.t1_status || "").toLowerCase() === "disbursed";
                       const t2Paid = String(s.t2_status || "").toLowerCase() === "disbursed";
-                      const t2Ready = ["semhas", "final_report", "output_verified"].includes(wfState);
+                      const t2Ready = wfState === "output_verified";
                       return `
                         <tr>
                           <td><b>${escHtml(s.grant_call_code || "-")}</b><div style="font-size:12px;color:var(--text-muted);">${escHtml(s.implementation_year || s.proposal_year || 2026)}</div></td>
@@ -2972,7 +3215,9 @@ export function renderAdminValidationDisbursement(container, ctx) {
                                      <button type="button" class="btn btn-primary btn-sm" data-adm-edit-disb="${escHtml(s.submission_id)}">${svgIcon("sliders")} Kelola SK, ST &amp; Termin</button>
                                      ${
                                        !t2Paid
-                                         ? `<button type="button" class="btn ${t2Ready ? "btn-primary" : "btn-outline"} btn-sm" data-adm-disburse-t2="${escHtml(s.submission_id)}">${svgIcon("check-circle")} Cairkan Termin II (30%)</button>`
+                                         ? t2Ready
+                                           ? `<button type="button" class="btn btn-primary btn-sm" data-adm-disburse-t2="${escHtml(s.submission_id)}">${svgIcon("check-circle")} Cairkan Termin II (30%)</button>`
+                                           : `<button type="button" class="btn btn-outline btn-sm" data-adm-disburse-t2="${escHtml(s.submission_id)}" disabled aria-disabled="true" title="Menunggu Verifikasi Luaran (Tahap 6)">${svgIcon("lock")} Cairkan Termin II (30%)</button><span class="badge badge-slate" style="align-self:center;">Menunggu Verifikasi Luaran (Tahap 6)</span>`
                                          : `<span class="badge badge-green">Siklus Selesai (Closed)</span>`
                                      }
                                      <button type="button" class="btn btn-outline btn-sm" data-adm-print-sk="${escHtml(s.submission_id)}">${svgIcon("printer")} Cetak SK / Ringkasan</button>
@@ -3052,24 +3297,30 @@ export function renderAdminValidationDisbursement(container, ctx) {
                    </div>
 
                    <div class="mira-dossier-box" style="margin-bottom:0;">
+                     ${(() => {
+                       const editWf = String(editSub.workflow_state || "").toLowerCase();
+                       const editT2Allowed = ["output_verified", "disbursed_t2", "closed"].includes(editWf);
+                       return `
                      <strong style="display:block;margin-bottom:8px;color:var(--bima-navy);">Termin II (30% &mdash; ${escHtml(formatIdr(editSub.t2_amount_idr || Math.max(0, Number(editSub.approved_budget_idr || 0) - Math.round(Number(editSub.approved_budget_idr || 0) * 0.7))))})</strong>
+                     ${!editT2Allowed ? `<div class="alert alert-warning" style="margin-bottom:8px;">Terkunci: Menunggu Verifikasi Luaran (Tahap 6) sebelum Termin II (30%) dapat dicairkan.</div>` : ""}
                      <div class="grid-2" style="margin-bottom:8px;">
                        <div class="form-group" style="margin-bottom:0;">
                          <label class="form-label" for="adm-disb-t2-status">Status Termin II (30%)</label>
-                         <select class="form-select" id="adm-disb-t2-status">
+                         <select class="form-select" id="adm-disb-t2-status" ${!editT2Allowed ? "disabled aria-disabled=\"true\"" : ""}>
                            <option value="pending" ${editSub.t2_status !== "disbursed" ? "selected" : ""}>Menunggu</option>
                            <option value="disbursed" ${editSub.t2_status === "disbursed" ? "selected" : ""}>Sudah Cair</option>
                          </select>
                        </div>
                        <div class="form-group" style="margin-bottom:0;">
                          <label class="form-label" for="adm-disb-t2-date">Tanggal Transfer T2</label>
-                         <input type="date" class="form-control" id="adm-disb-t2-date" value="${escHtml(editSub.t2_transfer_date || "")}" />
+                         <input type="date" class="form-control" id="adm-disb-t2-date" value="${escHtml(editSub.t2_transfer_date || "")}" ${!editT2Allowed ? "disabled" : ""} />
                        </div>
                      </div>
                      <div class="form-group" style="margin-bottom:0;">
                        <label class="form-label" for="adm-disb-t2-proof">Tautan (https://) atau Nama Berkas Bukti Transfer T2</label>
-                       <input type="text" class="form-control" id="adm-disb-t2-proof" value="${escHtml(editSub.t2_proof_url || "")}" placeholder="https://drive.google.com/... atau Bukti_Transfer_T2.pdf" />
-                     </div>
+                       <input type="text" class="form-control" id="adm-disb-t2-proof" value="${escHtml(editSub.t2_proof_url || "")}" placeholder="https://drive.google.com/... atau Bukti_Transfer_T2.pdf" ${!editT2Allowed ? "disabled" : ""} />
+                     </div>`;
+                     })()}
                    </div>
                  </div>
                  <div class="mira-modal-footer">
@@ -3132,6 +3383,10 @@ export function renderAdminValidationDisbursement(container, ctx) {
       const sid = btn.getAttribute("data-adm-disburse-t2");
       const target = decidedSubs.find((s) => s.submission_id === sid);
       if (!target) return;
+      if (String(target.workflow_state || "").toLowerCase() !== "output_verified") {
+        onToast("Termin II (30%) terkunci: Menunggu Verifikasi Luaran (Tahap 6).", true);
+        return;
+      }
       btn.disabled = true;
       try {
         const todayIso = new Date().toISOString().slice(0, 10);
@@ -3198,6 +3453,10 @@ export function renderAdminValidationDisbursement(container, ctx) {
 
     const t2StatusVal = container.querySelector("#adm-disb-t2-status")?.value || "pending";
     const curEditWf = String(editSub.workflow_state || "").toLowerCase();
+    if (t2StatusVal === "disbursed" && !["output_verified", "disbursed_t2", "closed"].includes(curEditWf)) {
+      onToast("Termin II (30%) terkunci: Menunggu Verifikasi Luaran (Tahap 6) terlebih dahulu.", true);
+      return;
+    }
     const contractData = {
       submission_id: editSub.submission_id,
       sk_number: container.querySelector("#adm-disb-sk")?.value?.trim() || "",
@@ -3211,7 +3470,7 @@ export function renderAdminValidationDisbursement(container, ctx) {
       t2_status: t2StatusVal,
       t2_transfer_date: container.querySelector("#adm-disb-t2-date")?.value?.trim() || "",
       t2_proof_url: t2ProofChk.value,
-      ...(t2StatusVal === "disbursed" && ["monev", "semhas", "final_report", "output_verified", "disbursed_t2", "closed"].includes(curEditWf)
+      ...(t2StatusVal === "disbursed" && ["output_verified", "disbursed_t2", "closed"].includes(curEditWf)
         ? { workflow_state: "closed" }
         : {}),
     };
@@ -3869,8 +4128,34 @@ export function renderAdminReviewerManager(container, ctx) {
       const sid = btn.getAttribute("data-rm-save-plot");
       const sp = state.admStagePlotDraft[sid];
       if (!sid || !sp) return;
+      const targetSub = wfSubs.find((x) => x.submission_id === sid) || {};
+      const teamSet = new Set(
+        [targetSub.leader?.key, ...(targetSub.co_lecturers || []).map((m) => m?.key)]
+          .map((k) => String(k || "").trim())
+          .filter(Boolean)
+      );
+      const stagesToSave = [];
       for (const st of ["proposal", "monev", "semhas"]) {
         const cleanKeys = (sp[st] || []).map((k) => String(k || "").trim()).filter(Boolean);
+        if (st !== "proposal" && cleanKeys.length === 0) continue;
+        if (cleanKeys.length < 2 || new Set(cleanKeys).size !== cleanKeys.length) {
+          const msg = `Plotting tahap ${st.toUpperCase()} wajib memilih 2 Reviewer berbeda (R1 ≠ R2).`;
+          state.admRevMgrFeedback = { ok: false, message: msg };
+          onToast(msg, true);
+          rerender();
+          return;
+        }
+        const coiKey = cleanKeys.find((k) => teamSet.has(k));
+        if (coiKey) {
+          const msg = `Conflict of Interest (COI): dosen ${coiKey} adalah anggota tim usulan ${sid} dan dilarang menjadi Reviewer tahap ${st.toUpperCase()}.`;
+          state.admRevMgrFeedback = { ok: false, message: msg };
+          onToast(msg, true);
+          rerender();
+          return;
+        }
+        stagesToSave.push([st, cleanKeys]);
+      }
+      for (const [st, cleanKeys] of stagesToSave) {
         applyStageReviewersToSubmission(sid, st, cleanKeys, catalog);
         await syncWorkflowToLocalServer("/api/local/save-stage-reviewers", {
           submission_id: sid,

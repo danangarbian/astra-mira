@@ -364,7 +364,22 @@ async function fetchCatalog(forceReload = false) {
 async function hydrateWorkflowFromLocalServer(forceRefresh = false) {
   if (typeof globalThis.fetch !== "function") return false;
   try {
-    const resp = await globalThis.fetch("/api/local/workflow-state", { cache: "no-store" });
+    const isAdm = authAdapter.isAuthenticated() && authAdapter.isAdmin();
+    const myKey = String(appState.lecturer?.profile?.key || "").trim();
+    const curHash = String(globalThis.location?.hash || "").toLowerCase();
+    let wfUrl = "/api/local/workflow-state?role=guest";
+    if (isAdm) {
+      wfUrl = "/api/local/workflow-state?role=admin";
+    } else if (myKey) {
+      const explicitBlindRole =
+        curHash.startsWith("#/penilaian") || curHash.startsWith("#/reviewer")
+          ? "reviewer"
+          : curHash.startsWith("#/validasi-review")
+            ? "validator"
+            : "lecturer";
+      wfUrl = `/api/local/workflow-state?role=${encodeURIComponent(explicitBlindRole)}&viewer_key=${encodeURIComponent(myKey)}`;
+    }
+    const resp = await globalThis.fetch(wfUrl, { cache: "no-store" });
     if (!resp.ok) return false;
     const data = await resp.json().catch(() => null);
     if (!data || data.ok === false) return false;
@@ -1279,9 +1294,15 @@ export function renderExecutionPage(container, overrideCtx = null) {
   const spjSavedHref = safeHref(entry.spj_url);
   const semhasSavedHref = safeHref(entry.semhas_url);
 
-  const logbookLocked = Boolean(logbookSavedHref);
-  const progressLocked = Boolean(progressSavedHref);
-  const finalLocked = Boolean(finalSavedHref);
+  const stageUnlocks =
+    currentProj?.stage_unlocks && typeof currentProj.stage_unlocks === "object" ? currentProj.stage_unlocks : {};
+  const stage3UnlockInfo = stageUnlocks["3"]?.unlocked ? stageUnlocks["3"] : null;
+  const stage4UnlockInfo = stageUnlocks["4"]?.unlocked ? stageUnlocks["4"] : null;
+  const stage5UnlockInfo = stageUnlocks["5"]?.unlocked ? stageUnlocks["5"] : null;
+
+  const logbookLocked = Boolean(logbookSavedHref) && !Boolean(stage3UnlockInfo);
+  const progressLocked = Boolean(progressSavedHref) && !Boolean(stage4UnlockInfo);
+  const finalLocked = Boolean(finalSavedHref) && !Boolean(stage5UnlockInfo);
 
   const assignedMonev = Array.isArray(currentProj?.assigned_reviewers_by_stage?.monev)
     ? currentProj.assigned_reviewers_by_stage.monev.filter(Boolean)
@@ -1412,7 +1433,13 @@ export function renderExecutionPage(container, overrideCtx = null) {
                    ${
                      isMemberReadOnly
                        ? `<div style="margin-top:10px;font-size:12.5px;">Logbook Pelaksanaan: ${logbookSavedHref ? `<a href="${escHtml(logbookSavedHref)}" target="_blank" rel="noopener noreferrer">Buka Logbook</a>` : "Belum diunggah oleh Ketua Pengusul."}</div>`
-                       : `<div class="form-group" style="margin-top:10px;margin-bottom:8px;">
+                       : `${
+                            stage3UnlockInfo
+                              ? `<div class="alert alert-warn" data-exec-unlocked-banner="3" style="margin-top:10px;margin-bottom:8px;">
+                                   <b>Tahap 3 Dibuka Kembali oleh Admin LP2M:</b> ${escHtml(stage3UnlockInfo.reason || "Silakan perbarui tautan Logbook lalu simpan ulang.")}
+                                 </div>`
+                              : ""
+                          }<div class="form-group" style="margin-top:10px;margin-bottom:8px;">
                             <label class="form-label" for="exec-logbook-url">Tautan Logbook Pelaksanaan (Google Drive https://) *</label>
                             <input type="url" class="form-control" id="exec-logbook-url" value="${escHtml(entry.logbook_url)}" placeholder="https://drive.google.com/..." ${logbookLocked ? "disabled readonly" : ""} />
                           </div>
@@ -1446,7 +1473,13 @@ export function renderExecutionPage(container, overrideCtx = null) {
                            <span>Laporan Kemajuan: ${progressSavedHref ? `<a href="${escHtml(progressSavedHref)}" target="_blank" rel="noopener noreferrer">Buka Laporan Kemajuan</a>` : "Belum diunggah."}</span>
                            ${monevSavedHref ? `<span>Materi Monev: <a href="${escHtml(monevSavedHref)}" target="_blank" rel="noopener noreferrer">Buka Materi Monev</a></span>` : ""}
                          </div>`
-                      : `<div class="grid-2" style="margin-top:10px;">
+                      : `${
+                           stage4UnlockInfo
+                             ? `<div class="alert alert-warn" data-exec-unlocked-banner="4" style="margin-top:10px;margin-bottom:8px;">
+                                  <b>Tahap 4 Dibuka Kembali oleh Admin LP2M:</b> ${escHtml(stage4UnlockInfo.reason || "Silakan perbarui dokumen Laporan Kemajuan/Monev lalu simpan ulang.")}
+                                </div>`
+                             : ""
+                         }<div class="grid-2" style="margin-top:10px;">
                            <div class="form-group">
                              <label class="form-label" for="exec-progress-url">Tautan Laporan Kemajuan — Dokumen Monev Utama (PDF https://) *</label>
                              <input type="url" class="form-control" id="exec-progress-url" value="${escHtml(entry.progress_url)}" placeholder="https://drive.google.com/..." ${progressLocked ? "disabled readonly" : ""} />
@@ -1489,7 +1522,13 @@ export function renderExecutionPage(container, overrideCtx = null) {
                            ${spjSavedHref ? `<span>SPJ 100%: <a href="${escHtml(spjSavedHref)}" target="_blank" rel="noopener noreferrer">Buka SPJ</a></span>` : ""}
                            ${semhasSavedHref ? `<span>Materi Semhas: <a href="${escHtml(semhasSavedHref)}" target="_blank" rel="noopener noreferrer">Buka Materi Semhas</a></span>` : ""}
                          </div>`
-                      : `<div class="grid-3" style="margin-top:10px;">
+                      : `${
+                           stage5UnlockInfo
+                             ? `<div class="alert alert-warn" data-exec-unlocked-banner="5" style="margin-top:10px;margin-bottom:8px;">
+                                  <b>Tahap 5 Dibuka Kembali oleh Admin LP2M:</b> ${escHtml(stage5UnlockInfo.reason || "Silakan perbarui dokumen Laporan Akhir/SPJ/Semhas lalu simpan ulang.")}
+                                </div>`
+                             : ""
+                         }<div class="grid-3" style="margin-top:10px;">
                            <div class="form-group">
                              <label class="form-label" for="exec-final-url">Tautan Laporan Akhir — Dokumen Semhas Utama (PDF https://) *</label>
                              <input type="url" class="form-control" id="exec-final-url" value="${escHtml(entry.final_url)}" placeholder="https://drive.google.com/..." ${finalLocked ? "disabled readonly" : ""} />
@@ -1710,6 +1749,7 @@ export function renderExecutionPage(container, overrideCtx = null) {
         try {
           const progressData = {
             submission_id: currentProj.submission_id,
+            saved_stage: stageNum,
             logbook_url: logbookUrl,
             progress_report_url: progressUrl,
             monev_material_url: monevUrl,
@@ -1804,7 +1844,7 @@ export function computeNotificationsForUser({ catalog = {}, lecturer = {}, isAdm
         urgent: false,
       });
     }
-    const readyT2 = subs.filter((s) => ["final_report", "output_verified"].includes(String(s.workflow_state || "").toLowerCase()) && s.t2_status !== "disbursed");
+    const readyT2 = subs.filter((s) => String(s.workflow_state || "").toLowerCase() === "output_verified" && s.t2_status !== "disbursed");
     if (readyT2.length > 0) {
       items.push({
         id: `adm-t2-${readyT2.map((s) => s.submission_id).join(",")}`,
@@ -1838,22 +1878,36 @@ export function computeNotificationsForUser({ catalog = {}, lecturer = {}, isAdm
         (s.co_lecturers || []).some((m) => String(m?.key || m?.lecturer_key || "").trim() === myKey);
       if (!isMyProp) continue;
       const wf = String(s.workflow_state || "").toLowerCase();
-      if (wf === "returned_for_revision") {
+      if (wf === "returned_for_revision" || (wf === "draft" && s.returned_by_admin)) {
         items.push({
           id: `rev-${s.submission_id}-${s.updated_at || wf}`,
-          title: "Usulan Perlu Perbaikan (Batas 7 Hari)",
-          detail: `"${s.title || s.submission_id}": ${s.revision_notes || "Lengkapi catatan Admin LP2M."}`,
+          title: wf === "draft" ? "Usulan Dikembalikan ke Draft oleh Admin LP2M" : "Usulan Perlu Perbaikan (Batas 7 Hari)",
+          detail: `"${s.title || s.submission_id}": ${s.return_reason || s.revision_notes || "Lengkapi catatan Admin LP2M."}`,
           menu: "proposal",
           urgent: true,
         });
-      } else if (["funded", "contracted", "disbursed_t1"].includes(wf)) {
-        items.push({
-          id: `fund-${s.submission_id}-${wf}-${s.t1_status || ""}`,
-          title: s.t1_status === "disbursed" ? "Termin 1 (70%) Telah Dicairkan" : "Usulan Ditetapkan Didanai",
-          detail: `"${s.title || s.submission_id}" disetujui ${formatIdr(s.approved_budget_idr || 0)}${s.st_number ? ` (ST: ${s.st_number})` : ""}.`,
-          menu: "execution",
-          urgent: false,
-        });
+      } else if (["funded", "contracted", "disbursed_t1", "monev", "semhas", "final_report"].includes(wf)) {
+        const unlocks = s.stage_unlocks && typeof s.stage_unlocks === "object" ? s.stage_unlocks : {};
+        for (const [stKey, info] of Object.entries(unlocks)) {
+          if (info?.unlocked) {
+            items.push({
+              id: `unlock-${s.submission_id}-${stKey}-${info.unlocked_at || ""}`,
+              title: `Tahap ${stKey} Dibuka Kembali oleh Admin LP2M`,
+              detail: `"${s.title || s.submission_id}": ${info.reason || "Silakan perbarui dokumen pelaksanaan."}`,
+              menu: "execution",
+              urgent: true,
+            });
+          }
+        }
+        if (["funded", "contracted", "disbursed_t1"].includes(wf)) {
+          items.push({
+            id: `fund-${s.submission_id}-${wf}-${s.t1_status || ""}`,
+            title: s.t1_status === "disbursed" ? "Termin 1 (70%) Telah Dicairkan" : "Usulan Ditetapkan Didanai",
+            detail: `"${s.title || s.submission_id}" disetujui ${formatIdr(s.approved_budget_idr || 0)}${s.st_number ? ` (ST: ${s.st_number})` : ""}.`,
+            menu: "execution",
+            urgent: false,
+          });
+        }
       } else if (wf === "disbursed_t2" || wf === "closed" || s.t2_status === "disbursed") {
         items.push({
           id: `t2-${s.submission_id}-${wf}`,

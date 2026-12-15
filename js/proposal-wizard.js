@@ -1022,31 +1022,44 @@ export function buildProposalSubmissionPayload(draft, grantCall, lecturerProfile
       requires_ethical_clearance: Boolean(draft.requires_ethical_clearance),
       ethical_clearance_pdf_url: safeHref(draft.ethical_clearance_pdf_url) || "",
       integrity_confirmed: Boolean(draft.integrity_confirmed),
-      workflow_state: draft.workflow_state === "returned_for_revision" ? "submitted" : (draft.workflow_state || "submitted"),
-      resubmitted_from_revision: draft.workflow_state === "returned_for_revision",
+      workflow_state:
+        draft.workflow_state === "returned_for_revision" || draft.workflow_state === "draft"
+          ? "submitted"
+          : draft.workflow_state || "submitted",
+      resubmitted_from_revision:
+        draft.workflow_state === "returned_for_revision" || Boolean(draft.returned_by_admin),
+      returned_by_admin: false,
+      return_reason: "",
     },
   };
 }
 
 export function computeRevisionStatus(draftOrProposal, nowDate = new Date()) {
-  const wf = String(draftOrProposal?.workflow_state || "draft");
+  const wf = String(draftOrProposal?.workflow_state || "draft").trim().toLowerCase();
   const dueRaw = String(draftOrProposal?.revision_due_at || "").trim();
-  const notes = String(draftOrProposal?.revision_notes || draftOrProposal?.administrative_comment || "").trim();
-  if (wf !== "returned_for_revision") {
-    return { isReturned: false, isOverdue: false, daysRemaining: null, dueLabel: "", notes };
+  const notes = String(
+    draftOrProposal?.return_reason || draftOrProposal?.revision_notes || draftOrProposal?.administrative_comment || ""
+  ).trim();
+  const isReturnedToDraft =
+    wf === "draft" && (Boolean(draftOrProposal?.returned_by_admin) || Boolean(notes));
+  if (wf !== "returned_for_revision" && !isReturnedToDraft) {
+    return { isReturned: false, isReturnedToDraft: false, isOverdue: false, daysRemaining: null, dueLabel: "", notes };
+  }
+  if (isReturnedToDraft) {
+    return { isReturned: true, isReturnedToDraft: true, isOverdue: false, daysRemaining: null, dueLabel: "", notes };
   }
   if (!dueRaw) {
-    return { isReturned: true, isOverdue: false, daysRemaining: 7, dueLabel: "", notes };
+    return { isReturned: true, isReturnedToDraft: false, isOverdue: false, daysRemaining: 7, dueLabel: "", notes };
   }
   const dueMs = Date.parse(dueRaw);
   if (!Number.isFinite(dueMs)) {
-    return { isReturned: true, isOverdue: false, daysRemaining: 7, dueLabel: dueRaw, notes };
+    return { isReturned: true, isReturnedToDraft: false, isOverdue: false, daysRemaining: 7, dueLabel: dueRaw, notes };
   }
   const nowMs = nowDate.getTime();
   const isOverdue = nowMs > dueMs;
   const daysRemaining = isOverdue ? 0 : Math.max(0, Math.ceil((dueMs - nowMs) / (24 * 60 * 60 * 1000)));
   const dueLabel = new Date(dueMs).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
-  return { isReturned: true, isOverdue, daysRemaining, dueLabel, notes };
+  return { isReturned: true, isReturnedToDraft: false, isOverdue, daysRemaining, dueLabel, notes };
 }
 
 export function buildProposerReportCard({
@@ -1791,7 +1804,8 @@ export function renderProposalPage(container, ctx) {
 
   const mySubmittedList = allSubs.filter(
     (s) =>
-      String(s.workflow_state || "").toLowerCase() !== "draft" &&
+      (String(s.workflow_state || "").toLowerCase() !== "draft" ||
+        Boolean(s.returned_by_admin || s.return_reason || s.administrative_comment)) &&
       (isLecturerLeaderOfSubmission(s, lecturer) || (s.co_lecturers || []).some((m) => isLecturerMemberOfSubmission(m, lecturer)))
   );
 
@@ -2013,12 +2027,24 @@ export function renderProposalPage(container, ctx) {
         revStatus.isReturned
           ? `<div class="alert ${revStatus.isOverdue ? "alert-danger" : "alert-warn"}" role="alert" id="wiz-revision-banner">
                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-                 <b>${revStatus.isOverdue ? "Tenggat 7 Hari Perbaikan Terlewat — Menunggu Keputusan Admin LP2M" : "Usulan Dikembalikan ke Draft untuk Perbaikan (Batas 7 Hari)"}</b>
+                 <b>${
+                   revStatus.isReturnedToDraft
+                     ? "Usulan Dikembalikan ke Draft oleh Admin LP2M — Silakan Perbaiki & Kirim Ulang"
+                     : revStatus.isOverdue
+                       ? "Tenggat 7 Hari Perbaikan Terlewat — Menunggu Keputusan Admin LP2M"
+                       : "Usulan Dikembalikan ke Draft untuk Perbaikan (Batas 7 Hari)"
+                 }</b>
                  <span class="badge ${revStatus.isOverdue ? "badge-red" : "badge-gold"}">
-                   ${revStatus.isOverdue ? `Tenggat Terlewat (${escHtml(revStatus.dueLabel)})` : `Sisa ${revStatus.daysRemaining ?? 0} hari${revStatus.dueLabel ? ` — batas ${escHtml(revStatus.dueLabel)}` : ""}`}
+                   ${
+                     revStatus.isReturnedToDraft
+                       ? "Perlu Perbaikan (Draft)"
+                       : revStatus.isOverdue
+                         ? `Tenggat Terlewat (${escHtml(revStatus.dueLabel)})`
+                         : `Sisa ${revStatus.daysRemaining ?? 0} hari${revStatus.dueLabel ? ` — batas ${escHtml(revStatus.dueLabel)}` : ""}`
+                   }
                  </span>
                </div>
-               ${revStatus.notes ? `<div><b>Catatan Kekurangan Admin LP2M:</b> ${escHtml(revStatus.notes)}</div>` : ""}
+               ${revStatus.notes ? `<div><b>Catatan Admin LP2M:</b> ${escHtml(revStatus.notes)}</div>` : ""}
              </div>`
           : ""
       }
@@ -2594,16 +2620,21 @@ export function renderProposalPage(container, ctx) {
     </div>
   `;
 
+  const editingReturned = Boolean(
+    draft?.submission_id &&
+      (String(draft.workflow_state || "").toLowerCase() === "returned_for_revision" || Boolean(draft.returned_by_admin))
+  );
+
   container.innerHTML = `
     ${coInviteCardHtml}
-    ${isSubmissionLocked ? lockedBannerHtml : wizardCardHtml}
+    ${isSubmissionLocked && !editingReturned ? lockedBannerHtml : wizardCardHtml}
 
     ${
       mySubmittedList.length > 0
         ? `<div class="card">
              <div class="card-header">
                <div>
-                 <h3 class="card-title">${svgIcon("send")} Daftar Usulan Terkirim Saya (${mySubmittedList.length})</h3>
+                 <h3 class="card-title">${svgIcon("send")} Daftar Usulan Terkirim &amp; Dikembalikan Saya (${mySubmittedList.length})</h3>
                  <p class="card-subtitle">Usulan aktif pada siklus berjalan yang Anda ajukan sebagai Ketua atau Anggota Tim.</p>
                </div>
              </div>
@@ -2615,20 +2646,24 @@ export function renderProposalPage(container, ctx) {
                      .map((s) => {
                        const isLeader = isLecturerLeaderOfSubmission(s, lecturer);
                        const wf = String(s.workflow_state || "submitted").toLowerCase();
+                       const canReopenInWizard = isLeader && (wf === "draft" || wf === "returned_for_revision");
                        const stBadge =
                          wf === "rejected"
                            ? `<span class="badge badge-red">Ditolak</span>`
-                           : wf === "returned_for_revision"
-                             ? `<span class="badge badge-gold">Perbaikan 7 Hari</span>`
-                             : EXECUTION_LOCK_STATES.has(wf)
-                               ? `<span class="badge badge-green">Didanai (${escHtml(wf.replace(/_/g, " "))})</span>`
-                               : `<span class="badge badge-blue">${escHtml(wf.replace(/_/g, " "))}</span>`;
+                           : wf === "draft"
+                             ? `<span class="badge badge-gold">Draft (Dikembalikan Admin)</span>`
+                             : wf === "returned_for_revision"
+                               ? `<span class="badge badge-gold">Perbaikan 7 Hari</span>`
+                               : EXECUTION_LOCK_STATES.has(wf)
+                                 ? `<span class="badge badge-green">Didanai (${escHtml(wf.replace(/_/g, " "))})</span>`
+                                 : `<span class="badge badge-blue">${escHtml(wf.replace(/_/g, " "))}</span>`;
                        return `<tr>
-                         <td><b>${escHtml(s.title || "(Tanpa Judul)")}</b><div style="font-size:12px;color:var(--text-muted);">${escHtml(s.submission_id)}</div></td>
+                         <td><b>${escHtml(s.title || "(Tanpa Judul)")}</b><div style="font-size:12px;color:var(--text-muted);">${escHtml(s.submission_id)}</div>${(wf === "draft" || wf === "returned_for_revision") && (s.return_reason || s.revision_notes || s.administrative_comment) ? `<div style="font-size:11.5px;color:var(--bima-gold);margin-top:2px;">Catatan Admin: ${escHtml(s.return_reason || s.revision_notes || s.administrative_comment)}</div>` : ""}</td>
                          <td><span class="badge badge-slate">${escHtml(s.grant_call_code)}</span> <span class="badge ${isLeader ? "badge-blue" : "badge-gold"}">${isLeader ? "Ketua" : "Anggota"}</span></td>
                          <td>${stBadge}</td>
                          <td><b>${escHtml(formatIdr(s.total_rab_idr ?? computeRabTotal(s.rab_items || [])))}</b></td>
                          <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                           ${canReopenInWizard ? `<button type="button" class="btn btn-primary btn-sm" data-edit-sub-id="${escHtml(s.submission_id)}">${svgIcon("edit")} Buka &amp; Edit di Wizard</button>` : ""}
                            <button type="button" class="btn btn-outline btn-sm" data-print-sub-id="${escHtml(s.submission_id)}">${svgIcon("printer")} Cetak / Simpan PDF Kompilasi Usulan</button>
                            <button type="button" class="btn btn-outline btn-sm" data-view-rapor-id="${escHtml(s.submission_id)}">${svgIcon("eye")} Rapor Seleksi</button>
                          </td>
@@ -2831,7 +2866,36 @@ export function renderProposalPage(container, ctx) {
     rerender("rapor-sub-select");
   });
 
-  if (isSubmissionLocked) {
+  container.querySelectorAll("[data-edit-sub-id]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const sid = btn.getAttribute("data-edit-sub-id");
+      const sub = allSubs.find((s) => s.submission_id === sid);
+      if (!sub) return;
+      const cloned = structuredClone(sub);
+      const sdgList = buildSdgList(cloned.sdg_primary, cloned.sdg_extra, cloned.sdg_list);
+      state.proposalDraft = {
+        ...createEmptyProposalDraft(
+          grantCalls.find((g) => Number(g.id) === Number(cloned.grant_call_id)) || currentGc,
+          lecturer.profile,
+          catalog
+        ),
+        ...cloned,
+        step: 1,
+        sdg_primary: sdgList[0],
+        sdg_extra: sdgList.slice(1),
+        sdg_list: sdgList,
+        faculty: cloned.faculty || cloned.leader?.fakultas || lecturer?.profile?.fakultas || "",
+        prodi: cloned.prodi || cloned.leader?.prodi || lecturer?.profile?.prodi || "",
+        integrity_confirmed: Boolean(cloned.integrity_confirmed),
+        _touched: {},
+        _submitAttempted: false,
+      };
+      onToast(`Usulan "${sub.title || sub.submission_id}" dibuka di Wizard untuk diperbaiki dan dikirim ulang.`);
+      rerender("wiz-title");
+    });
+  });
+
+  if (isSubmissionLocked && !editingReturned) {
     return;
   }
 
@@ -2971,6 +3035,10 @@ export function renderProposalPage(container, ctx) {
       const submissionRecord = {
         ...payload.proposal,
         workflow_state: "submitted",
+        returned_by_admin: false,
+        return_reason: "",
+        revision_due_at: "",
+        revision_notes: "",
         submitted_at: new Date().toISOString(),
       };
       upsertWorkflowSubmission(submissionRecord, catalog);

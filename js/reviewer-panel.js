@@ -491,11 +491,19 @@ export function convertProposalSubmissionToBlindPackage(rawPayload, { blindCode 
     requires_ethical_clearance: Boolean(prop.requires_ethical_clearance),
     ethical_clearance_pdf_url: safeHref(prop.ethical_clearance_pdf_url) || "",
     documents: Array.isArray(prop.documents)
-      ? prop.documents.filter((d) => safeHref(d?.web_url)).map((d) => ({
-          document_type: String(d.document_type || "proposal"),
-          title: String(d.title || "Dokumen Usulan"),
-          web_url: safeHref(d.web_url),
-        }))
+      ? prop.documents
+          .filter((d) => {
+            const dtype = String(d?.document_type || "proposal").trim().toLowerCase();
+            return (
+              safeHref(d?.web_url) &&
+              !["leader_statement", "commitment_pdf", "commitment", "partner_statement"].includes(dtype)
+            );
+          })
+          .map((d) => ({
+            document_type: String(d.document_type || "proposal"),
+            title: String(d.title || "Dokumen Usulan"),
+            web_url: safeHref(d.web_url),
+          }))
       : [],
   };
 }
@@ -615,13 +623,20 @@ export function buildPendingReviewerPackages(catalog = {}, lecturer = {}, savedR
       (sub.co_lecturers || []).some((m) => String(m?.key || m?.lecturer_key || "").trim() === myKey);
     if (isTeamMember) continue;
 
-    // Assignment match per stage (prefer stage-specific plotting, fallback global assigned_reviewers)
+    // Assignment match per stage (fail-closed: unassigned packages MUST NOT appear to any reviewer;
+    // monev/semhas fall back strictly to proposal R1/R2, never to all reviewers)
     const stageAssigned = Array.isArray(sub.assigned_reviewers_by_stage?.[stage])
-      ? sub.assigned_reviewers_by_stage[stage].filter(Boolean)
+      ? sub.assigned_reviewers_by_stage[stage].map((k) => String(k || "").trim()).filter(Boolean)
       : [];
-    const fallbackAssigned = Array.isArray(sub.assigned_reviewers) ? sub.assigned_reviewers.filter(Boolean) : [];
+    const proposalAssigned = Array.isArray(sub.assigned_reviewers_by_stage?.proposal)
+      ? sub.assigned_reviewers_by_stage.proposal.map((k) => String(k || "").trim()).filter(Boolean)
+      : [];
+    const globalAssigned = Array.isArray(sub.assigned_reviewers)
+      ? sub.assigned_reviewers.map((k) => String(k || "").trim()).filter(Boolean)
+      : [];
+    const fallbackAssigned = proposalAssigned.length > 0 ? proposalAssigned : globalAssigned;
     const assigned = stageAssigned.length > 0 ? stageAssigned : fallbackAssigned;
-    if (assigned.length > 0 && myKey && !assigned.includes(myKey)) continue;
+    if (!myKey || assigned.length === 0 || !assigned.includes(myKey)) continue;
 
     // Skip if this reviewer already submitted for this active stage
     const alreadySubmitted = (sub.reviews || []).some((r) => {
@@ -1359,6 +1374,9 @@ export function summarizeLeaderExternalGrants(entry = {}, catalog = {}, storage 
   const leaderKey = String(entry?._leader_key || entry?.leader_key || "").trim();
   const leaderNorm = String(entry?._leader_norm_name || "").trim();
   if (!leaderKey && !leaderNorm) {
+    if (entry?.anon_external_grant_summary && typeof entry.anon_external_grant_summary === "object") {
+      return entry.anon_external_grant_summary;
+    }
     return {
       count: 0,
       funders: [],
@@ -1649,6 +1667,7 @@ export function normalizeValidatorEntry(rawPayload, catalog = {}) {
     _leader_key: rawLeaderKey,
     _leader_person_id: prop.leader?.person_id ?? prop.leader_person_id ?? null,
     _leader_norm_name: normalizePersonLookupName(rawLeaderName),
+    anon_external_grant_summary: prop.anon_external_grant_summary || null,
     submission_id: subId,
     blind_code: String(prop.blind_code || `BLIND-${subId.slice(-6).toUpperCase()}`),
     grant_call_id: Number(prop.grant_call_id || gc.id || 1),
@@ -1783,10 +1802,10 @@ export function canApproveTerminDisbursement(entry, sequence) {
     }
     return { ok: true, reason: "" };
   }
-  if (!["final_report", "output_verified", "closed"].includes(state)) {
+  if (!["output_verified", "disbursed_t2", "closed"].includes(state)) {
     return {
       ok: false,
-      reason: `TERKUNCI: Termin 2 (30%) hanya dapat disetujui setelah proyek mencapai tahap Laporan Akhir atau Luaran Terverifikasi (saat ini: ${formatWorkflowLabel(state)}).`,
+      reason: `TERKUNCI: Termin 2 (30%) hanya dapat disetujui setelah proyek mencapai tahap Luaran Terverifikasi / output_verified (saat ini: ${formatWorkflowLabel(state)}).`,
     };
   }
   return { ok: true, reason: "" };

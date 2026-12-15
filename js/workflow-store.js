@@ -554,6 +554,14 @@ export function normalizeWorkflowSubmissionRecord(raw = {}) {
       spj_url: spjUrl,
       updated_at: String(execObj.updated_at || ""),
     },
+    stage_unlocks:
+      clean.stage_unlocks && typeof clean.stage_unlocks === "object"
+        ? { ...clean.stage_unlocks }
+        : {},
+    unlock_history: Array.isArray(clean.unlock_history) ? clean.unlock_history : [],
+    returned_by_admin: Boolean(clean.returned_by_admin),
+    return_reason: String(clean.return_reason || "").trim(),
+    returned_to_draft_at: String(clean.returned_to_draft_at || "").trim(),
     created_at: String(clean.created_at || clean.submitted_at || nowIso),
     updated_at: String(clean.updated_at || clean.submitted_at || nowIso),
   };
@@ -689,6 +697,116 @@ export function updateCoLecturerApproval(
   return updated;
 }
 
+export function getUnapprovedCoLecturers(sub) {
+  const coList = Array.isArray(sub?.co_lecturers) ? sub.co_lecturers : [];
+  return coList.filter((m) => String(m?.approval_status || "pending").trim().toLowerCase() !== "approved");
+}
+
+const PRE_REVIEW_RETURNABLE_STATES = new Set([
+  "submitted",
+  "desk_eval",
+  "returned_for_revision",
+  "desk_rejected",
+  "revision_requested",
+  "draft",
+]);
+
+const REVIEW_OR_LATER_PROPOSAL_STATES = new Set([
+  "under_review",
+  "blind_review",
+  "desk_eval_passed",
+  "review_completed",
+  "reviewed",
+  "validated",
+  "validator_review",
+  "revision_required",
+  "funded",
+  "contracted",
+  "contract_signed",
+  "disbursed_t1",
+  "execution",
+  "progress_report",
+  "monev",
+  "semhas",
+  "final_report",
+  "output_verified",
+  "disbursed_t2",
+  "closed",
+  "rejected",
+]);
+
+export function canReturnProposalToDraft(sub) {
+  if (!sub || typeof sub !== "object") {
+    return { ok: false, reason: "Usulan tidak ditemukan." };
+  }
+  const wf = String(sub.workflow_state || "submitted").trim().toLowerCase();
+  const reviews = Array.isArray(sub.reviews) ? sub.reviews : [];
+  const hasProposalReview = reviews.some((r) => !r?.stage || String(r.stage).trim().toLowerCase() === "proposal");
+  const hasValidatorDecision = Boolean(
+    sub.validator_decision && (sub.validator_decision.decision_status || sub.validator_decision.action)
+  );
+  if (hasProposalReview || hasValidatorDecision || REVIEW_OR_LATER_PROPOSAL_STATES.has(wf) || !PRE_REVIEW_RETURNABLE_STATES.has(wf)) {
+    return {
+      ok: false,
+      reason: `Usulan sudah masuk proses Review/seleksi lanjut (${wf || "review"}) sehingga tidak dapat dikembalikan ke draft.`,
+    };
+  }
+  return { ok: true, reason: "" };
+}
+
+export function returnProposalToDraft(
+  submissionId,
+  reason = "",
+  actorRole = "admin_lp2m",
+  catalog = null,
+  storage = globalThis.localStorage
+) {
+  if (String(actorRole || "").trim().toLowerCase() !== "admin_lp2m") {
+    throw new Error("Hanya Admin LP2M yang berwenang mengembalikan usulan ke draft.");
+  }
+  const cleanReason = String(reason || "").trim();
+  if (!cleanReason) {
+    throw new Error("Catatan/alasan pengembalian ke draft wajib diisi.");
+  }
+  const list = loadWorkflowSubmissions(catalog, storage);
+  const idx = findSubmissionIndex(list, submissionId);
+  if (idx < 0) {
+    throw new Error(`Usulan dengan ID '${submissionId}' tidak ditemukan.`);
+  }
+  const sub = list[idx];
+  const gate = canReturnProposalToDraft(sub);
+  if (!gate.ok) {
+    throw new Error(gate.reason);
+  }
+  const nowIso = new Date().toISOString();
+  const prevHistory = Array.isArray(sub.unlock_history) ? sub.unlock_history : [];
+  const updated = normalizeWorkflowSubmissionRecord({
+    ...sub,
+    workflow_state: "draft",
+    returned_by_admin: true,
+    return_reason: cleanReason,
+    returned_to_draft_at: nowIso,
+    revision_due_at: "",
+    revision_notes: cleanReason,
+    administrative_status: "returned_to_draft",
+    administrative_comment: cleanReason,
+    desk_eval: {
+      ...(sub.desk_eval && typeof sub.desk_eval === "object" ? sub.desk_eval : {}),
+      decision: "draft",
+      notes: cleanReason,
+      returned_at: nowIso,
+    },
+    unlock_history: [
+      ...prevHistory,
+      { target: "proposal", action: "return_to_draft", reason: cleanReason, actor_role: "admin_lp2m", at: nowIso },
+    ],
+    updated_at: nowIso,
+  });
+  list[idx] = updated;
+  saveWorkflowSubmissions(list, storage);
+  return updated;
+}
+
 export function applyDeskEvalToSubmission(
   submissionId,
   deskEvalData = {},
@@ -708,6 +826,9 @@ export function applyDeskEvalToSubmission(
     returned_for_revision: "returned_for_revision",
     returned: "returned_for_revision",
     return: "returned_for_revision",
+    draft: "draft",
+    return_to_draft: "draft",
+    returned_to_draft: "draft",
     rejected: "rejected",
     reject: "rejected",
     tolak: "rejected",
@@ -718,11 +839,13 @@ export function applyDeskEvalToSubmission(
   }
 
   const nextState =
-    decision === "returned_for_revision"
-      ? "returned_for_revision"
-      : decision === "rejected"
-        ? "rejected"
-        : "blind_review";
+    decision === "draft"
+      ? "draft"
+      : decision === "returned_for_revision"
+        ? "returned_for_revision"
+        : decision === "rejected"
+          ? "rejected"
+          : "blind_review";
 
   const rawReviewers =
     deskEvalData.assigned_reviewers ||
@@ -730,31 +853,71 @@ export function applyDeskEvalToSubmission(
     (Array.isArray(deskEvalData.plotted_reviewers)
       ? deskEvalData.plotted_reviewers.map((p) => (typeof p === "string" ? p : p?.reviewer_key)).filter(Boolean)
       : []);
-  const assignedReviewers = Array.from(
-    new Set((Array.isArray(rawReviewers) ? rawReviewers : []).map((k) => String(k || "").trim()).filter(Boolean))
+  const rawList = (Array.isArray(rawReviewers) ? rawReviewers : []).map((k) => String(k || "").trim()).filter(Boolean);
+  const assignedReviewers = Array.from(new Set(rawList));
+
+  const sub = list[idx];
+  const notes = String(deskEvalData.notes || deskEvalData.revision_notes || deskEvalData.comment || "").trim();
+
+  if (decision === "returned_for_revision" || decision === "draft") {
+    const gate = canReturnProposalToDraft(sub);
+    if (!gate.ok) {
+      throw new Error(gate.reason);
+    }
+    if (!notes) {
+      throw new Error("Catatan/alasan pengembalian ke draft wajib diisi.");
+    }
+  }
+
+  const teamKeys = new Set(
+    [sub.leader?.key, ...(sub.co_lecturers || []).map((m) => m?.key)]
+      .map((k) => String(k || "").trim())
+      .filter(Boolean)
   );
+  const coiKey = assignedReviewers.find((k) => teamKeys.has(k));
+  if (coiKey) {
+    throw new Error(`Conflict of Interest (COI): dosen ${coiKey} termasuk tim pengusul dan dilarang menjadi Reviewer.`);
+  }
+  if (decision === "passed") {
+    const unapproved = getUnapprovedCoLecturers(sub);
+    if (unapproved.length > 0) {
+      const totalCo = (sub.co_lecturers || []).length;
+      const names = unapproved.map((m) => m.name || m.key).filter(Boolean).join(", ");
+      throw new Error(
+        `Persetujuan Dosen Anggota belum lengkap: ${unapproved.length} dari ${totalCo} anggota belum menyetujui (${names}). Seluruh anggota wajib menyetujui sebelum lolos Desk Evaluation.`
+      );
+    }
+    if (rawList.length !== assignedReviewers.length) {
+      throw new Error("Reviewer yang diplot harus berbeda (R1 ≠ R2 ≠ R3).");
+    }
+    if (assignedReviewers.length < 2) {
+      throw new Error("Minimal 2 Reviewer berbeda (R1 dan R2) wajib dipilih sebelum meloloskan Desk Evaluation.");
+    }
+  }
 
   const nowIso = new Date().toISOString();
   const revisionDueAt =
     decision === "returned_for_revision"
       ? String(deskEvalData.revision_due_at || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString())
       : "";
-  const notes = String(deskEvalData.notes || deskEvalData.revision_notes || deskEvalData.comment || "").trim();
   const checklist = deskEvalData.checklist && typeof deskEvalData.checklist === "object" ? deskEvalData.checklist : {};
 
-  const sub = list[idx];
   const nextByStage = {
     ...(sub.assigned_reviewers_by_stage || {}),
     ...(assignedReviewers.length > 0 ? { proposal: assignedReviewers } : {}),
   };
+  const isReturnAction = decision === "returned_for_revision" || decision === "draft";
   const updated = normalizeWorkflowSubmissionRecord({
     ...sub,
     workflow_state: nextState,
     assigned_reviewers: assignedReviewers.length > 0 ? assignedReviewers : sub.assigned_reviewers,
     assigned_reviewers_by_stage: nextByStage,
     revision_due_at: revisionDueAt,
-    revision_notes: decision === "returned_for_revision" ? notes : "",
-    administrative_status: decision,
+    revision_notes: isReturnAction ? notes : "",
+    returned_by_admin: decision === "draft" ? true : false,
+    return_reason: decision === "draft" ? notes : "",
+    returned_to_draft_at: decision === "draft" ? nowIso : "",
+    administrative_status: decision === "draft" ? "returned_to_draft" : decision,
     administrative_comment: notes,
     desk_eval: {
       decision,
@@ -952,12 +1115,23 @@ export function applyContractDisbursementToSubmission(
   const t2ProofUrl = String(contractData.t2_proof_url ?? sub.t2_proof_url ?? "").trim();
   const t2TransferDate = String(contractData.t2_transfer_date ?? sub.t2_transfer_date ?? "").trim();
 
+  const curState = String(sub.workflow_state || "funded").toLowerCase();
+  const reqWf = String(contractData.workflow_state || "").trim().toLowerCase();
+  const wantsT2Disburse =
+    (t2Status === "disbursed" && String(sub.t2_status || "").toLowerCase() !== "disbursed") ||
+    ["disbursed_t2", "closed"].includes(reqWf);
+  if (wantsT2Disburse && !["output_verified", "disbursed_t2", "closed"].includes(curState)) {
+    throw new Error(
+      `Termin II (30%) terkunci: Menunggu Verifikasi Luaran (Tahap 6 / output_verified). Status saat ini: '${curState}'.`
+    );
+  }
+
   let nextState = sub.workflow_state || "funded";
   if (contractData.workflow_state) {
     nextState = String(contractData.workflow_state).trim();
-  } else if (t2Status === "disbursed" && ["monev", "semhas", "final_report", "output_verified", "disbursed_t2", "closed"].includes(nextState)) {
+  } else if (t2Status === "disbursed" && ["output_verified", "disbursed_t2", "closed"].includes(curState)) {
     nextState = "closed";
-  } else if (t1Status === "disbursed" && ["funded", "contracted", "contract_signed"].includes(nextState)) {
+  } else if (t1Status === "disbursed" && ["funded", "contracted", "contract_signed"].includes(curState)) {
     nextState = "disbursed_t1";
   } else if ((skNumber || contractNumber || stNumber) && nextState === "funded") {
     nextState = "contracted";
@@ -1030,10 +1204,21 @@ export function applyStageReviewersToSubmission(
   if (!["proposal", "monev", "semhas"].includes(cleanStage)) {
     throw new Error(`Tahap review tidak valid: '${stage}'.`);
   }
-  const cleanKeys = Array.from(
-    new Set((Array.isArray(reviewerKeys) ? reviewerKeys : []).map((k) => String(k || "").trim()).filter(Boolean))
-  );
+  const rawClean = (Array.isArray(reviewerKeys) ? reviewerKeys : []).map((k) => String(k || "").trim()).filter(Boolean);
+  const cleanKeys = Array.from(new Set(rawClean));
+  if (rawClean.length !== cleanKeys.length || cleanKeys.length < 2) {
+    throw new Error(`Plotting Reviewer tahap '${cleanStage}' wajib memilih minimal 2 Reviewer berbeda (R1 ≠ R2).`);
+  }
   const sub = list[idx];
+  const teamKeys = new Set(
+    [sub.leader?.key, ...(sub.co_lecturers || []).map((m) => m?.key)]
+      .map((k) => String(k || "").trim())
+      .filter(Boolean)
+  );
+  const coiKey = cleanKeys.find((k) => teamKeys.has(k));
+  if (coiKey) {
+    throw new Error(`Conflict of Interest (COI): dosen ${coiKey} termasuk tim pengusul dan dilarang menjadi Reviewer.`);
+  }
   const nextByStage = {
     ...(sub.assigned_reviewers_by_stage || {}),
     [cleanStage]: cleanKeys,
@@ -1111,6 +1296,125 @@ export function saveReviewerDecrees(decreesObj, storage = globalThis.localStorag
   return next;
 }
 
+export function canUnlockExecutionStage(sub, stageNum) {
+  const st = Number(stageNum);
+  if (![3, 4, 5].includes(st)) {
+    return { ok: false, reason: `Tahap '${stageNum}' tidak mendukung buka kunci pelaksanaan (hanya Tahap 3, 4, atau 5).` };
+  }
+  if (!sub || typeof sub !== "object") {
+    return { ok: false, reason: "Usulan tidak ditemukan." };
+  }
+  const wf = String(sub.workflow_state || "").trim().toLowerCase();
+  const reviews = Array.isArray(sub.reviews) ? sub.reviews : [];
+  const monevCnt = Math.max(
+    Number(sub.monev_reviews_count || 0),
+    reviews.filter((r) => String(r?.stage || "").trim().toLowerCase() === "monev").length
+  );
+  const semhasCnt = Math.max(
+    Number(sub.semhas_reviews_count || 0),
+    reviews.filter((r) => String(r?.stage || "").trim().toLowerCase() === "semhas").length
+  );
+
+  const hasDoc =
+    st === 3
+      ? Boolean(String(sub.logbook_url || sub.execution?.logbook_url || "").trim())
+      : st === 4
+        ? Boolean(
+            String(
+              sub.progress_report_url ||
+                sub.monev_material_url ||
+                sub.execution?.progress_report_url ||
+                sub.execution?.monev_material_url ||
+                ""
+            ).trim()
+          )
+        : Boolean(
+            String(
+              sub.final_report_url ||
+                sub.semhas_material_url ||
+                sub.spj_url ||
+                sub.execution?.final_report_url ||
+                sub.execution?.semhas_material_url ||
+                sub.execution?.spj_url ||
+                ""
+            ).trim()
+          );
+
+  if (!hasDoc) {
+    return { ok: false, reason: `Belum ada dokumen tersimpan pada Tahap ${st}.` };
+  }
+
+  if (st === 3 || st === 4) {
+    if (monevCnt > 0 || semhasCnt > 0 || ["semhas", "final_report", "output_verified", "disbursed_t2", "closed"].includes(wf)) {
+      return {
+        ok: false,
+        reason: `Tahap ${st} tidak dapat dibuka karena penilaian Reviewer Monev sudah masuk atau proses telah berlanjut ke tahap Semhas/akhir.`,
+      };
+    }
+    return { ok: true, reason: "" };
+  }
+
+  // st === 5
+  if (semhasCnt > 0 || ["output_verified", "disbursed_t2", "closed"].includes(wf)) {
+    return {
+      ok: false,
+      reason: "Tahap 5 tidak dapat dibuka karena penilaian Reviewer Semhas sudah masuk atau Luaran telah diverifikasi/siklus selesai.",
+    };
+  }
+  return { ok: true, reason: "" };
+}
+
+export function unlockExecutionStage(
+  submissionId,
+  stageNum,
+  reason = "",
+  actorRole = "admin_lp2m",
+  catalog = null,
+  storage = globalThis.localStorage
+) {
+  if (String(actorRole || "").trim().toLowerCase() !== "admin_lp2m") {
+    throw new Error("Hanya Admin LP2M yang berwenang membuka kunci tahap pelaksanaan.");
+  }
+  const st = Number(stageNum);
+  const cleanReason = String(reason || "").trim();
+  if (!cleanReason) {
+    throw new Error("Alasan/catatan buka kunci tahap pelaksanaan wajib diisi.");
+  }
+  const list = loadWorkflowSubmissions(catalog, storage);
+  const idx = findSubmissionIndex(list, submissionId);
+  if (idx < 0) {
+    throw new Error(`Usulan dengan ID '${submissionId}' tidak ditemukan.`);
+  }
+  const sub = list[idx];
+  const gate = canUnlockExecutionStage(sub, st);
+  if (!gate.ok) {
+    throw new Error(gate.reason);
+  }
+  const nowIso = new Date().toISOString();
+  const nextUnlocks = {
+    ...(sub.stage_unlocks && typeof sub.stage_unlocks === "object" ? sub.stage_unlocks : {}),
+    [String(st)]: {
+      unlocked: true,
+      reason: cleanReason,
+      unlocked_by: "admin_lp2m",
+      unlocked_at: nowIso,
+    },
+  };
+  const prevHistory = Array.isArray(sub.unlock_history) ? sub.unlock_history : [];
+  const updated = normalizeWorkflowSubmissionRecord({
+    ...sub,
+    stage_unlocks: nextUnlocks,
+    unlock_history: [
+      ...prevHistory,
+      { stage: st, action: "unlock_execution_stage", reason: cleanReason, actor_role: "admin_lp2m", at: nowIso },
+    ],
+    updated_at: nowIso,
+  });
+  list[idx] = updated;
+  saveWorkflowSubmissions(list, storage);
+  return updated;
+}
+
 export function applyExecutionProgressToSubmission(
   submissionId,
   progressData = {},
@@ -1124,13 +1428,23 @@ export function applyExecutionProgressToSubmission(
   }
   const sub = list[idx];
   const nowIso = new Date().toISOString();
+  const savedStage = Number(progressData.saved_stage || 0);
 
   const logbookUrl = String(progressData.logbook_url ?? sub.logbook_url ?? "").trim();
   const progressReportUrl = String(progressData.progress_report_url ?? sub.progress_report_url ?? "").trim();
-  const monevMaterialUrl = String(progressData.monev_material_url ?? sub.monev_material_url ?? "").trim();
-  const semhasMaterialUrl = String(progressData.semhas_material_url ?? sub.semhas_material_url ?? "").trim();
+  const monevMaterialUrl =
+    savedStage === 4 && progressData.monev_material_url !== undefined
+      ? String(progressData.monev_material_url).trim()
+      : String(progressData.monev_material_url ?? sub.monev_material_url ?? "").trim();
+  const semhasMaterialUrl =
+    savedStage === 5 && progressData.semhas_material_url !== undefined
+      ? String(progressData.semhas_material_url).trim()
+      : String(progressData.semhas_material_url ?? sub.semhas_material_url ?? "").trim();
   const finalReportUrl = String(progressData.final_report_url ?? sub.final_report_url ?? "").trim();
-  const spjUrl = String(progressData.spj_url ?? sub.spj_url ?? "").trim();
+  const spjUrl =
+    savedStage === 5 && progressData.spj_url !== undefined
+      ? String(progressData.spj_url).trim()
+      : String(progressData.spj_url ?? sub.spj_url ?? "").trim();
 
   let targetState = sub.workflow_state || "funded";
   const currentRank = EXECUTION_STATE_RANK[targetState] || 0;
@@ -1151,6 +1465,17 @@ export function applyExecutionProgressToSubmission(
     }
   }
 
+  const nextUnlocks = { ...(sub.stage_unlocks && typeof sub.stage_unlocks === "object" ? sub.stage_unlocks : {}) };
+  const relockStages = [];
+  if (savedStage === 3 || (savedStage === 0 && progressData.logbook_url && nextUnlocks["3"]?.unlocked)) relockStages.push("3");
+  if (savedStage === 4 || (savedStage === 0 && progressData.progress_report_url && nextUnlocks["4"]?.unlocked)) relockStages.push("4");
+  if (savedStage === 5 || (savedStage === 0 && progressData.final_report_url && nextUnlocks["5"]?.unlocked)) relockStages.push("5");
+  for (const k of relockStages) {
+    if (nextUnlocks[k]) {
+      nextUnlocks[k] = { ...nextUnlocks[k], unlocked: false, relocked_at: nowIso };
+    }
+  }
+
   const updated = normalizeWorkflowSubmissionRecord({
     ...sub,
     workflow_state: targetState,
@@ -1160,6 +1485,7 @@ export function applyExecutionProgressToSubmission(
     semhas_material_url: semhasMaterialUrl,
     final_report_url: finalReportUrl,
     spj_url: spjUrl,
+    stage_unlocks: nextUnlocks,
     execution: {
       logbook_url: logbookUrl,
       progress_report_url: progressReportUrl,
@@ -1183,10 +1509,20 @@ export async function syncWorkflowToLocalServer(endpoint, payload = {}) {
   }
   const cleanEp = String(endpoint || "").trim();
   const url = cleanEp.startsWith("/") || cleanEp.startsWith("http") ? cleanEp : `/api/local/${cleanEp}`;
+  const headers = { "Content-Type": "application/json" };
+  try {
+    const rawSess = globalThis.sessionStorage?.getItem("mira_astra_session_v1");
+    const parsedSess = rawSess ? JSON.parse(rawSess) : null;
+    if (parsedSess?.role) {
+      headers["X-Mira-Role"] = String(parsedSess.role);
+    }
+  } catch {
+    // Ignore storage read failure
+  }
   try {
     const res = await globalThis.fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify(payload ?? {}),
     });
     const text = await res.text();
