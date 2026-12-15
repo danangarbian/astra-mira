@@ -7,6 +7,27 @@ export const CYCLE_SCHEDULE_STORAGE_KEY = "mira_cycle_schedule_v1";
 export const WORKFLOW_SUBMISSIONS_STORAGE_KEY = "mira_workflow_submissions_v1";
 export const CUSTOM_RUBRICS_STORAGE_KEY = "mira_custom_rubrics_v1";
 export const REVIEWER_DECREES_STORAGE_KEY = "mira_reviewer_decrees_v1";
+export const LAST_UAT_RESET_APPLIED_KEY = "mira_last_uat_reset_applied_v1";
+
+export const UAT_RESET_PRESERVED_KEYS = new Set([
+  "mira_astra_session_v1",
+  "mira_local_pwd_override_v1",
+  "mira_lyra_cache_db_v1",
+]);
+
+const KNOWN_UAT_BROWSER_KEYS = [
+  WORKFLOW_SUBMISSIONS_STORAGE_KEY,
+  "mira_role_overrides_v1",
+  "mira_review_queue_v1",
+  "mira_review_results_v1",
+  "mira_validator_queue_v1",
+  "mira_validator_decisions_v1",
+  "mira_external_grants_admin_overlay_v1",
+  CUSTOM_RUBRICS_STORAGE_KEY,
+  REVIEWER_DECREES_STORAGE_KEY,
+  CYCLE_SCHEDULE_STORAGE_KEY,
+  LAST_UAT_RESET_APPLIED_KEY,
+];
 
 export const SDG_OPTIONS = [
   "SDG 1 - Tanpa Kemiskinan",
@@ -1553,6 +1574,115 @@ export async function syncWorkflowToLocalServer(endpoint, payload = {}) {
       error: String(err?.message || err || ""),
     };
   }
+}
+
+export function clearAllUatBrowserData(storage = globalThis.localStorage) {
+  if (!storage || typeof storage.removeItem !== "function") {
+    return { ok: false, cleared: false, removed_keys: [] };
+  }
+  const keysToRemove = new Set();
+  if (typeof storage.length === "number" && typeof storage.key === "function") {
+    for (let i = 0; i < storage.length; i += 1) {
+      const k = String(storage.key(i) || "");
+      if (k.startsWith("mira_") && !UAT_RESET_PRESERVED_KEYS.has(k)) {
+        keysToRemove.add(k);
+      }
+    }
+  }
+  try {
+    for (const k of Object.keys(storage)) {
+      if (typeof storage[k] === "function") continue;
+      if (k.startsWith("mira_") && !UAT_RESET_PRESERVED_KEYS.has(k)) {
+        keysToRemove.add(k);
+      }
+    }
+  } catch {
+    // Ignore non-enumerable storage proxy
+  }
+  if (typeof storage.getItem === "function") {
+    for (const k of KNOWN_UAT_BROWSER_KEYS) {
+      if (!UAT_RESET_PRESERVED_KEYS.has(k) && storage.getItem(k) !== null) {
+        keysToRemove.add(k);
+      }
+    }
+  }
+  const removed = Array.from(keysToRemove).sort();
+  for (const k of removed) {
+    try {
+      storage.removeItem(k);
+    } catch {
+      // Ignore individual key removal failures
+    }
+  }
+  return { ok: true, cleared: true, removed_keys: removed };
+}
+
+export function readLastUatResetApplied(storage = globalThis.localStorage) {
+  if (!storage || typeof storage.getItem !== "function") return "";
+  try {
+    return String(storage.getItem(LAST_UAT_RESET_APPLIED_KEY) || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+export function recordUatResetApplied(resetAt, storage = globalThis.localStorage) {
+  const clean = String(resetAt || "").trim();
+  if (!clean || !storage || typeof storage.setItem !== "function") return false;
+  try {
+    storage.setItem(LAST_UAT_RESET_APPLIED_KEY, clean);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function isNewerUatResetTimestamp(serverResetAt, lastAppliedAt) {
+  const srv = String(serverResetAt || "").trim();
+  if (!srv) return false;
+  const loc = String(lastAppliedAt || "").trim();
+  if (!loc) return true;
+  if (srv === loc) return false;
+  const srvMs = Date.parse(srv);
+  const locMs = Date.parse(loc);
+  if (Number.isFinite(srvMs) && Number.isFinite(locMs)) {
+    if (srvMs !== locMs) return srvMs > locMs;
+    return srv > loc;
+  }
+  return srv > loc;
+}
+
+export function resetInMemoryUatState(state = null) {
+  if (!state || typeof state !== "object") return;
+  state.proposalDraft = null;
+  state.reviewState = null;
+  state.validatorState = null;
+  state.lastPasswordRequest = null;
+  state.dashTimeline = { state: "draft", completedReviews: 0, selectedIdxByDomain: {} };
+  state.execTimelineIdx = null;
+  state.notifOpen = false;
+  state.proposerReportState = null;
+  state.selectedExecDomain = null;
+  state.selectedExecKey = null;
+  state.selectedRaporSubId = null;
+  state.lastHydratedDigest = "";
+  state.adminRoleDraft = null;
+  state.admScheduleDraft = null;
+  state.admScheduleFeedback = null;
+  state.admBorangDraft = null;
+  state.admBorangFeedback = null;
+  state.admDecreesDraft = null;
+  state.admStagePlotDraft = {};
+  state.admRevMgrFeedback = null;
+  state.admReviewerFocusSubId = null;
+  state.adminDeskSubId = null;
+  state.adminDeskChecklist = null;
+  state.adminDeskError = null;
+  state.adminProposalsHub = null;
+  state.adminExecMatrix = null;
+  state.adminReviewsRecap = null;
+  state.adminValDisb = null;
+  state.adminTokenFeedback = null;
 }
 
 function sanitizeSheetCell(val) {

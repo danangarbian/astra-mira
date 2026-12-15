@@ -49,8 +49,13 @@ import {
 import { bindTimelineWidgetHandlers, renderTimelineWidgetHtml } from "./timeline-widget.js";
 import {
   applyExecutionProgressToSubmission,
+  clearAllUatBrowserData,
+  isNewerUatResetTimestamp,
   loadCycleSchedule,
   loadWorkflowSubmissions,
+  readLastUatResetApplied,
+  recordUatResetApplied,
+  resetInMemoryUatState,
   resolveActiveScheduleGates,
   saveCustomRubrics,
   saveCycleSchedule,
@@ -387,14 +392,24 @@ async function hydrateWorkflowFromLocalServer(forceRefresh = false) {
     appState.localWorkflowSynced = true;
     appState.lanMode = Boolean(data.lan_mode);
 
+    let uatResetApplied = false;
+    const serverResetAt = String(data.uat_reset_at || "").trim();
+    if (isNewerUatResetTimestamp(serverResetAt, readLastUatResetApplied())) {
+      clearAllUatBrowserData();
+      recordUatResetApplied(serverResetAt);
+      resetInMemoryUatState(appState);
+      uatResetApplied = true;
+    }
+
     const digest = JSON.stringify({
       s: Array.isArray(data.submissions) ? data.submissions : null,
       sc: data.schedule || null,
       r: "uat_role_overrides" in data ? data.uat_role_overrides : undefined,
       cr: data.custom_rubrics || null,
       rd: data.reviewer_decrees || null,
+      rst: serverResetAt,
     });
-    const changed = forceRefresh || digest !== appState.lastHydratedDigest;
+    const changed = forceRefresh || uatResetApplied || digest !== appState.lastHydratedDigest;
     appState.lastHydratedDigest = digest;
 
     if (Array.isArray(data.submissions)) {
@@ -431,7 +446,7 @@ async function hydrateWorkflowFromLocalServer(forceRefresh = false) {
       const nextVal = isLecturerValidator(appState.lecturer);
       rolesChanged = prevRev !== nextRev || prevVal !== nextVal;
     }
-    return { ok: true, changed, rolesChanged };
+    return { ok: true, changed, rolesChanged, uatResetApplied };
   } catch {
     return false;
   }
@@ -2000,7 +2015,7 @@ function syncFromLocalServerAndRefresh(targetMenu) {
   hydrateWorkflowFromLocalServer().then((res) => {
     if (!res || !authAdapter.isAuthenticated() || !appState.lecturer) return;
     if (targetMenu && appState.activeMenu !== targetMenu) return;
-    if (res.rolesChanged) {
+    if (res.rolesChanged || res.uatResetApplied) {
       renderApp();
     } else if (res.changed) {
       renderActiveContent();
@@ -2341,12 +2356,12 @@ function renderApp() {
     try {
       const res = await hydrateWorkflowFromLocalServer(true);
       if (res && res.ok) {
-        if (res.rolesChanged) {
+        if (res.rolesChanged || res.uatResetApplied) {
           renderApp();
         } else {
           renderActiveContent();
         }
-        showToast("Data terbaru berhasil disinkronkan dari server.");
+        showToast(res.uatResetApplied ? "Data sesi UAT telah dibersihkan dan disinkronkan." : "Data terbaru berhasil disinkronkan dari server.");
       } else {
         showToast("Server lokal/LAN tidak terjangkau.", true);
       }

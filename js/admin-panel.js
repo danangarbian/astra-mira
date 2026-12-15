@@ -23,6 +23,7 @@ import {
   applyStageReviewersToSubmission,
   canReturnProposalToDraft,
   canUnlockExecutionStage,
+  clearAllUatBrowserData,
   CYCLE_PHASE_META,
   downloadExcelXmlTable,
   getUnapprovedCoLecturers,
@@ -30,6 +31,8 @@ import {
   loadCycleSchedule,
   loadReviewerDecrees,
   loadWorkflowSubmissions,
+  recordUatResetApplied,
+  resetInMemoryUatState,
   resolveActiveScheduleGates,
   returnProposalToDraft,
   saveCustomRubrics,
@@ -39,6 +42,8 @@ import {
   syncWorkflowToLocalServer,
   unlockExecutionStage,
 } from "./workflow-store.js";
+
+export { clearAllUatBrowserData };
 
 function isValidPasswordTokenKind(kind) {
   const k = String(kind || "").trim().toLowerCase();
@@ -361,12 +366,15 @@ export function renderAdminPage(container, ctx) {
           <button type="button" class="btn btn-gold btn-sm" id="btn-adm-save-browser">${svgIcon("save")} Simpan Sesi Browser</button>
           <button type="button" class="btn btn-outline btn-sm" id="btn-adm-dl-roles">${svgIcon("download")} Unduh Daftar Penugasan</button>
           <button type="button" class="btn btn-primary btn-sm" id="btn-adm-save-roles" ${localActive && isLoopbackClient && !jobState.running ? "" : "disabled"}>${svgIcon("zap")} Simpan Permanen &amp; Rebuild Cepat</button>
+          <button type="button" class="btn btn-danger btn-sm" id="btn-adm-reset-uat-session" ${localActive && !isLoopbackClient ? 'disabled title="Reset Data Sesi UAT pada server hanya dapat dijalankan dari PC Host (127.0.0.1)."' : 'title="Bersihkan seluruh sisa data uji coba UAT (usulan, review, validasi, draf, laporan &amp; peran sementara)."'}>
+            ${svgIcon("trash")} Reset Data Sesi UAT
+          </button>
         </div>
       </div>
 
       ${
         localActive && lanMode
-          ? `<div class="alert alert-info" role="status" id="adm-lan-uat-banner" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          ? `<div class="alert alert-info" role="status" id="adm-lan-uat-banner">
                <div>
                  <strong>${svgIcon("globe")} Mode UAT Multi-Perangkat LAN Aktif</strong>
                  <div style="font-size:12.5px;margin-top:4px;">
@@ -378,13 +386,10 @@ export function renderAdminPage(container, ctx) {
                    }
                  </div>
                  <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">
-                   Perubahan peran lewat <b>Simpan Sesi Browser</b>, pengajuan usulan, review, dan validasi WR I otomatis tersinkron antar-perangkat.
+                   Perubahan peran lewat <b>Simpan Penugasan Reviewer &amp; Validator</b>, pengajuan usulan, review, dan validasi WR I otomatis tersinkron antar-perangkat.
                    ${isLoopbackClient ? "" : " (Reset Data Sesi UAT hanya dapat dijalankan dari PC Host <code>127.0.0.1</code>.)"}
                  </div>
                </div>
-               <button type="button" class="btn btn-danger btn-sm" id="btn-adm-reset-uat-session" ${isLoopbackClient ? "" : "disabled"}>
-                 ${svgIcon("trash")} Reset Data Sesi UAT
-               </button>
              </div>`
           : ""
       }
@@ -485,6 +490,20 @@ export function renderAdminPage(container, ctx) {
             }
           </tbody>
         </table>
+      </div>
+
+      <div id="adm-role-assignments-bar" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--border-hairline);">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--ink-secondary);">
+          <span id="adm-role-selection-summary">Reviewer: <b>${escHtml(totalRev)}</b> &bull; Validator WR I: <b>${escHtml(totalVal)}</b></span>
+          ${
+            draft.dirty
+              ? `<span class="badge badge-gold" id="adm-role-dirty-indicator">Perubahan belum disimpan</span>`
+              : `<span class="badge badge-green" id="adm-role-dirty-indicator">Tersimpan</span>`
+          }
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-adm-save-role-assignments">
+          ${svgIcon("save")} Simpan Penugasan Reviewer &amp; Validator
+        </button>
       </div>
     </div>
 
@@ -852,47 +871,90 @@ export function renderAdminPage(container, ctx) {
     });
   });
 
-  container.querySelector("#btn-adm-save-browser")?.addEventListener("click", async () => {
+  const applyRoleAssignmentsSession = async ({ source = "section1" } = {}) => {
     const payload = buildRoleAssignmentsPayload(draft, lecturersDir);
     const saved = saveBrowserRoleOverrides(payload);
     if (!saved) {
       onToast("Penyimpanan browser tidak tersedia.", true);
       return;
     }
-    const syncRes = await syncWorkflowToLocalServer("/api/local/save-uat-roles", payload);
+    let syncRes = null;
+    if (localActive || source === "header") {
+      syncRes = await syncWorkflowToLocalServer("/api/local/save-uat-roles", payload);
+    }
     draft.dirty = false;
-    state.adminFeedback = {
-      ok: true,
-      message: `Penugasan (${saved.reviewers.length} Reviewer, ${saved.validators.length} Validator) disimpan di sesi browser ini${
-        syncRes?.synced
-          ? " & disinkronkan ke perangkat UAT LAN."
-          : ". Saat dosen tersebut login di browser ini, menu Reviewer/Validator langsung aktif."
-      }`,
-    };
-    onToast(syncRes?.synced ? "Penugasan disimpan & disiarkan ke sesi UAT LAN!" : "Penugasan disimpan pada sesi browser ini!");
+    if (localActive && isLoopbackClient && syncRes?.synced) {
+      state.adminFeedback = {
+        ok: true,
+        message: `Penugasan Reviewer & Validator telah tersimpan (${saved.reviewers.length} Reviewer, ${saved.validators.length} Validator WR I) dan langsung aktif di seluruh akun pada sesi ini.`,
+      };
+      onToast("Penugasan Reviewer & Validator tersimpan & aktif di seluruh akun!");
+    } else if (syncRes?.synced) {
+      state.adminFeedback = {
+        ok: true,
+        message: `Penugasan (${saved.reviewers.length} Reviewer, ${saved.validators.length} Validator WR I) disimpan di sesi browser ini & disinkronkan ke perangkat UAT LAN.`,
+      };
+      onToast("Penugasan disimpan & disiarkan ke sesi UAT LAN!");
+    } else if (localActive && syncRes && !syncRes.synced) {
+      state.adminFeedback = {
+        ok: true,
+        message: `Penugasan (${saved.reviewers.length} Reviewer, ${saved.validators.length} Validator WR I) disimpan pada sesi browser ini (sinkronisasi server lokal gagal: ${syncRes.error || "offline"}).`,
+      };
+      onToast("Penugasan disimpan di browser; sinkronisasi server gagal.", true);
+    } else {
+      state.adminFeedback = {
+        ok: true,
+        message: `Penugasan (${saved.reviewers.length} Reviewer, ${saved.validators.length} Validator WR I) disimpan di sesi browser ini. Saat dosen tersebut login di browser ini, menu Reviewer/Validator langsung aktif.`,
+      };
+      onToast("Penugasan disimpan pada sesi browser ini!");
+    }
     rerender();
+  };
+
+  container.querySelector("#btn-adm-save-role-assignments")?.addEventListener("click", async () => {
+    await applyRoleAssignmentsSession({ source: "section1" });
+  });
+
+  container.querySelector("#btn-adm-save-browser")?.addEventListener("click", async () => {
+    await applyRoleAssignmentsSession({ source: "header" });
   });
 
   container.querySelector("#btn-adm-reset-uat-session")?.addEventListener("click", (e) => {
+    if (localActive && !isLoopbackClient) {
+      onToast("Reset Data Sesi UAT pada server hanya dapat dijalankan dari PC Host (127.0.0.1).", true);
+      return;
+    }
     const doResetUat = async () => {
-      const res = await fetchLocalApiJson("/api/local/reset-uat-session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-      if (!res.ok) {
-        const errMsg = res.data?.error || "Gagal mereset data sesi UAT.";
-        state.adminFeedback = { ok: false, message: errMsg };
-        onToast(errMsg, true);
-        rerender();
-        return;
+      let serverResetAt = "";
+      if (localActive) {
+        const res = await fetchLocalApiJson("/api/local/reset-uat-session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        });
+        if (!res.ok) {
+          const errMsg = res.data?.error || "Gagal mereset data sesi UAT.";
+          state.adminFeedback = { ok: false, message: errMsg };
+          onToast(errMsg, true);
+          rerender();
+          return;
+        }
+        serverResetAt = String(res.data?.uat_reset_at || "").trim();
       }
-      clearBrowserRoleOverrides();
-      saveWorkflowSubmissions([]);
+      clearAllUatBrowserData();
+      if (serverResetAt) {
+        recordUatResetApplied(serverResetAt);
+      }
+      resetInMemoryUatState(state);
       state.adminRoleDraft = createInitialRoleDraft(lecturersDir, null);
+      if (typeof ctx.onNotificationsChanged === "function") {
+        ctx.onNotificationsChanged();
+      }
       state.adminFeedback = {
         ok: true,
-        message: "Data sesi UAT (usulan uji coba & penugasan peran sementara) berhasil direset bersih tanpa menyentuh database utama.",
+        message: localActive
+          ? "Seluruh data sesi UAT (usulan uji coba, file inbox, penugasan peran sementara & cache browser) berhasil direset bersih tanpa menyentuh database utama."
+          : "Seluruh sisa data uji coba UAT di browser (usulan, review, validasi, draf, laporan, & penugasan peran sementara) berhasil direset bersih tanpa menyentuh sesi login Admin.",
       };
       onToast("Data sesi UAT berhasil direset bersih!");
       rerender();
@@ -900,8 +962,9 @@ export function renderAdminPage(container, ctx) {
     if (typeof openConfirmModal === "function") {
       openConfirmModal({
         title: "Konfirmasi Reset Data Sesi UAT",
-        message:
-          "Bersihkan seluruh usulan uji coba dan penugasan peran sementara pada sesi UAT LAN? Data resmi di database utama dan riwayat hibah eksternal tetap aman.",
+        message: localActive
+          ? "Bersihkan seluruh usulan uji coba, file inbox transaksi UAT, penugasan peran sementara, serta sisa draf/review/validasi di server & browser? Data resmi di database utama dan sesi login Admin tetap aman."
+          : "Bersihkan seluruh sisa data uji coba UAT di browser ini (usulan, review, validasi, draf proposal, laporan, & penugasan peran sementara)? Data resmi katalog dan sesi login Admin tetap aman.",
         confirmLabel: "Ya, Reset Data UAT",
         confirmVariant: "danger",
         triggerEl: e.currentTarget,
@@ -4018,13 +4081,14 @@ export function renderAdminReviewerManager(container, ctx) {
   container.querySelector("#btn-rm-save-master")?.addEventListener("click", async () => {
     const rolePayload = buildRoleAssignmentsPayload(roleDraft, lecturersDir);
     saveBrowserRoleOverrides(rolePayload);
-    await syncWorkflowToLocalServer("/api/local/save-uat-roles", rolePayload);
+    const roleSyncRes = await syncWorkflowToLocalServer("/api/local/save-uat-roles", rolePayload);
     const savedDecrees = saveReviewerDecrees(decreesDraft);
     const syncRes = await syncWorkflowToLocalServer("/api/local/save-reviewer-decrees", savedDecrees);
     roleDraft.dirty = false;
+    const syncedRemote = Boolean(roleSyncRes?.synced || syncRes?.synced);
     state.admRevMgrFeedback = {
       ok: true,
-      message: `Master Reviewer (${roleDraft.reviewers.size} aktif) & Bidang Fokus berhasil disimpan${syncRes?.synced ? " & disinkronkan ke server lokal" : " pada sesi perangkat ini"}.`,
+      message: `Master Reviewer (${roleDraft.reviewers.size} aktif, ${roleDraft.validators.size} Validator WR I) & Bidang Fokus berhasil disimpan${syncedRemote ? " & disinkronkan ke server lokal" : " pada sesi perangkat ini"}.`,
     };
     onToast("Daftar Reviewer & Bidang Fokus berhasil disimpan!");
     rerender();
