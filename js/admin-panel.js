@@ -26,6 +26,7 @@ import {
   saveBrowserRoleOverrides,
 } from "./reviewer-panel.js";
 import {
+  EXECUTION_ACTIVE_STATES,
   applyContractDisbursementToSubmission,
   applyDeskEvalToSubmission,
   applyExecutionProgressToSubmission,
@@ -39,12 +40,16 @@ import {
   getUnapprovedCoLecturers,
   loadCustomRubrics,
   loadCycleSchedule,
+  loadOutputLinkSubmissions,
   loadReviewerDecrees,
   loadWorkflowSubmissions,
+  markOutputLinksVerifiedInStore,
   markWorkflowSubmissionsServerAuthoritative,
+  parseScheduleTargetYear,
   recordUatResetApplied,
   resetInMemoryUatState,
   resolveActiveScheduleGates,
+  resolveProjectOutputStatus,
   returnProposalToDraft,
   saveCustomRubrics,
   saveCycleSchedule,
@@ -281,6 +286,140 @@ async function fetchLocalApiJson(path, opts = {}) {
   return { ok: resp.ok && Boolean(data.ok), status: resp.status, data };
 }
 
+export function buildAdminOutputArrearsRows(catalog = null, wfSubs = null, outputLinkRecords = null) {
+  const subsList = Array.isArray(wfSubs) ? wfSubs : loadWorkflowSubmissions(catalog);
+  const histSummary = Array.isArray(catalog?.internal_projects_summary) ? catalog.internal_projects_summary : [];
+  const linkRecords = Array.isArray(outputLinkRecords) ? outputLinkRecords : loadOutputLinkSubmissions(catalog);
+  const schedule = loadCycleSchedule(catalog);
+  const targetYear = parseScheduleTargetYear(schedule);
+  const effectiveYear = Number(schedule.output_block_effective_year ?? 2026);
+  const dirByKey = new Map((catalog?.lecturers_directory || []).map((l) => [String(l.key || "").trim(), l]));
+
+  const computeImpact = (yearNum) => {
+    const y = Number(yearNum || 0);
+    if (effectiveYear <= 0) return { label: "Pemantauan Historis", badgeCls: "badge-slate", code: "historical_watch" };
+    if (y >= effectiveYear && y < targetYear) return { label: "Memblokir Ketua", badgeCls: "badge-red", code: "blocking_now" };
+    if (y >= targetYear) return { label: "Akan Blokir Ketua", badgeCls: "badge-gold", code: "will_block_next" };
+    return { label: "Pemantauan Historis", badgeCls: "badge-slate", code: "historical_watch" };
+  };
+
+  const rows = [];
+  const seenSourceIds = new Set();
+
+  for (const s of subsList) {
+    if (!s || typeof s !== "object") continue;
+    const wf = String(s.workflow_state || "").toLowerCase();
+    if (!EXECUTION_ACTIVE_STATES.has(wf)) continue;
+    const sid = String(s.submission_id || "").trim();
+    if (sid) seenSourceIds.add(`MIRA-PROP-${sid}`);
+
+    const outSt = resolveProjectOutputStatus(s, {
+      isWorkflow: true,
+      outputLinkRecords: linkRecords,
+    });
+    if (outSt.status === "verified") continue;
+
+    const year = Number(s.implementation_year || s.proposal_year || targetYear || 2026);
+    const impact = computeImpact(year);
+    const lKey = String(s.leader?.key || "").trim();
+    const lMeta = lKey ? dirByKey.get(lKey) : null;
+    rows.push({
+      rowKey: `wf:${sid}`,
+      source: "workflow",
+      sourceLabel: "Siklus Aktif",
+      submission_id: sid,
+      domain: s.domain === "pkm" ? "pkm" : "research",
+      project_id: sid,
+      year,
+      scheme: s.scheme_name || s.grant_call_code || "-",
+      title: s.title || "(Tanpa Judul)",
+      leaderKey: lKey,
+      leaderName: s.leader?.name || lMeta?.name || "-",
+      leaderProdi: s.prodi || s.leader?.prodi || lMeta?.prodi || "",
+      leaderFakultas: s.faculty || s.leader?.fakultas || lMeta?.fakultas || "",
+      outputStatus: outSt.status,
+      outputStatusLabel: outSt.status === "pending_verification" ? "Menunggu Verifikasi Admin" : "Belum Ada Luaran",
+      submittedOutputs: outSt.links,
+      impactLabel: impact.label,
+      impactBadgeCls: impact.badgeCls,
+      impactCode: impact.code,
+    });
+  }
+
+  for (const h of histSummary) {
+    const wf = String(h.workflow_state || "").toLowerCase();
+    if (wf === "rejected" || String(h.decision_status || "").toLowerCase() === "rejected") continue;
+    const srcId = String(h.source_id || "").trim();
+    if (srcId && seenSourceIds.has(srcId)) continue;
+
+    const outSt = resolveProjectOutputStatus(h, {
+      isWorkflow: false,
+      outputLinkRecords: linkRecords,
+    });
+    if (outSt.status === "verified") continue;
+
+    const year = Number(h.implementation_year || h.proposal_year || 0);
+    const impact = computeImpact(year);
+    const lKey = String(h.leader_key || "").trim();
+    const lMeta = lKey ? dirByKey.get(lKey) : null;
+    rows.push({
+      rowKey: `hist:${h.domain}:${h.id}`,
+      source: "historical",
+      sourceLabel: "Database LP2M",
+      submission_id: "",
+      domain: h.domain === "pkm" ? "pkm" : "research",
+      project_id: h.id,
+      year,
+      scheme: h.scheme_name || (h.domain === "pkm" ? "PkM Internal" : "Penelitian Internal"),
+      title: h.title || "(Tanpa Judul)",
+      leaderKey: lKey,
+      leaderName: h.leader_name || lMeta?.name || "-",
+      leaderProdi: h.leader_prodi || lMeta?.prodi || "",
+      leaderFakultas: h.leader_fakultas || lMeta?.fakultas || "",
+      outputStatus: outSt.status,
+      outputStatusLabel: outSt.status === "pending_verification" ? "Menunggu Verifikasi Admin" : "Belum Ada Luaran",
+      submittedOutputs: outSt.links,
+      impactLabel: impact.label,
+      impactBadgeCls: impact.badgeCls,
+      impactCode: impact.code,
+    });
+  }
+
+  rows.sort((a, b) => {
+    const srcDiff = (b.source === "workflow" ? 1 : 0) - (a.source === "workflow" ? 1 : 0);
+    if (srcDiff !== 0) return srcDiff;
+    const stDiff = (b.outputStatus === "pending_verification" ? 1 : 0) - (a.outputStatus === "pending_verification" ? 1 : 0);
+    if (stDiff !== 0) return stDiff;
+    return Number(b.year || 0) - Number(a.year || 0);
+  });
+  return { rows, targetYear, effectiveYear };
+}
+
+function renderSubmittedOutputDetailsHtml(outputs = []) {
+  if (!Array.isArray(outputs) || outputs.length === 0) return "";
+  return `<div style="margin-top:6px;display:flex;flex-direction:column;gap:4px;">
+    ${outputs
+      .map((o) => {
+        const href = safeHref(o.url);
+        const isVer = String(o.verification_status || "").toLowerCase() === "verified";
+        return `<div style="padding:6px 8px;border:1px solid var(--border-subtle);border-radius:var(--radius-sm);background:var(--bg-muted);font-size:11.5px;">
+          <div>
+            <span class="badge ${isVer ? "badge-green" : "badge-blue"}">${isVer ? "Terverifikasi" : "Menunggu Verifikasi"}</span>
+            ${o.output_type ? `<span class="badge badge-slate">${escHtml(o.output_type)}</span>` : ""}
+            ${o.lyra_status ? `<span class="badge badge-gold">LYRA: ${escHtml(o.lyra_status)}</span>` : ""}
+          </div>
+          <div style="margin-top:3px;"><b>${escHtml(o.title || "-")}</b> (${escHtml(o.year || "-")}${o.pub_status ? ` &bull; ${escHtml(o.pub_status)}` : ""})</div>
+          <div style="color:var(--text-secondary);">
+            ${escHtml(o.venue || "-")}${o.volume_issue_pages ? ` &bull; ${escHtml(o.volume_issue_pages)}` : ""}${o.issn_isbn ? ` &bull; ISSN/ISBN: ${escHtml(o.issn_isbn)}` : ""}${o.doi ? ` &bull; DOI: ${escHtml(o.doi)}` : ""}
+          </div>
+          ${o.authors ? `<div style="color:var(--text-muted);">Penulis: ${escHtml(o.authors)}</div>` : ""}
+          ${href ? `<div><a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer">Buka Tautan / Bukti LoA &rarr;</a></div>` : ""}
+        </div>`;
+      })
+      .join("")}
+  </div>`;
+}
+
 export function renderAdminPage(container, ctx) {
   const { authAdapter, catalog, state, onToast, downloadJson, onRefreshCatalog, openConfirmModal, onNavigate } = ctx;
 
@@ -331,6 +470,9 @@ export function renderAdminPage(container, ctx) {
   const totalDosen = lecturersDir.length;
   const totalRev = draft.reviewers.size;
   const totalVal = draft.validators.size;
+  const arrearsSummary = buildAdminOutputArrearsRows(catalog);
+  const arrearsWorkflowCnt = arrearsSummary.rows.filter((r) => r.source === "workflow").length;
+  const arrearsHistCnt = arrearsSummary.rows.length - arrearsWorkflowCnt;
 
   const borangStages = [
     { key: "proposal", label: "Proposal" },
@@ -420,7 +562,7 @@ export function renderAdminPage(container, ctx) {
           : ""
       }
 
-      <div class="grid-3" style="margin-bottom:16px;">
+      <div class="grid-4" style="margin-bottom:16px;">
         <div class="kpi-card">
           <div class="kpi-label">Total Dosen</div>
           <div class="kpi-value" id="adm-kpi-total">${escHtml(totalDosen)}</div>
@@ -435,6 +577,11 @@ export function renderAdminPage(container, ctx) {
           <div class="kpi-label">Validator (WR I) Aktif</div>
           <div class="kpi-value" id="adm-kpi-val">${escHtml(totalVal)}</div>
           <div class="kpi-sub">Validasi RAB, Pendanaan &amp; Termin 70%/30%</div>
+        </div>
+        <div class="kpi-card warn">
+          <div class="kpi-label">Tunggakan Luaran (Didanai)</div>
+          <div class="kpi-value" id="adm-kpi-arrears">${escHtml(arrearsSummary.rows.length)}</div>
+          <div class="kpi-sub">Aktif: ${escHtml(arrearsWorkflowCnt)} &bull; DB LP2M: ${escHtml(arrearsHistCnt)} <button type="button" class="btn btn-outline btn-sm" style="margin-top:4px;padding:2px 8px;font-size:11.5px;" id="btn-adm-goto-arrears">Pantau Tunggakan &rarr;</button></div>
         </div>
       </div>
 
@@ -556,7 +703,7 @@ export function renderAdminPage(container, ctx) {
         </div>
       </div>
 
-      <div class="grid-2" style="margin-bottom:14px;">
+      <div class="grid-3" style="margin-bottom:14px;">
         <div class="form-group" style="margin-bottom:0;">
           <label class="form-label" for="adm-sched-mode">Mode Penentuan Tahap Aktif</label>
           <select class="form-select" id="adm-sched-mode">
@@ -572,6 +719,11 @@ export function renderAdminPage(container, ctx) {
                 `<option value="${escHtml(m.key)}" ${schedDraft.override_phase === m.key ? "selected" : ""}>${escHtml(m.order)}. ${escHtml(m.label)}</option>`
             ).join("")}
           </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="adm-output-block-year">Tahun Batas Efektif Blokir Ketua (Tunggakan Luaran)</label>
+          <input type="number" min="0" max="2100" class="form-control" id="adm-output-block-year" value="${escHtml(schedDraft.output_block_effective_year ?? 2026)}" placeholder="2026" />
+          <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">Default <code>2026</code> (isi <code>0</code> untuk menonaktifkan blokir Ketua).</div>
         </div>
       </div>
 
@@ -845,6 +997,14 @@ export function renderAdminPage(container, ctx) {
     });
   });
 
+  container.querySelector("#btn-adm-goto-arrears")?.addEventListener("click", () => {
+    state.adminExecMatrix = {
+      ...(state.adminExecMatrix || {}),
+      activeTab: "arrears",
+    };
+    if (typeof onNavigate === "function") onNavigate("execution");
+  });
+
   container.querySelector("#btn-adm-reset-filter")?.addEventListener("click", () => {
     state.adminRoleFilter = "all";
     state.adminSearchQuery = "";
@@ -1092,6 +1252,15 @@ export function renderAdminPage(container, ctx) {
     rerender();
   });
 
+  container.querySelector("#adm-output-block-year")?.addEventListener("input", (e) => {
+    const raw = String(e.target.value || "").trim();
+    if (raw === "") return;
+    const val = Number(raw);
+    if (Number.isFinite(val) && val >= 0) {
+      schedDraft.output_block_effective_year = Math.trunc(val);
+    }
+  });
+
   container.querySelectorAll("[data-adm-ms-start]").forEach((inp) => {
     inp.addEventListener("change", (e) => {
       syncMilestoneToPhases(inp.getAttribute("data-adm-ms-start"), "start", e.target.value);
@@ -1123,6 +1292,18 @@ export function renderAdminPage(container, ctx) {
     }
     const chosenMode = container.querySelector("#adm-sched-mode")?.value === "override" ? "override" : "auto";
     schedDraft.mode = chosenMode;
+    const rawBlockYear = container.querySelector("#adm-output-block-year")?.value;
+    if (rawBlockYear !== undefined && String(rawBlockYear).trim() !== "") {
+      const parsedBy = Number(rawBlockYear);
+      if (!Number.isFinite(parsedBy) || parsedBy < 0) {
+        const msg = "Tahun Batas Efektif Blokir Ketua harus berupa angka >= 0.";
+        state.admScheduleFeedback = { ok: false, message: msg };
+        onToast(msg, true);
+        rerender();
+        return;
+      }
+      schedDraft.output_block_effective_year = Math.trunc(parsedBy);
+    }
     const saved = saveCycleSchedule(schedDraft);
     state.admScheduleDraft = saved;
     const syncRes = await syncWorkflowToLocalServer("/api/local/save-schedule", { schedule: saved });
@@ -2180,13 +2361,22 @@ export function renderAdminExecutionMatrix(container, ctx) {
 
   const wfSubs = loadWorkflowSubmissions(catalog);
   const histSummary = Array.isArray(catalog?.internal_projects_summary) ? catalog.internal_projects_summary : [];
+  const outputLinkRecords = loadOutputLinkSubmissions(catalog);
 
   const matrixState = (state.adminExecMatrix = state.adminExecMatrix || {
+    activeTab: "all",
     yearFilter: "all",
     domainFilter: "all",
     statusFilter: "all",
     search: "",
+    arrearsSource: "all",
+    arrearsYear: "all",
+    arrearsSearch: "",
   });
+  if (!matrixState.activeTab) matrixState.activeTab = "all";
+  if (!matrixState.arrearsSource) matrixState.arrearsSource = "all";
+  if (!matrixState.arrearsYear) matrixState.arrearsYear = "all";
+  if (matrixState.arrearsSearch === undefined) matrixState.arrearsSearch = "";
 
   const rows = [];
   for (const s of wfSubs) {
@@ -2201,7 +2391,8 @@ export function renderAdminExecutionMatrix(container, ctx) {
     const hasFinal = Boolean(String(s.final_report_url || "").trim());
     const hasMonevStage = hasProgress || hasMonev;
     const hasSemhasStage = hasFinal || hasSemhas;
-    const hasOutput = wf === "output_verified" || wf === "disbursed_t2" || wf === "closed";
+    const outSt = resolveProjectOutputStatus(s, { isWorkflow: true, outputLinkRecords });
+    const hasOutput = wf === "output_verified" || wf === "disbursed_t2" || wf === "closed" || outSt.status === "verified";
     const isComplete = t1Done && hasLogbook && hasMonevStage && hasSemhasStage && hasOutput && t2Done;
 
     const reviewsList = Array.isArray(s.reviews) ? s.reviews : [];
@@ -2238,7 +2429,8 @@ export function renderAdminExecutionMatrix(container, ctx) {
       semhasAvgScore: s.semhas_avg_score ?? null,
       t2Done,
       t2Proof: s.t2_proof_url || "",
-      outputLabel: hasOutput ? "Terverifikasi" : "Menunggu",
+      submittedOutputs: outSt.links,
+      outputLabel: hasOutput ? "Terverifikasi" : outSt.status === "pending_verification" ? `Menunggu Verifikasi (${outSt.pendingCount})` : "Menunggu",
       hasOutput,
       isComplete,
       statusLabel: isComplete ? "Lengkap" : formatAdminWfLabel(wf),
@@ -2303,8 +2495,33 @@ export function renderAdminExecutionMatrix(container, ctx) {
   const completeCnt = rows.filter((r) => r.isComplete).length;
   const incompleteCnt = rows.length - completeCnt;
 
+  const arrearsInfo = buildAdminOutputArrearsRows(catalog, wfSubs, outputLinkRecords);
+  const arrearsRows = arrearsInfo.rows;
+  const arrearsYears = Array.from(new Set(arrearsRows.map((r) => r.year).filter((y) => y > 0))).sort((a, b) => b - a);
+  const filteredArrears = arrearsRows.filter((r) => {
+    if (matrixState.arrearsSource !== "all" && r.source !== matrixState.arrearsSource) return false;
+    if (matrixState.arrearsYear !== "all" && String(r.year) !== String(matrixState.arrearsYear)) return false;
+    if (String(matrixState.arrearsSearch || "").trim()) {
+      const q = String(matrixState.arrearsSearch).trim().toLowerCase();
+      if (!`${r.title} ${r.leaderName} ${r.leaderProdi} ${r.leaderFakultas} ${r.scheme}`.toLowerCase().includes(q)) {
+        return false;
+      }
+    }
+    return true;
+  });
+  const showMatrix = matrixState.activeTab === "all" || matrixState.activeTab === "matrix";
+  const showArrears = matrixState.activeTab === "all" || matrixState.activeTab === "arrears";
+
   container.innerHTML = `
-    <div class="card">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+      <button type="button" class="btn btn-sm ${matrixState.activeTab === "all" ? "btn-primary" : "btn-outline"}" data-adm-exec-tab="all">Semua Panel (${rows.length})</button>
+      <button type="button" class="btn btn-sm ${matrixState.activeTab === "matrix" ? "btn-primary" : "btn-outline"}" data-adm-exec-tab="matrix">Matriks Progres Pelaksanaan (${rows.length})</button>
+      <button type="button" class="btn btn-sm ${matrixState.activeTab === "arrears" ? "btn-primary" : "btn-outline"}" data-adm-exec-tab="arrears">Monitoring Tunggakan Luaran (${arrearsRows.length})</button>
+    </div>
+
+    ${
+      showMatrix
+        ? `<div class="card">
       <div class="card-header">
         <div>
           <h2 class="card-title">${svgIcon("clipboard")} Matriks Progres Pelaksanaan, Monev &amp; Laporan Hibah</h2>
@@ -2432,7 +2649,10 @@ export function renderAdminExecutionMatrix(container, ctx) {
                       <div>Semhas: <b>${escHtml(r.semhasRevDone)}/${escHtml(r.semhasTarget)}</b>${r.semhasAvgScore != null ? ` (${escHtml(r.semhasAvgScore)})` : ""}</div>
                     </td>
                     <td>${r.t2Done ? (safeHref(r.t2Proof) ? `<a href="${escHtml(safeHref(r.t2Proof))}" target="_blank" rel="noopener noreferrer" class="badge badge-green">Cair (Buka)</a>` : `<span class="badge badge-green">Cair</span>`) : `<span class="badge badge-slate">Belum</span>`}</td>
-                    <td><span class="badge ${r.hasOutput ? "badge-green" : "badge-gold"}">${escHtml(r.outputLabel)}</span></td>
+                    <td>
+                      <span class="badge ${r.hasOutput ? "badge-green" : (r.submittedOutputs || []).length > 0 ? "badge-blue" : "badge-gold"}">${escHtml(r.outputLabel)}</span>
+                      ${renderSubmittedOutputDetailsHtml(r.submittedOutputs || [])}
+                    </td>
                     <td><span class="badge ${r.isComplete ? "badge-green" : "badge-gold"}">${escHtml(r.statusLabel)}</span></td>
                     <td>
                       ${
@@ -2477,7 +2697,105 @@ export function renderAdminExecutionMatrix(container, ctx) {
           </tbody>
         </table>
       </div>
-    </div>
+    </div>`
+        : ""
+    }
+
+    ${
+      showArrears
+        ? `<div class="card" id="adm-output-arrears-panel">
+             <div class="card-header">
+               <div>
+                 <h2 class="card-title">${svgIcon("alert-triangle")} Monitoring Tunggakan Luaran (Penelitian &amp; PkM Didanai Belum Berluaran)</h2>
+                 <p class="card-subtitle">Daftar seluruh penelitian &amp; PkM didanai yang belum memiliki luaran terverifikasi (Siklus Aktif &amp; Database LP2M). Batas efektif blokir Ketua: <b>${arrearsInfo.effectiveYear > 0 ? `Mulai Tahun ${escHtml(arrearsInfo.effectiveYear)}` : "Nonaktif (0)"}</b> &bull; Siklus Berjalan: <b>${escHtml(arrearsInfo.targetYear)}</b>.</p>
+               </div>
+               <button type="button" class="btn btn-primary btn-sm" id="btn-adm-export-arrears-xls">${svgIcon("download")} Ekspor Rekap Tunggakan Luaran (.xls)</button>
+             </div>
+
+             <div class="grid-3" style="margin-bottom:14px;">
+               <div class="form-group" style="margin-bottom:0;">
+                 <label class="form-label" for="adm-arrears-source">Filter Sumber Data</label>
+                 <select class="form-select" id="adm-arrears-source">
+                   <option value="all" ${matrixState.arrearsSource === "all" ? "selected" : ""}>Semua Sumber (${arrearsRows.length})</option>
+                   <option value="workflow" ${matrixState.arrearsSource === "workflow" ? "selected" : ""}>Siklus Aktif</option>
+                   <option value="historical" ${matrixState.arrearsSource === "historical" ? "selected" : ""}>Database LP2M</option>
+                 </select>
+               </div>
+               <div class="form-group" style="margin-bottom:0;">
+                 <label class="form-label" for="adm-arrears-year">Filter Tahun</label>
+                 <select class="form-select" id="adm-arrears-year">
+                   <option value="all">Semua Tahun</option>
+                   ${arrearsYears.map((y) => `<option value="${y}" ${String(matrixState.arrearsYear) === String(y) ? "selected" : ""}>${y}</option>`).join("")}
+                 </select>
+               </div>
+               <div class="form-group" style="margin-bottom:0;">
+                 <label class="form-label" for="adm-arrears-search">Cari Nama Ketua / Judul / Prodi</label>
+                 <input type="search" class="form-control" id="adm-arrears-search" value="${escHtml(matrixState.arrearsSearch || "")}" placeholder="Ketik nama dosen atau judul..." />
+               </div>
+             </div>
+
+             <div class="table-wrap" style="max-height:460px;overflow:auto;">
+               <table class="mira-table">
+                 <thead>
+                   <tr>
+                     <th>Sumber</th>
+                     <th>Tahun</th>
+                     <th>Skema</th>
+                     <th>Judul Penelitian / PkM</th>
+                     <th>Ketua Pengusul</th>
+                     <th>Status Luaran</th>
+                     <th>Dampak Tahun Depan</th>
+                     <th>Aksi</th>
+                   </tr>
+                 </thead>
+                 <tbody>
+                   ${
+                     filteredArrears.length === 0
+                       ? `<tr><td colspan="8"><div class="empty-state-box"><p>Tidak ada penelitian/PkM didanai tanpa luaran yang cocok dengan filter saat ini.</p></div></td></tr>`
+                       : filteredArrears
+                           .slice(0, 100)
+                           .map((ar) => {
+                             const pendingLinks = (ar.submittedOutputs || []).filter(
+                               (o) => String(o.verification_status || "").toLowerCase() !== "verified"
+                             );
+                             const firstPendingLink = pendingLinks[0] || null;
+                             const actionCell =
+                               ar.source === "workflow" && ar.submission_id
+                                 ? `<button type="button" class="btn btn-primary btn-sm" data-adm-verify-output="${escHtml(ar.submission_id)}">${svgIcon("check-circle")} Verifikasi Luaran (Tahap 6)</button>`
+                                 : firstPendingLink
+                                   ? `<button type="button" class="btn btn-primary btn-sm" data-adm-verify-output-link="${escHtml(firstPendingLink.link_key)}" data-verify-dom="${escHtml(ar.domain)}" data-verify-pid="${escHtml(ar.project_id)}">${svgIcon("check-circle")} Verifikasi Luaran</button>`
+                                   : `<span style="font-size:12px;color:var(--text-muted);">Menunggu Input Dosen</span>`;
+
+                             return `<tr>
+                               <td><span class="badge ${ar.source === "workflow" ? "badge-green" : "badge-slate"}">${escHtml(ar.sourceLabel)}</span></td>
+                               <td><b>${escHtml(ar.year || "-")}</b><div><span class="badge ${ar.domain === "pkm" ? "badge-gold" : "badge-blue"}">${ar.domain === "pkm" ? "PkM" : "Penelitian"}</span></div></td>
+                               <td>${escHtml(ar.scheme)}</td>
+                               <td><b>${escHtml(ar.title)}</b></td>
+                               <td>
+                                 <b>${escHtml(ar.leaderName)}</b>
+                                 ${ar.leaderProdi || ar.leaderFakultas ? `<div style="font-size:12px;color:var(--text-muted);">${escHtml([ar.leaderProdi, ar.leaderFakultas].filter(Boolean).join(" · "))}</div>` : ""}
+                               </td>
+                               <td>
+                                 <span class="badge ${ar.outputStatus === "pending_verification" ? "badge-blue" : "badge-red"}">${escHtml(ar.outputStatusLabel)}</span>
+                                 ${renderSubmittedOutputDetailsHtml(ar.submittedOutputs || [])}
+                               </td>
+                               <td><span class="badge ${escHtml(ar.impactBadgeCls)}">${escHtml(ar.impactLabel)}</span></td>
+                               <td>${actionCell}</td>
+                             </tr>`;
+                           })
+                           .join("")
+                   }
+                 </tbody>
+               </table>
+             </div>
+             ${
+               filteredArrears.length > 100
+                 ? `<div style="margin-top:8px;font-size:12px;color:var(--text-muted);">Menampilkan 100 dari ${escHtml(filteredArrears.length)} baris. Gunakan filter atau klik <b>Ekspor Rekap Tunggakan Luaran (.xls)</b> untuk mengunduh seluruh data.</div>`
+                 : ""
+             }
+           </div>`
+        : ""
+    }
 
     ${
       matrixState.unlockModal
@@ -2505,6 +2823,12 @@ export function renderAdminExecutionMatrix(container, ctx) {
   `;
 
   const rerender = () => renderAdminExecutionMatrix(container, ctx);
+  container.querySelectorAll("[data-adm-exec-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      matrixState.activeTab = btn.getAttribute("data-adm-exec-tab") || "all";
+      rerender();
+    });
+  });
   container.querySelector("#btn-adm-exec-goto-reviewers")?.addEventListener("click", () => {
     if (typeof ctx.onNavigate === "function") ctx.onNavigate("kelola_reviewer");
   });
@@ -2514,22 +2838,109 @@ export function renderAdminExecutionMatrix(container, ctx) {
       if (!subId) return;
       btn.disabled = true;
       try {
+        markOutputLinksVerifiedInStore({ submissionId: subId, verifiedBy: "admin_lp2m" }, catalog);
         const updatedSub = applyExecutionProgressToSubmission(
           subId,
           { submission_id: subId, workflow_state: "output_verified" },
           catalog
         );
-        await syncWorkflowToLocalServer("/api/local/save-execution-progress", {
+        const srvRes = await syncWorkflowToLocalServer("/api/local/verify-output", {
           submission_id: subId,
-          workflow_state: "output_verified",
+          verified_by: "admin_lp2m",
         });
-        onToast(`Luaran wajib '${updatedSub.title || subId}' terverifikasi (Tahap 6). Siap pencairan Termin II (30%).`);
+        if (srvRes?.status && srvRes.status >= 400) {
+          throw new Error(srvRes.error || "Server menolak verifikasi luaran.");
+        }
+        if (Array.isArray(srvRes?.output_link_submissions)) {
+          saveOutputLinkSubmissions(srvRes.output_link_submissions);
+        }
+        const dbSyncNote = srvRes?.synced_to_lppm_db ? " & tersinkron otomatis ke database induk LP2M" : "";
+        onToast(`Luaran wajib '${updatedSub.title || subId}' terverifikasi (Tahap 6)${dbSyncNote}. Siap pencairan Termin II (30%).`);
         rerender();
       } catch (err) {
         btn.disabled = false;
         onToast(err?.message || "Gagal memverifikasi luaran.", true);
       }
     });
+  });
+  container.querySelectorAll("[data-adm-verify-output-link]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const linkKey = btn.getAttribute("data-adm-verify-output-link") || "";
+      const dom = btn.getAttribute("data-verify-dom") || "";
+      const pid = btn.getAttribute("data-verify-pid") || "";
+      if (!linkKey) return;
+      btn.disabled = true;
+      try {
+        markOutputLinksVerifiedInStore(
+          { linkKey, domain: dom, projectId: pid, verifiedBy: "admin_lp2m" },
+          catalog
+        );
+        const srvRes = await syncWorkflowToLocalServer("/api/local/verify-output", {
+          link_key: linkKey,
+          domain: dom,
+          project_id: pid,
+          verified_by: "admin_lp2m",
+        });
+        if (srvRes?.status && srvRes.status >= 400) {
+          throw new Error(srvRes.error || "Server menolak verifikasi luaran.");
+        }
+        if (Array.isArray(srvRes?.output_link_submissions)) {
+          saveOutputLinkSubmissions(srvRes.output_link_submissions);
+        }
+        const dbSyncNote = srvRes?.synced_to_lppm_db ? " & tersinkron otomatis ke database induk LP2M" : "";
+        onToast(`Luaran berhasil diverifikasi Admin LP2M${dbSyncNote}.`);
+        rerender();
+      } catch (err) {
+        btn.disabled = false;
+        onToast(err?.message || "Gagal memverifikasi luaran.", true);
+      }
+    });
+  });
+  container.querySelector("#adm-arrears-source")?.addEventListener("change", (e) => {
+    matrixState.arrearsSource = e.target.value;
+    rerender();
+  });
+  container.querySelector("#adm-arrears-year")?.addEventListener("change", (e) => {
+    matrixState.arrearsYear = e.target.value;
+    rerender();
+  });
+  container.querySelector("#adm-arrears-search")?.addEventListener("input", (e) => {
+    matrixState.arrearsSearch = e.target.value;
+    rerender();
+    const inp = container.querySelector("#adm-arrears-search");
+    if (inp) {
+      inp.focus();
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+    }
+  });
+  container.querySelector("#btn-adm-export-arrears-xls")?.addEventListener("click", () => {
+    downloadExcelXmlTable({
+      filename: `Rekap_Tunggakan_Luaran_MIRA_${new Date().toISOString().slice(0, 10)}.xls`,
+      sheetName: "Tunggakan_Luaran",
+      headers: [
+        "Sumber",
+        "Tahun",
+        "Bidang",
+        "Skema",
+        "Judul Penelitian / PkM",
+        "Ketua Pengusul",
+        "Prodi / Fakultas",
+        "Status Luaran",
+        "Dampak Tahun Depan",
+      ],
+      rows: filteredArrears.map((ar) => [
+        ar.sourceLabel,
+        String(ar.year || "-"),
+        ar.domain === "pkm" ? "PkM" : "Penelitian",
+        ar.scheme,
+        ar.title,
+        ar.leaderName,
+        [ar.leaderProdi, ar.leaderFakultas].filter(Boolean).join(" / ") || "-",
+        ar.outputStatusLabel,
+        ar.impactLabel,
+      ]),
+    });
+    onToast(`Rekap Tunggakan Luaran (${filteredArrears.length} baris) berhasil diekspor ke Excel (.xls).`);
   });
   container.querySelectorAll("[data-adm-exec-reassign]").forEach((btn) => {
     btn.addEventListener("click", () => {

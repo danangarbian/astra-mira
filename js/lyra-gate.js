@@ -492,6 +492,17 @@ export function checkJournalQuality({ issn = "", title = "" } = {}, cacheData = 
   };
 }
 
+export function checkJournalInLyra(queryOrOpts = {}, cacheData = memoryCache) {
+  if (typeof queryOrOpts === "string") {
+    return checkJournalQuality({ title: queryOrOpts, issn: queryOrOpts }, cacheData);
+  }
+  const opts = queryOrOpts && typeof queryOrOpts === "object" ? queryOrOpts : {};
+  return checkJournalQuality(
+    { issn: opts.issn || "", title: opts.title || opts.venue || "" },
+    cacheData
+  );
+}
+
 export function renderLyraGateResultHtml(result) {
   if (!result || !result.checked) {
     return `<div class="alert alert-info">Ketik <b>Nama Jurnal Target</b> (ISSN boleh kosong) lalu klik <b>Cek Mutu di LYRA</b> untuk mengisi otomatis ISSN &amp; Target Luaran Wajib.</div>`;

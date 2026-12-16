@@ -34,6 +34,7 @@ import {
   isLecturerMemberOfSubmission,
   openPrintableCompilationWindow,
   renderCoLecturerInvitationsCardHtml,
+  renderLeaderArrearsAlertHtml,
   renderProposalPage,
   safeHref,
   svgIcon,
@@ -52,18 +53,22 @@ import {
 } from "./reviewer-panel.js";
 import { bindTimelineWidgetHandlers, renderTimelineWidgetHtml } from "./timeline-widget.js";
 import {
+  EXECUTION_ACTIVE_STATES,
   applyExecutionProgressToSubmission,
   clearAllUatBrowserData,
   isNewerUatResetTimestamp,
   loadCycleSchedule,
+  loadOutputLinkSubmissions,
   loadWorkflowSubmissions,
   markWorkflowSubmissionsServerAuthoritative,
   readLastUatResetApplied,
   recordUatResetApplied,
   resetInMemoryUatState,
   resolveActiveScheduleGates,
+  resolveProjectOutputStatus,
   saveCustomRubrics,
   saveCycleSchedule,
+  saveOutputLinkSubmissions,
   saveReviewerDecrees,
   saveWorkflowSubmissions,
   syncWorkflowToLocalServer,
@@ -118,7 +123,7 @@ const appState = {
   validatorState: null,
   lastPasswordRequest: null,
   sidebarOpen: false,
-  dashTimeline: { state: "draft", completedReviews: 0, selectedIdxByDomain: {} },
+  dashTimeline: { state: "draft", completedReviews: 0, selectedIdxByDomain: {}, selectedIdxByKey: {}, selectedIdxByMember: {} },
   execTimelineIdx: null,
   notifOpen: false,
   localWorkflowSynced: false,
@@ -438,6 +443,7 @@ async function hydrateWorkflowFromLocalServer(forceRefresh = false) {
 
     const digest = JSON.stringify({
       s: Array.isArray(data.submissions) ? data.submissions : null,
+      ol: Array.isArray(data.output_link_submissions) ? data.output_link_submissions : null,
       sc: data.schedule || null,
       r: "uat_role_overrides" in data ? data.uat_role_overrides : undefined,
       cr: data.custom_rubrics || null,
@@ -482,6 +488,9 @@ async function hydrateWorkflowFromLocalServer(forceRefresh = false) {
       } else {
         saveWorkflowSubmissions(data.submissions);
       }
+    }
+    if (Array.isArray(data.output_link_submissions) && !mutationOccurredDuringFetch) {
+      saveOutputLinkSubmissions(data.output_link_submissions);
     }
     if (data.schedule && typeof data.schedule === "object") {
       saveCycleSchedule(data.schedule);
@@ -700,21 +709,6 @@ function renderTemplateDomainTable(templates = []) {
   `;
 }
 
-const EXECUTION_ACTIVE_STATES = new Set([
-  "funded",
-  "contracted",
-  "contract_signed",
-  "disbursed_t1",
-  "execution",
-  "progress_report",
-  "monev",
-  "semhas",
-  "final_report",
-  "output_verified",
-  "disbursed_t2",
-  "closed",
-]);
-
 const EXECUTION_STAGE_RANK = {
   funded: 1,
   contracted: 1,
@@ -779,6 +773,7 @@ export function renderDashboardPage(container, overrideCtx = null) {
   const researches = lecturer.researches || [];
   const pkms = lecturer.pkms || [];
   const customLinks = loadCustomOutputLinks(p.user_hash);
+  const outputLinkRecords = loadOutputLinkSubmissions(catalog);
 
   const canReview = isLecturerReviewer(lecturer);
   const canValidate = isLecturerValidator(lecturer);
@@ -787,8 +782,11 @@ export function renderDashboardPage(container, overrideCtx = null) {
   const allActivities = [...researches, ...pkms];
   const linkedActCount = allActivities.filter(
     (a) =>
-      (a.linked_publications || []).length > 0 ||
-      customLinks.some((cl) => cl.domain === a.domain && Number(cl.project_id) === Number(a.id))
+      resolveProjectOutputStatus(a, {
+        isWorkflow: false,
+        customLinks,
+        outputLinkRecords,
+      }).status === "verified"
   ).length;
   const unlinkedActCount = Math.max(0, allActivities.length - linkedActCount);
   const discAlerts = tr.discontinued_alerts || [];
@@ -810,6 +808,7 @@ export function renderDashboardPage(container, overrideCtx = null) {
   const allSubs = loadWorkflowSubmissions(catalog);
   const lockInfo = getSubmissionLockInfo(catalog, lecturer, isAdmin);
   const gates = lockInfo.gates;
+  const isLeaderArrearsBlocked = Boolean(lockInfo.leaderOutputBlocked);
   const myLeaderSubs = allSubs.filter((s) => isLecturerLeaderOfSubmission(s, lecturer));
   const myMemberSubs = allSubs.filter(
     (s) =>
@@ -821,43 +820,65 @@ export function renderDashboardPage(container, overrideCtx = null) {
           String(m.approval_status || "").toLowerCase() === "approved"
       )
   );
-  const resSub = myLeaderSubs.find((s) => String(s.domain || "research").toLowerCase() === "research") || null;
-  const pkmSub = myLeaderSubs.find((s) => String(s.domain || "").toLowerCase() === "pkm") || null;
 
   const activeProposalReviewsCount = (sub) =>
     Number(sub?.completed_reviews_count ?? (sub?.reviews || []).filter((r) => !r.stage || String(r.stage).toLowerCase() === "proposal").length);
 
+  const combinedInvolvements = [];
+  const seenTlIds = new Set();
+  for (const s of myLeaderSubs) {
+    const sid = String(s.submission_id || "").trim();
+    if (sid) seenTlIds.add(sid);
+    combinedInvolvements.push({ sub: s, role: "leader" });
+  }
+  for (const s of myMemberSubs) {
+    const sid = String(s.submission_id || "").trim();
+    if (sid && seenTlIds.has(sid)) continue;
+    if (sid) seenTlIds.add(sid);
+    combinedInvolvements.push({ sub: s, role: "member" });
+  }
+
   const liveTimelines = [];
-  if (resSub && pkmSub) {
+  combinedInvolvements.forEach(({ sub, role }, idx) => {
+    const isPkm = String(sub.domain || "").toLowerCase() === "pkm";
+    const domLabel = isPkm ? "PkM" : "Penelitian";
+    const defaultCallCode = isPkm ? "MIRA-PKM-2026-1" : "MIRA-RES-2026-1";
+    const tlKey = String(sub.submission_id || `${isPkm ? "pkm" : "research"}-${idx}`);
+    const isLeaderRole = role === "leader";
+    const roleBadgesHtml = isLeaderRole
+      ? `<span class="badge badge-blue">Ketua Pengusul</span>`
+      : `<span class="badge badge-gold">Anggota Tim (Mode Lihat Saja)</span><span class="badge badge-slate">Ketua: ${escHtml(sub.leader?.name || "-")}</span>`;
     liveTimelines.push({
-      domKey: "research",
-      idPrefix: "dash-tl-res",
-      sub: resSub,
-      title: `Timeline Hibah Penelitian (${resSub.grant_call_code || "MIRA-RES-2026-1"}) — ${resSub.title || "Usulan Aktif"}`,
+      tlKey,
+      domKey: tlKey,
+      role,
+      idPrefix: `dash-tl-${idx}`,
+      sub,
+      roleBadgesHtml,
+      title: `Timeline Hibah ${domLabel} (${sub.grant_call_code || defaultCallCode}) — ${sub.title || "Usulan Aktif"}`,
+      subtitle: isLeaderRole
+        ? "Progres tersinkron langsung dengan status pengajuan, review, penetapan WR I, dan jadwal resmi LP2M."
+        : `Mode pantau anggota tim (lihat saja) — Ketua Pengusul: ${sub.leader?.name || "-"}. Progres tersinkron langsung dengan status pengajuan, review, penetapan WR I, dan jadwal resmi LP2M.`,
     });
+  });
+
+  if (liveTimelines.length === 0) {
     liveTimelines.push({
-      domKey: "pkm",
-      idPrefix: "dash-tl-pkm",
-      sub: pkmSub,
-      title: `Timeline Hibah PkM (${pkmSub.grant_call_code || "MIRA-PKM-2026-1"}) — ${pkmSub.title || "Usulan Aktif"}`,
-    });
-  } else if (resSub || pkmSub) {
-    const single = resSub || pkmSub;
-    const isPkm = String(single.domain || "").toLowerCase() === "pkm";
-    liveTimelines.push({
-      domKey: isPkm ? "pkm" : "research",
-      idPrefix: "dash-tl-main",
-      sub: single,
-      title: `${isPkm ? "Timeline Hibah PkM" : "Timeline Hibah Penelitian"} (${single.grant_call_code || (isPkm ? "MIRA-PKM-2026-1" : "MIRA-RES-2026-1")}) — ${single.title || "Usulan Aktif"}`,
-    });
-  } else {
-    liveTimelines.push({
+      tlKey: "default",
       domKey: "default",
+      role: "none",
       idPrefix: "dash-tl-main",
       sub: null,
+      roleBadgesHtml: "",
       title: "Posisi & Timeline Progres 7-Tahap Hibah MIRA (Hulu ke Hilir)",
+      subtitle: "Belum ada usulan aktif dikirim pada siklus ini. Klik setiap tahap untuk melihat jadwal dan ketentuan.",
     });
   }
+
+  const sortedHistoryProjects = [
+    ...researches.map((r) => ({ ...r, _domLabel: "Penelitian" })),
+    ...pkms.map((pk) => ({ ...pk, _domLabel: "PkM" })),
+  ].sort((a, b) => Number(b.implementation_year || b.proposal_year || 0) - Number(a.implementation_year || a.proposal_year || 0));
 
   const coInviteCardHtml = renderCoLecturerInvitationsCardHtml(allSubs, lecturer);
   const activePhaseRange = gates.phaseDates?.[gates.activePhaseKey]?.rangeLabel || "-";
@@ -948,14 +969,20 @@ export function renderDashboardPage(container, overrideCtx = null) {
 
     ${coInviteCardHtml}
 
+    ${isLeaderArrearsBlocked ? renderLeaderArrearsAlertHtml(lockInfo.outputArrears) : ""}
+
     ${liveTimelines
       .map((tl) => {
         const s = tl.sub;
         const wf = s ? String(s.workflow_state || "submitted") : "draft";
         const revCnt = s ? activeProposalReviewsCount(s) : 0;
         const revDue = s?.workflow_state === "returned_for_revision" ? s.revision_due_at || "" : "";
-        const admStatus = s?.administrative_status || "";
-        const selIdx = appState.dashTimeline?.selectedIdxByDomain?.[tl.domKey] ?? null;
+        const rawDeskDecision = String(s?.desk_eval?.decision || s?.desk_eval?.status || "").toLowerCase();
+        const admStatus = s?.administrative_status || (rawDeskDecision === "rejected" ? "rejected" : "");
+        const selIdx =
+          appState.dashTimeline?.selectedIdxByKey?.[tl.tlKey] ??
+          appState.dashTimeline?.selectedIdxByDomain?.[tl.domKey] ??
+          null;
         return `
           ${renderTimelineWidgetHtml({
             idPrefix: tl.idPrefix,
@@ -966,10 +993,10 @@ export function renderDashboardPage(container, overrideCtx = null) {
             scheduleDates: gates.phaseDates,
             selectedStageIdx: selIdx,
             title: tl.title,
-            subtitle: s
-              ? "Progres tersinkron langsung dengan status pengajuan, review, penetapan WR I, dan jadwal resmi LP2M."
-              : "Belum ada usulan aktif dikirim pada siklus ini. Klik setiap tahap untuk melihat jadwal dan ketentuan.",
+            subtitle: tl.subtitle,
+            extraBadgesHtml: tl.roleBadgesHtml || "",
             showDemoBar: false,
+            compact: false,
           })}
           ${renderSubmissionContractStripHtml(s)}
         `;
@@ -1013,52 +1040,57 @@ export function renderDashboardPage(container, overrideCtx = null) {
         : ""
     }
 
-    ${
-      myMemberSubs.length > 0
-        ? `<div class="card" id="dash-member-monitor-card">
-             <div class="card-header">
-               <div>
-                 <h3 class="card-title">${svgIcon("users")} Pemantauan Hibah sebagai Anggota Tim (Mode Lihat Saja)</h3>
-                 <p class="card-subtitle">Anda terdaftar sebagai Anggota Tim pada usulan/hibah di bawah ini. Seluruh progres hanya dapat dipantau (tanpa tombol ubah/kirim).</p>
-               </div>
-               <span class="badge badge-slate">Mode Lihat Saja (${myMemberSubs.length})</span>
-             </div>
-             ${myMemberSubs
-               .map((ms, idx) => {
-                 const memSelIdx = appState.dashTimeline?.selectedIdxByMember?.[ms.submission_id] ?? null;
-                 return `<div style="padding-top:${idx > 0 ? "12px" : "0"};${idx > 0 ? "border-top:1px solid var(--border-subtle);margin-top:12px;" : ""}">
-                   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-                     <div>
-                       <b>${escHtml(ms.title || "(Tanpa Judul)")}</b>
-                       <div style="font-size:12px;color:var(--text-secondary);">Ketua Pengusul: <b>${escHtml(ms.leader?.name || "-")}</b> &bull; Skema: ${escHtml(ms.scheme_code || ms.grant_call_code || "-")}</div>
-                     </div>
-                     <span class="badge badge-blue">Anggota &bull; Read-Only</span>
-                   </div>
-                   ${renderTimelineWidgetHtml({
-                     idPrefix: `dash-mem-tl-${idx}`,
-                     workflowState: ms.workflow_state || "submitted",
-                     completedReviews: activeProposalReviewsCount(ms),
-                     revisionDueAt: ms.revision_due_at || "",
-                     administrativeStatus: String(ms.desk_eval?.status || "").toLowerCase() === "rejected" ? "rejected" : "",
-                     scheduleDates: gates.phaseDates,
-                     selectedStageIdx: memSelIdx,
-                     title: `Progres Tim: ${ms.title || "Usulan Anggota"}`,
-                     subtitle: "Mode pantau anggota tim (lihat saja).",
-                     showDemoBar: false,
-                     compact: true,
-                   })}
-                 </div>`;
-               })
-               .join("")}
-           </div>`
-        : ""
-    }
-
     <div class="grid-4" style="margin-bottom:20px;">
       <div class="kpi-card"><div class="kpi-label">Penelitian Saya</div><div class="kpi-value">${escHtml(formatNum(researches.length))}</div><div class="kpi-sub">Rekam LP2M (Ketua/Anggota)</div></div>
       <div class="kpi-card gold"><div class="kpi-label">PkM Saya</div><div class="kpi-value">${escHtml(formatNum(pkms.length))}</div><div class="kpi-sub">Pengabdian kepada Masyarakat</div></div>
       <div class="kpi-card green"><div class="kpi-label">Aktivitas Tertaut Luaran</div><div class="kpi-value">${escHtml(formatNum(linkedActCount))}</div><div class="kpi-sub">Dari ${escHtml(formatNum(allActivities.length))} kegiatan</div></div>
       <div class="kpi-card warn"><div class="kpi-label">Belum Tertaut Luaran</div><div class="kpi-value">${escHtml(formatNum(unlinkedActCount))}</div><div class="kpi-sub">Perlu tautan publikasi/HKI</div></div>
+    </div>
+
+    <div class="card" id="dash-history-lp2m-card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">${svgIcon("clipboard")} Riwayat Penelitian &amp; PkM Anda di Database LP2M (${sortedHistoryProjects.length})</h3>
+          <p class="card-subtitle">Status pemenuhan luaran wajib untuk setiap kegiatan Penelitian &amp; PkM seluruh tahun.</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" data-dash-goto-linker="1">${svgIcon("link")} Tautkan Luaran</button>
+      </div>
+      ${
+        sortedHistoryProjects.length === 0
+          ? `<div class="empty-state-box"><p>Belum ada riwayat Penelitian atau PkM tercatat di database LP2M untuk akun ini.</p></div>`
+          : `<div class="table-wrap" style="max-height:340px;overflow-y:auto;">
+               <table class="mira-table">
+                 <thead><tr><th>Tahun</th><th>Bidang</th><th>Judul Kegiatan</th><th>Skema</th><th>Peran</th><th>Status Luaran</th><th>Aksi</th></tr></thead>
+                 <tbody>
+                   ${sortedHistoryProjects
+                     .slice(0, 40)
+                     .map((it) => {
+                       const outSt = resolveProjectOutputStatus(it, {
+                         isWorkflow: false,
+                         customLinks,
+                         outputLinkRecords,
+                       });
+                       const badgeHtml =
+                         outSt.status === "verified"
+                           ? `<span class="badge badge-green">Luaran Tertaut (${outSt.count})</span>`
+                           : outSt.status === "pending_verification"
+                             ? `<span class="badge badge-blue">Menunggu Verifikasi Luaran</span>`
+                             : `<span class="badge badge-red">Belum Ada Luaran</span>`;
+                       return `<tr>
+                         <td>${escHtml(it.implementation_year || it.proposal_year || "-")}</td>
+                         <td><span class="badge ${it._domLabel === "Penelitian" ? "badge-blue" : "badge-gold"}">${escHtml(it._domLabel)}</span></td>
+                         <td><b>${escHtml(it.title || "-")}</b><div style="font-size:12px;color:var(--text-muted);">${escHtml(it.source_id || "")}</div></td>
+                         <td>${escHtml(it.scheme_name || "-")}</td>
+                         <td>${escHtml(it.my_role === "leader" ? "Ketua" : "Anggota")}</td>
+                         <td>${badgeHtml}</td>
+                         <td>${outSt.status !== "verified" ? `<button type="button" class="btn btn-outline btn-sm" data-dash-goto-linker="1">${svgIcon("link")} Tautkan Luaran</button>` : `<span style="font-size:12px;color:var(--text-muted);">Terpenuhi</span>`}</td>
+                       </tr>`;
+                     })
+                     .join("")}
+                 </tbody>
+               </table>
+             </div>`
+      }
     </div>
 
     <div class="card">
@@ -1089,9 +1121,9 @@ export function renderDashboardPage(container, overrideCtx = null) {
             const qMine = qItem?.mine || { leader_used: 0, leader_max: gc.max_leader_proposals ?? 1, member_used: 0, member_max: gc.max_member_proposals ?? 2, can_be_leader: true };
             const domKey = String(gc.domain || "research").toLowerCase();
             const domInExec = !isAdmin && myLeaderSubs.some((s) => String(s.domain || "").toLowerCase() === domKey && EXECUTION_ACTIVE_STATES.has(String(s.workflow_state || "").toLowerCase()));
-            const gcLocked = !isAdmin && (!gates.submissionWindowOpen || domInExec);
-            const statusText = domInExec ? "Siklus Berjalan" : gates.submissionWindowOpen ? "Buka" : "Ditutup";
-            const statusBadgeCls = domInExec ? "badge-blue" : gates.submissionWindowOpen ? "badge-green" : "badge-slate";
+            const gcLocked = !isAdmin && (!gates.submissionWindowOpen || domInExec || isLeaderArrearsBlocked);
+            const statusText = domInExec ? "Siklus Berjalan" : isLeaderArrearsBlocked ? "Tunggakan Luaran" : gates.submissionWindowOpen ? "Buka" : "Ditutup";
+            const statusBadgeCls = domInExec ? "badge-blue" : isLeaderArrearsBlocked ? "badge-red" : gates.submissionWindowOpen ? "badge-green" : "badge-slate";
             return `
           <div class="grant-call-panel">
             <div class="grant-call-head">
@@ -1099,7 +1131,7 @@ export function renderDashboardPage(container, overrideCtx = null) {
                 <span class="badge ${gc.domain === "pkm" ? "badge-gold" : "badge-blue"}">${escHtml(gc.code)}</span>
                 <span class="badge ${statusBadgeCls}">${escHtml(statusText)}</span>
               </div>
-              <button type="button" class="btn btn-primary btn-sm" data-apply-gc="${gc.id}" ${gcLocked ? "disabled" : ""}>${svgIcon(gcLocked ? "lock" : "plus")} ${gcLocked ? (domInExec ? "Sedang Berjalan" : "Penerimaan Ditutup") : "Ajukan Usulan"}</button>
+              <button type="button" class="btn btn-primary btn-sm" data-apply-gc="${gc.id}" ${gcLocked ? "disabled" : ""}>${svgIcon(gcLocked ? "lock" : "plus")} ${gcLocked ? (domInExec ? "Sedang Berjalan" : isLeaderArrearsBlocked ? "Terkunci (Tunggakan Luaran)" : "Penerimaan Ditutup") : "Ajukan Usulan"}</button>
             </div>
             <h4 class="grant-call-title">${escHtml(gc.title)}</h4>
             <div class="grant-call-specs">
@@ -1204,11 +1236,22 @@ export function renderDashboardPage(container, overrideCtx = null) {
     });
   });
 
+  container.querySelectorAll("[data-dash-goto-linker], [data-goto-menu='linker']").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      onNavigateFn("linker");
+    });
+  });
+
   container.querySelectorAll("[data-apply-gc]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const latestLock = getSubmissionLockInfo(catalog, lecturer, isAdmin);
-      if (latestLock.locked) {
-        onToastFn(latestLock.reasonText || "Penerimaan usulan baru sedang terkunci.", true);
+      if (latestLock.locked || latestLock.leaderOutputBlocked) {
+        onToastFn(
+          latestLock.leaderOutputBlocked
+            ? "Anda sementara tidak dapat mengajukan usulan baru sebagai Ketua hingga luaran penelitian sebelumnya dipenuhi."
+            : latestLock.reasonText || "Penerimaan usulan baru sedang terkunci.",
+          true
+        );
         return;
       }
       const gcId = Number(btn.getAttribute("data-apply-gc"));
@@ -1223,22 +1266,14 @@ export function renderDashboardPage(container, overrideCtx = null) {
     bindTimelineWidgetHandlers(container, {
       idPrefix: tl.idPrefix,
       onSelectStage: (idx) => {
+        if (!appState.dashTimeline.selectedIdxByKey) appState.dashTimeline.selectedIdxByKey = {};
         if (!appState.dashTimeline.selectedIdxByDomain) appState.dashTimeline.selectedIdxByDomain = {};
+        appState.dashTimeline.selectedIdxByKey[tl.tlKey] = idx;
         appState.dashTimeline.selectedIdxByDomain[tl.domKey] = idx;
         renderDashboardPage(container, overrideCtx);
       },
     });
   }
-  myMemberSubs.forEach((ms, idx) => {
-    bindTimelineWidgetHandlers(container, {
-      idPrefix: `dash-mem-tl-${idx}`,
-      onSelectStage: (stageIdx) => {
-        if (!appState.dashTimeline.selectedIdxByMember) appState.dashTimeline.selectedIdxByMember = {};
-        appState.dashTimeline.selectedIdxByMember[ms.submission_id] = stageIdx;
-        renderDashboardPage(container, overrideCtx);
-      },
-    });
-  });
   bindPdfOpenHandlers(container);
 }
 
@@ -2188,6 +2223,7 @@ function renderActiveContent() {
   const ctx = {
     authAdapter,
     catalog: appState.catalog,
+    allSubs: loadWorkflowSubmissions(appState.catalog),
     lecturer: appState.lecturer,
     state: appState,
     gates: lockInfo.gates,

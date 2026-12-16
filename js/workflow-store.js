@@ -8,6 +8,7 @@ export const WORKFLOW_SUBMISSIONS_STORAGE_KEY = "mira_workflow_submissions_v1";
 export const WORKFLOW_SUBMISSIONS_SERVER_AUTH_KEY = "mira_workflow_submissions_server_auth_v1";
 export const CUSTOM_RUBRICS_STORAGE_KEY = "mira_custom_rubrics_v1";
 export const REVIEWER_DECREES_STORAGE_KEY = "mira_reviewer_decrees_v1";
+export const OUTPUT_LINK_SUBMISSIONS_STORAGE_KEY = "mira_output_link_submissions_v1";
 export const LAST_UAT_RESET_APPLIED_KEY = "mira_last_uat_reset_applied_v1";
 
 export const UAT_RESET_PRESERVED_KEYS = new Set([
@@ -28,8 +29,24 @@ const KNOWN_UAT_BROWSER_KEYS = [
   "mira_external_grants_admin_overlay_v1",
   CUSTOM_RUBRICS_STORAGE_KEY,
   REVIEWER_DECREES_STORAGE_KEY,
+  OUTPUT_LINK_SUBMISSIONS_STORAGE_KEY,
   CYCLE_SCHEDULE_STORAGE_KEY,
 ];
+
+export const EXECUTION_ACTIVE_STATES = new Set([
+  "funded",
+  "contracted",
+  "contract_signed",
+  "disbursed_t1",
+  "execution",
+  "progress_report",
+  "monev",
+  "semhas",
+  "final_report",
+  "output_verified",
+  "disbursed_t2",
+  "closed",
+]);
 
 export const SDG_OPTIONS = [
   "SDG 1 - Tanpa Kemiskinan",
@@ -132,6 +149,7 @@ export const DEFAULT_CYCLE_SCHEDULE = {
   period_end: "2027-06-15",
   mode: "calendar", // "calendar" | "override"
   override_phase: "submission",
+  output_block_effective_year: 2026,
   updated_at: "2026-09-01T00:00:00Z",
   phases: {
     submission: { start: "2026-09-01", end: "2026-10-15", label: "Penerimaan Usulan" },
@@ -257,6 +275,14 @@ export function normalizeCycleSchedule(raw = {}) {
   const mode = rawMode === "override" ? "override" : rawMode === "calendar" ? "calendar" : "auto";
   const validKeys = new Set(CYCLE_PHASE_META.map((m) => m.key));
   const overridePhase = validKeys.has(src.override_phase) ? src.override_phase : "submission";
+  const rawEff = src.output_block_effective_year;
+  let effectiveYear = Number(DEFAULT_CYCLE_SCHEDULE.output_block_effective_year ?? 2026);
+  if (rawEff !== undefined && rawEff !== null && String(rawEff).trim() !== "") {
+    const parsedEff = Number(rawEff);
+    if (Number.isFinite(parsedEff) && parsedEff >= 0) {
+      effectiveYear = Math.trunc(parsedEff);
+    }
+  }
   return {
     schema_version: "1.0",
     period_id: String(src.period_id || DEFAULT_CYCLE_SCHEDULE.period_id).trim(),
@@ -265,6 +291,7 @@ export function normalizeCycleSchedule(raw = {}) {
     period_end: String(src.period_end || phases.final_report_t2?.end || DEFAULT_CYCLE_SCHEDULE.period_end).trim(),
     mode,
     override_phase: overridePhase,
+    output_block_effective_year: effectiveYear,
     updated_at: String(src.updated_at || DEFAULT_CYCLE_SCHEDULE.updated_at).trim(),
     phases,
   };
@@ -585,6 +612,9 @@ export function normalizeWorkflowSubmissionRecord(raw = {}) {
         ? { ...clean.stage_unlocks }
         : {},
     unlock_history: Array.isArray(clean.unlock_history) ? clean.unlock_history : [],
+    linked_outputs: Array.isArray(clean.linked_outputs)
+      ? clean.linked_outputs.map((o) => (o && typeof o === "object" ? { ...o } : o)).filter(Boolean)
+      : [],
     returned_by_admin: Boolean(clean.returned_by_admin),
     return_reason: String(clean.return_reason || "").trim(),
     returned_to_draft_at: String(clean.returned_to_draft_at || "").trim(),
@@ -1732,8 +1762,10 @@ export function resetInMemoryUatState(state = null) {
   state.reviewState = null;
   state.validatorState = null;
   state.lastPasswordRequest = null;
-  state.dashTimeline = { state: "draft", completedReviews: 0, selectedIdxByDomain: {} };
+  state.dashTimeline = { state: "draft", completedReviews: 0, selectedIdxByDomain: {}, selectedIdxByKey: {}, selectedIdxByMember: {} };
   state.execTimelineIdx = null;
+  state.linkerManualOpenFor = null;
+  state.linkerManualDrafts = {};
   state.notifOpen = false;
   state.proposerReportState = null;
   state.selectedExecDomain = null;
@@ -1835,5 +1867,342 @@ export function downloadExcelXmlTable({
     setTimeout(() => globalThis.URL.revokeObjectURL(url), 1000);
   }
   return xml;
+}
+
+export function loadOutputLinkSubmissions(catalog = null, storage = globalThis.localStorage) {
+  const catList = Array.isArray(catalog?.output_link_submissions) ? catalog.output_link_submissions : [];
+  const localRaw = readJsonStorage(OUTPUT_LINK_SUBMISSIONS_STORAGE_KEY, [], storage);
+  const localList = Array.isArray(localRaw) ? localRaw : [];
+  const merged = new Map();
+  for (const item of [...catList, ...localList]) {
+    if (!item || typeof item !== "object") continue;
+    const lk = String(item.link_key || "").trim();
+    if (!lk) continue;
+    const prev = merged.get(lk);
+    if (!prev) {
+      merged.set(lk, { ...item });
+    } else {
+      const prevVerified = String(prev.verification_status || "").toLowerCase() === "verified";
+      const curVerified = String(item.verification_status || "").toLowerCase() === "verified";
+      const prevMs = parseIsoMs(prev.updated_at || prev.verified_at || prev.created_at);
+      const curMs = parseIsoMs(item.updated_at || item.verified_at || item.created_at);
+      if (curVerified && !prevVerified) merged.set(lk, { ...prev, ...item });
+      else if (!curVerified && prevVerified) merged.set(lk, { ...item, ...prev });
+      else merged.set(lk, curMs >= prevMs ? { ...prev, ...item } : prev);
+    }
+  }
+  return Array.from(merged.values()).sort(
+    (a, b) => parseIsoMs(b.updated_at || b.created_at) - parseIsoMs(a.updated_at || a.created_at)
+  );
+}
+
+export function saveOutputLinkSubmissions(list, storage = globalThis.localStorage) {
+  const clean = (Array.isArray(list) ? list : [])
+    .filter((item) => item && typeof item === "object" && String(item.link_key || "").trim())
+    .map((item) => stripPii(item));
+  writeJsonStorage(OUTPUT_LINK_SUBMISSIONS_STORAGE_KEY, clean, storage);
+  return clean;
+}
+
+export function upsertOutputLinkSubmission(record, catalog = null, storage = globalThis.localStorage) {
+  if (!record || typeof record !== "object") return [];
+  const lk = String(record.link_key || "").trim();
+  if (!lk) return loadOutputLinkSubmissions(catalog, storage);
+  const list = loadOutputLinkSubmissions(catalog, storage);
+  const idx = list.findIndex((x) => String(x.link_key || "").trim() === lk);
+  const nowIso = new Date().toISOString();
+  const nextRec = stripPii({
+    ...(idx >= 0 ? list[idx] : {}),
+    ...record,
+    link_key: lk,
+    verification_status: String(record.verification_status || list[idx]?.verification_status || "pending_verification"),
+    updated_at: String(record.updated_at || nowIso),
+  });
+  if (idx >= 0) list[idx] = nextRec;
+  else list.unshift(nextRec);
+  return saveOutputLinkSubmissions(list, storage);
+}
+
+export function markOutputLinksVerifiedInStore(
+  { submissionId = "", linkKey = "", domain = "", projectId = "", verifiedBy = "admin_lp2m" } = {},
+  catalog = null,
+  storage = globalThis.localStorage
+) {
+  const nowIso = new Date().toISOString();
+  const subIdClean = String(submissionId || "").trim();
+  const linkKeyClean = String(linkKey || "").trim();
+  const domClean = String(domain || "").trim().toLowerCase();
+  const pidClean = String(projectId || "").trim();
+
+  const matchesTarget = (rec) => {
+    if (!rec || typeof rec !== "object") return false;
+    if (linkKeyClean && String(rec.link_key || "").trim() === linkKeyClean) return true;
+    if (subIdClean && String(rec.submission_id || "").trim() === subIdClean) return true;
+    if (domClean && pidClean && String(rec.domain || "").toLowerCase() === domClean && String(rec.project_id || "").trim() === pidClean) {
+      return true;
+    }
+    return false;
+  };
+
+  const links = loadOutputLinkSubmissions(catalog, storage);
+  let linksChanged = false;
+  const nextLinks = links.map((rec) => {
+    if (!matchesTarget(rec)) return rec;
+    linksChanged = true;
+    return {
+      ...rec,
+      verification_status: "verified",
+      verified_at: nowIso,
+      verified_by: verifiedBy,
+      updated_at: nowIso,
+    };
+  });
+  if (linksChanged) saveOutputLinkSubmissions(nextLinks, storage);
+
+  if (subIdClean) {
+    const subs = loadWorkflowSubmissions(catalog, storage);
+    const sIdx = subs.findIndex((s) => String(s.submission_id || "").trim() === subIdClean);
+    if (sIdx >= 0) {
+      const sub = subs[sIdx];
+      const nextLinked = (Array.isArray(sub.linked_outputs) ? sub.linked_outputs : []).map((lo) =>
+        !linkKeyClean || String(lo.link_key || "").trim() === linkKeyClean
+          ? { ...lo, verification_status: "verified", verified_at: nowIso, verified_by: verifiedBy }
+          : lo
+      );
+      const curWf = String(sub.workflow_state || "").toLowerCase();
+      const nextWf = ["disbursed_t2", "closed"].includes(curWf) ? curWf : "output_verified";
+      subs[sIdx] = normalizeWorkflowSubmissionRecord({
+        ...sub,
+        workflow_state: nextWf,
+        linked_outputs: nextLinked,
+        updated_at: nowIso,
+      });
+      saveWorkflowSubmissions(subs, storage);
+    }
+  }
+  return nextLinks;
+}
+
+export function parseScheduleTargetYear(scheduleOrCatalog = null) {
+  const sched =
+    scheduleOrCatalog && typeof scheduleOrCatalog === "object" && scheduleOrCatalog.phases
+      ? scheduleOrCatalog
+      : loadCycleSchedule(scheduleOrCatalog);
+  const ay = String(sched?.academic_year || "").trim();
+  const m = /(20\d{2})/.exec(ay);
+  if (m) return Number(m[1]);
+  const ps = String(sched?.period_start || "").trim();
+  const m2 = /(20\d{2})/.exec(ps);
+  if (m2) return Number(m2[1]);
+  return new Date().getFullYear() || 2026;
+}
+
+const VERIFIED_OUTPUT_WORKFLOW_STATES = new Set(["output_verified", "disbursed_t2", "closed"]);
+
+function matchLecturerIdentity(personObj, lecturer) {
+  if (!personObj || !lecturer?.profile) return false;
+  const myKey = String(lecturer.profile.key || "").trim();
+  const pk = String(personObj.key || personObj.lecturer_key || "").trim();
+  if (myKey && pk) return pk === myKey;
+  const mySinta = String(lecturer.profile.sinta_id || "").trim();
+  const ps = String(personObj.sinta_id || "").trim();
+  return Boolean(mySinta && ps && mySinta === ps);
+}
+
+function collectMatchingLinksForProject(proj, { isWorkflow = false, customLinks = [], outputLinkRecords = [] } = {}) {
+  const subId = String(proj?.submission_id || (isWorkflow ? proj?.id : "") || "").trim();
+  const dom = String(proj?.domain || "research").toLowerCase();
+  const pidStr = String(proj?.id ?? "").trim();
+  const byKey = new Map();
+
+  const ingest = (item) => {
+    if (!item || typeof item !== "object") return;
+    if (String(item.verification_status || "").toLowerCase() === "rejected") return;
+    const itemSubId = String(item.submission_id || "").trim();
+    const itemDom = String(item.domain || "research").toLowerCase();
+    const itemPid = String(item.project_id ?? "").trim();
+    const matches = isWorkflow
+      ? Boolean(subId && (itemSubId === subId || (itemDom === dom && itemPid === subId)))
+      : Boolean(dom === itemDom && pidStr && itemPid === pidStr && (!itemSubId || itemSubId === subId));
+    if (!matches) return;
+    const lk = String(item.link_key || `${itemDom}:${itemPid}:${item.output_key || item.title || byKey.size}`).trim();
+    const prev = byKey.get(lk);
+    if (!prev) {
+      byKey.set(lk, item);
+    } else {
+      const prevVer = String(prev.verification_status || "").toLowerCase() === "verified";
+      const curVer = String(item.verification_status || "").toLowerCase() === "verified";
+      byKey.set(lk, curVer && !prevVer ? { ...prev, ...item } : prev);
+    }
+  };
+
+  if (isWorkflow && Array.isArray(proj?.linked_outputs)) {
+    for (const lo of proj.linked_outputs) ingest(lo);
+  }
+  for (const r of Array.isArray(outputLinkRecords) ? outputLinkRecords : []) ingest(r);
+  for (const cl of Array.isArray(customLinks) ? customLinks : []) ingest(cl);
+  return Array.from(byKey.values());
+}
+
+export function resolveProjectOutputStatus(proj, opts = {}) {
+  const isWorkflow = Boolean(opts.isWorkflow ?? proj?._isWorkflow);
+  const wf = String(proj?.workflow_state || "").trim().toLowerCase();
+  const dbPubCount = (proj?.linked_publications || []).length + Number(proj?.linked_iprs_count || 0);
+  const matchedLinks = collectMatchingLinksForProject(proj, { ...opts, isWorkflow });
+  const verifiedLinks = matchedLinks.filter(
+    (l) => String(l.verification_status || "").toLowerCase() === "verified"
+  );
+  const pendingLinks = matchedLinks.filter(
+    (l) => String(l.verification_status || "pending_verification").toLowerCase() !== "verified"
+  );
+
+  if (VERIFIED_OUTPUT_WORKFLOW_STATES.has(wf) || dbPubCount > 0 || verifiedLinks.length > 0) {
+    return {
+      status: "verified",
+      count: Math.max(dbPubCount + verifiedLinks.length, VERIFIED_OUTPUT_WORKFLOW_STATES.has(wf) ? 1 : 0),
+      verifiedCount: verifiedLinks.length,
+      pendingCount: pendingLinks.length,
+      links: matchedLinks,
+    };
+  }
+  if (pendingLinks.length > 0) {
+    return {
+      status: "pending_verification",
+      count: pendingLinks.length,
+      verifiedCount: 0,
+      pendingCount: pendingLinks.length,
+      links: matchedLinks,
+    };
+  }
+  return {
+    status: "unlinked",
+    count: 0,
+    verifiedCount: 0,
+    pendingCount: 0,
+    links: [],
+  };
+}
+
+export function evaluateLeaderOutputArrears(
+  lecturer,
+  catalog = null,
+  allSubs = null,
+  targetYear = null,
+  effectiveYear = null,
+  customLinks = null,
+  outputLinkRecords = null
+) {
+  const schedule = loadCycleSchedule(catalog);
+  const resolvedTargetYear =
+    targetYear != null && Number.isFinite(Number(targetYear))
+      ? Number(targetYear)
+      : parseScheduleTargetYear(schedule);
+  const resolvedEffectiveYear =
+    effectiveYear != null && Number.isFinite(Number(effectiveYear))
+      ? Math.max(0, Math.trunc(Number(effectiveYear)))
+      : Number(schedule.output_block_effective_year ?? 2026);
+
+  if (!lecturer?.profile) {
+    return {
+      targetYear: resolvedTargetYear,
+      effectiveYear: resolvedEffectiveYear,
+      allUnlinkedProjects: [],
+      blockingProjects: [],
+      isBlockedAsLeader: false,
+    };
+  }
+
+  const subsList = Array.isArray(allSubs) ? allSubs : loadWorkflowSubmissions(catalog);
+  const userHash = String(lecturer.profile.user_hash || "").trim();
+  const resolvedCustomLinks = Array.isArray(customLinks)
+    ? customLinks
+    : userHash
+      ? readJsonStorage(`mira_output_links_v1:${userHash}`, [])
+      : [];
+  const resolvedOutputRecords = Array.isArray(outputLinkRecords)
+    ? outputLinkRecords
+    : loadOutputLinkSubmissions(catalog);
+
+  const allUnlinkedProjects = [];
+  const seenSourceIds = new Set();
+
+  for (const s of subsList) {
+    if (!s || typeof s !== "object") continue;
+    const wf = String(s.workflow_state || "").trim().toLowerCase();
+    if (!EXECUTION_ACTIVE_STATES.has(wf)) continue;
+    if (!matchLecturerIdentity(s.leader, lecturer)) continue;
+    const sid = String(s.submission_id || "").trim();
+    if (sid) seenSourceIds.add(`MIRA-PROP-${sid}`);
+
+    const outInfo = resolveProjectOutputStatus(s, {
+      isWorkflow: true,
+      customLinks: resolvedCustomLinks,
+      outputLinkRecords: resolvedOutputRecords,
+    });
+    if (outInfo.status !== "verified") {
+      const year = Number(s.implementation_year || s.proposal_year || 0);
+      allUnlinkedProjects.push({
+        source: "workflow",
+        submission_id: sid,
+        domain: String(s.domain || "research").toLowerCase() === "pkm" ? "pkm" : "research",
+        id: sid,
+        source_id: s.blind_code || sid,
+        title: s.title || "(Tanpa Judul)",
+        year,
+        scheme_name: s.scheme_name || s.grant_call_code || "-",
+        output_status: outInfo.status,
+      });
+    }
+  }
+
+  const histProjects = [
+    ...(Array.isArray(lecturer.researches) ? lecturer.researches : []),
+    ...(Array.isArray(lecturer.pkms) ? lecturer.pkms : []),
+  ];
+  for (const p of histProjects) {
+    if (!p || typeof p !== "object") continue;
+    if (String(p.my_role || "").toLowerCase() !== "leader") continue;
+    const wf = String(p.workflow_state || "").trim().toLowerCase();
+    const decSt = String(p.decision_status || "").trim().toLowerCase();
+    if (wf === "rejected" || decSt === "rejected") continue;
+    const srcId = String(p.source_id || "").trim();
+    if (srcId && seenSourceIds.has(srcId)) continue;
+
+    const outInfo = resolveProjectOutputStatus(p, {
+      isWorkflow: false,
+      customLinks: resolvedCustomLinks,
+      outputLinkRecords: resolvedOutputRecords,
+    });
+    if (outInfo.status !== "verified") {
+      const year = Number(p.implementation_year || p.proposal_year || 0);
+      allUnlinkedProjects.push({
+        source: "historical",
+        submission_id: "",
+        domain: String(p.domain || "research").toLowerCase() === "pkm" ? "pkm" : "research",
+        id: p.id,
+        source_id: srcId,
+        title: p.title || "(Tanpa Judul)",
+        year,
+        scheme_name: p.scheme_name || "-",
+        output_status: outInfo.status,
+      });
+    }
+  }
+
+  allUnlinkedProjects.sort((a, b) => Number(b.year || 0) - Number(a.year || 0));
+  const blockingProjects =
+    resolvedEffectiveYear > 0
+      ? allUnlinkedProjects.filter(
+          (p) => Number(p.year || 0) >= resolvedEffectiveYear && Number(p.year || 0) < resolvedTargetYear
+        )
+      : [];
+
+  return {
+    targetYear: resolvedTargetYear,
+    effectiveYear: resolvedEffectiveYear,
+    allUnlinkedProjects,
+    blockingProjects,
+    isBlockedAsLeader: blockingProjects.length > 0,
+  };
 }
 

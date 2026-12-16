@@ -14,9 +14,13 @@ import {
 import { bindTimelineWidgetHandlers, renderTimelineWidgetHtml } from "./timeline-widget.js";
 import {
   SDG_OPTIONS,
+  evaluateLeaderOutputArrears,
   loadCycleSchedule,
+  loadOutputLinkSubmissions,
   loadWorkflowSubmissions,
+  parseScheduleTargetYear,
   resolveActiveScheduleGates,
+  resolveProjectOutputStatus,
   syncWorkflowToLocalServer,
   updateCoLecturerApproval,
   upsertWorkflowSubmission,
@@ -1690,6 +1694,35 @@ export function combineQuotaProposals(catalog = {}, userHash = "") {
   return combined;
 }
 
+export function renderLeaderArrearsAlertHtml(arrears, { showActionBtn = true } = {}) {
+  if (!arrears?.isBlockedAsLeader || !Array.isArray(arrears.blockingProjects) || arrears.blockingProjects.length === 0) {
+    return "";
+  }
+  const itemsHtml = arrears.blockingProjects
+    .slice(0, 6)
+    .map(
+      (bp) =>
+        `<li><b>${escHtml(bp.title)}</b> (Tahun ${escHtml(bp.year || "-")}, ${escHtml(bp.domain === "pkm" ? "PkM" : "Penelitian")}) &mdash; <span class="badge ${bp.output_status === "pending_verification" ? "badge-blue" : "badge-red"}">${bp.output_status === "pending_verification" ? "Menunggu Verifikasi Luaran" : "Belum Ada Luaran"}</span></li>`
+    )
+    .join("");
+  return `
+    <div class="alert alert-danger" id="leader-output-arrears-alert" role="alert" style="margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+        <div style="flex:1;min-width:260px;">
+          <b>${svgIcon("alert-triangle")} Pengajuan Ketua Terkunci (Tunggakan Luaran Penelitian/PkM):</b>
+          <p style="margin:6px 0;">Anda sementara tidak dapat mengajukan usulan baru sebagai <b>KETUA</b> hingga luaran penelitian sebelumnya dipenuhi, namun Anda tetap diperbolehkan bergabung sebagai <b>ANGGOTA</b> tim.</p>
+          <ul style="margin:4px 0 0 18px;padding:0;font-size:12.5px;">${itemsHtml}</ul>
+        </div>
+        ${
+          showActionBtn
+            ? `<button type="button" class="btn btn-primary btn-sm" data-goto-menu="linker">${svgIcon("link")} Tautkan Luaran Sekarang</button>`
+            : ""
+        }
+      </div>
+    </div>
+  `;
+}
+
 export function getSubmissionLockInfo(catalog = {}, lecturer = null, isAdmin = false, nowDate = new Date()) {
   const schedule = loadCycleSchedule(catalog);
   const gates = resolveActiveScheduleGates(schedule, nowDate);
@@ -1705,8 +1738,12 @@ export function getSubmissionLockInfo(catalog = {}, lecturer = null, isAdmin = f
         (s) => String(s.domain || "research").toLowerCase() === dom && EXECUTION_LOCK_STATES.has(String(s.workflow_state || "").toLowerCase())
       )
     );
+  const outputArrears = !isAdmin && lecturer
+    ? evaluateLeaderOutputArrears(lecturer, catalog, allSubs)
+    : { targetYear: parseScheduleTargetYear(schedule), effectiveYear: Number(schedule.output_block_effective_year ?? 2026), allUnlinkedProjects: [], blockingProjects: [], isBlockedAsLeader: false };
+  const leaderOutputBlocked = !isAdmin && Boolean(outputArrears.isBlockedAsLeader);
   const locked = !isAdmin && (!gates.submissionWindowOpen || allDomainsInExecution);
-  const reasonBadge = allDomainsInExecution ? "Siklus Berjalan" : "Ditutup";
+  const reasonBadge = allDomainsInExecution ? "Siklus Berjalan" : leaderOutputBlocked && gates.submissionWindowOpen ? "Tunggakan Luaran" : "Ditutup";
   const phaseRange = gates.phaseDates?.[gates.activePhaseKey]?.rangeLabel || "";
   const reasonText = allDomainsInExecution
     ? "Seluruh bidang hibah Anda (Penelitian & PkM) telah memasuki fase pelaksanaan aktif pada siklus berjalan."
@@ -1714,6 +1751,8 @@ export function getSubmissionLockInfo(catalog = {}, lecturer = null, isAdmin = f
   return {
     gates,
     locked,
+    leaderOutputBlocked,
+    outputArrears,
     reasonBadge,
     reasonText,
     allDomainsInExecution,
@@ -1888,6 +1927,19 @@ export function renderProposalPage(container, ctx) {
   const lockInfo = getSubmissionLockInfo(catalog, lecturer, isAdmin);
   const gates = ctx.gates || lockInfo.gates;
   const isSubmissionLocked = ctx.submissionLocked !== undefined ? Boolean(ctx.submissionLocked) : lockInfo.locked;
+  const outputArrears = lockInfo.outputArrears;
+  const isLeaderArrearsBlocked = Boolean(lockInfo.leaderOutputBlocked);
+  let customLinksForHistory = [];
+  if (userHash && globalThis.localStorage) {
+    try {
+      const rawCl = globalThis.localStorage.getItem(`mira_output_links_v1:${userHash}`);
+      const parsedCl = rawCl ? JSON.parse(rawCl) : [];
+      customLinksForHistory = Array.isArray(parsedCl) ? parsedCl : [];
+    } catch {
+      customLinksForHistory = [];
+    }
+  }
+  const outputLinkRecords = loadOutputLinkSubmissions(catalog);
 
   if (!state.proposalDraft) {
     const gc = grantCalls.find((g) => Number(g.id) === Number(state.selectedGrantCallId)) || grantCalls[0];
@@ -2044,6 +2096,12 @@ export function renderProposalPage(container, ctx) {
     ? SDG_OPTIONS
     : [draft.sdg_primary, ...SDG_OPTIONS].filter(Boolean);
   const sdgExtras = Array.isArray(draft.sdg_extra) ? draft.sdg_extra : [];
+
+  const editingReturned = Boolean(
+    state.proposalDraft?.submission_id &&
+      (String(state.proposalDraft.workflow_state || "").toLowerCase() === "returned_for_revision" ||
+        Boolean(state.proposalDraft.returned_by_admin))
+  );
 
   const lockedBannerHtml = `
     <div class="card">
@@ -2745,7 +2803,7 @@ export function renderProposalPage(container, ctx) {
           ${
             draft.step === 4
               ? `<button type="button" class="btn btn-outline" id="btn-print-compilation">${svgIcon("printer")} Cetak / Simpan PDF Kompilasi Usulan</button>
-                 <button type="button" class="btn btn-primary" id="btn-submit-proposal" ${revStatus.isOverdue ? "disabled" : ""}>${svgIcon("send")} ${revStatus.isReturned ? (revStatus.isOverdue ? "Tenggat 7 Hari Terlewat (Terkunci)" : "Kirim Perbaikan Usulan ke LP2M") : "Kirim Usulan ke LP2M"}</button>`
+                 <button type="button" class="btn btn-primary" id="btn-submit-proposal" ${revStatus.isOverdue || (isLeaderArrearsBlocked && !editingReturned) ? "disabled" : ""}>${svgIcon("send")} ${revStatus.isReturned ? (revStatus.isOverdue ? "Tenggat 7 Hari Terlewat (Terkunci)" : "Kirim Perbaikan Usulan ke LP2M") : isLeaderArrearsBlocked ? "Terkunci (Tunggakan Luaran Ketua)" : "Kirim Usulan ke LP2M"}</button>`
               : `<button type="button" class="btn btn-primary" id="btn-wiz-next">Lanjut Langkah ${Math.min(4, draft.step + 1)} &rarr;</button>`
           }
         </div>
@@ -2753,13 +2811,9 @@ export function renderProposalPage(container, ctx) {
     </div>
   `;
 
-  const editingReturned = Boolean(
-    draft?.submission_id &&
-      (String(draft.workflow_state || "").toLowerCase() === "returned_for_revision" || Boolean(draft.returned_by_admin))
-  );
-
   container.innerHTML = `
     ${coInviteCardHtml}
+    ${!editingReturned && isLeaderArrearsBlocked ? renderLeaderArrearsAlertHtml(outputArrears) : ""}
     ${isSubmissionLocked && !editingReturned ? lockedBannerHtml : wizardCardHtml}
 
     ${
@@ -2923,8 +2977,9 @@ export function renderProposalPage(container, ctx) {
       <div class="card-header">
         <div>
           <h3 class="card-title">${svgIcon("clipboard")} Riwayat Penelitian &amp; PkM Anda di Database LP2M (${historyItems.length})</h3>
-          <p class="card-subtitle">Data terverifikasi dari LP2M ASTRA (baca-saja).</p>
+          <p class="card-subtitle">Data terverifikasi dari LP2M ASTRA (baca-saja) beserta status pemenuhan luaran.</p>
         </div>
+        <button type="button" class="btn btn-outline btn-sm" data-goto-menu="linker">${svgIcon("link")} Tautkan Luaran</button>
       </div>
       ${
         historyItems.length === 0
@@ -2938,16 +2993,27 @@ export function renderProposalPage(container, ctx) {
                 <tbody>
                   ${historyItems
                     .slice(0, 40)
-                    .map(
-                      (it) => `<tr>
+                    .map((it) => {
+                      const outSt = resolveProjectOutputStatus(it, {
+                        isWorkflow: false,
+                        customLinks: customLinksForHistory,
+                        outputLinkRecords,
+                      });
+                      const outBadge =
+                        outSt.status === "verified"
+                          ? `<span class="badge badge-green">Luaran Tertaut (${outSt.count})</span>`
+                          : outSt.status === "pending_verification"
+                            ? `<span class="badge badge-blue">Menunggu Verifikasi Luaran</span>`
+                            : `<span class="badge badge-red">Belum Ada Luaran</span>`;
+                      return `<tr>
                         <td>${escHtml(it.implementation_year || it.proposal_year || "-")}</td>
                         <td><span class="badge ${it._dom === "Penelitian" ? "badge-blue" : "badge-gold"}">${escHtml(it._dom)}</span></td>
                         <td><b>${escHtml(it.title)}</b><div style="font-size:12px;color:var(--text-muted);">${escHtml(it.source_id)}</div></td>
                         <td>${escHtml(it.scheme_name || "-")}</td>
                         <td>${escHtml(it.my_role === "leader" ? "Ketua" : "Anggota")}</td>
-                        <td>${(it.linked_publications || []).length > 0 ? `<span class="badge badge-green">Tertaut (${it.linked_publications.length})</span>` : `<span class="badge badge-slate">Belum Ada Luaran</span>`}</td>
-                      </tr>`
-                    )
+                        <td>${outBadge}</td>
+                      </tr>`;
+                    })
                     .join("")}
                 </tbody>
               </table>
@@ -3169,6 +3235,10 @@ export function renderProposalPage(container, ctx) {
   container.querySelector("#btn-submit-proposal")?.addEventListener("click", async () => {
     if (isSubmissionLocked && !editingReturned) {
       onToast("Penerimaan usulan baru sedang terkunci pada tahap siklus berjalan.", true);
+      return;
+    }
+    if (isLeaderArrearsBlocked && !editingReturned) {
+      onToast("Anda sementara tidak dapat mengajukan usulan baru sebagai Ketua hingga luaran penelitian sebelumnya dipenuhi.", true);
       return;
     }
     draft._submitAttempted = true;

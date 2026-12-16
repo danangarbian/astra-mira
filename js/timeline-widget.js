@@ -216,6 +216,7 @@ export function renderTimelineWidgetHtml({
   selectedStageIdx = null,
   showDemoBar = false,
   compact = false,
+  extraBadgesHtml = "",
 } = {}) {
   const pos = resolveTimelinePosition({
     workflowState,
@@ -248,6 +249,7 @@ export function renderTimelineWidgetHtml({
         <div>
           <div class="mira-tl-title-row">
             <h3 class="mira-tl-title">${svgIcon("zap")} ${escHtml(title)}</h3>
+            ${extraBadgesHtml || ""}
             ${statusPill}
           </div>
           ${subtitle ? `<p class="mira-tl-subtitle">${escHtml(subtitle)}</p>` : ""}
