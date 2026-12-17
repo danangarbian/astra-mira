@@ -642,8 +642,16 @@ export function renderOutputLinkerPage(container, ctx) {
         );
       }
     }
+    const serverRec = {
+      ...rec,
+      record_id: rec.record_id || rec.link_key,
+      article_url: rec.article_url || rec.url || "",
+      status: rec.status || rec.pub_status || "Submitted",
+      issn_isbn_hki: rec.issn_isbn_hki || rec.issn_isbn || "",
+    };
     await syncWorkflowToLocalServer("/api/local/save-output-link", {
-      link: rec,
+      record: serverRec,
+      link: serverRec,
       lecturer: {
         key: lecturer?.profile?.key || "",
         person_id: lecturer?.profile?.person_id ?? null,

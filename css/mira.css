@@ -2170,12 +2170,36 @@ table.mira-table tr:last-child td {
     text-align: left;
   }
   .mira-nav-bar {
-    gap: 2px 6px;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 8px;
+    padding: 4px 2px 10px;
+    margin-bottom: 14px;
+    border: none;
+    border-bottom: 1px solid var(--border-hairline);
+    background: transparent;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
   }
   .mira-nav-tab {
-    min-height: 44px;
-    padding: 10px;
-    font-size: 0.84rem;
+    flex: 0 0 auto;
+    min-height: 38px;
+    padding: 7px 14px;
+    font-size: 0.83rem;
+    white-space: nowrap;
+    border-radius: 999px;
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface, #ffffff);
+    color: var(--ink-primary);
+    margin-bottom: 0;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  }
+  .mira-nav-tab.active {
+    background: var(--sapphire, #1b3b6f);
+    border-color: var(--sapphire, #1b3b6f);
+    color: #ffffff;
   }
   .mira-stage-tabs {
     grid-template-columns: 1fr;
@@ -2228,35 +2252,9 @@ table.mira-table tr:last-child td {
   .brand-sub {
     font-size: 0.81rem;
   }
-  .mira-nav-bar {
-    gap: 0;
+  .mira-url-input-row {
     flex-direction: column;
     align-items: stretch;
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--radius-md);
-    background: var(--bg-surface);
-    overflow: hidden;
-    padding-bottom: 0;
-  }
-  .mira-nav-tab {
-    min-height: 44px;
-    padding: 10px 14px;
-    border: none;
-    border-bottom: 1px solid var(--border-inner);
-    border-radius: 0;
-    background: transparent;
-    margin-bottom: 0;
-    font-size: 0.85rem;
-    white-space: normal;
-    justify-content: flex-start;
-    text-align: left;
-  }
-  .mira-nav-tab:last-child {
-    border-bottom: none;
-  }
-  .mira-nav-tab.active {
-    background: var(--sapphire-tint);
-    border-bottom-color: var(--border-inner);
   }
   .hero-stats {
     display: grid;
@@ -2511,4 +2509,105 @@ table.mira-table tr:last-child td {
 
 .mira-scheme-guide-table tr.is-active-scheme td {
   background: var(--sapphire-tint, #edf2fa);
+}
+
+/* Cycle-4 UX Polish: Next Action Card, Accordions, URL Test Row & Reviewer Hints */
+.mira-next-action-card {
+  border-left: 4px solid var(--sapphire, #1b3b6f);
+  background: linear-gradient(135deg, #ffffff 0%, #f5f8fd 100%);
+  transition: box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.mira-next-action-card.is-warn {
+  border-left-color: #b45309;
+  background: linear-gradient(135deg, #ffffff 0%, #fffbeb 100%);
+}
+
+.mira-next-action-card.is-ok {
+  border-left-color: #15803d;
+  background: linear-gradient(135deg, #ffffff 0%, #f3fbf6 100%);
+}
+
+.mira-accordion {
+  padding: 0;
+  overflow: hidden;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.mira-accordion-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  user-select: none;
+  transition: background-color 0.15s ease;
+}
+
+.mira-accordion-summary::-webkit-details-marker {
+  display: none;
+}
+
+.mira-accordion-summary:hover {
+  background: var(--bg-subtle, #f7f8fa);
+}
+
+.mira-accordion-body {
+  padding: 0 20px 20px;
+  border-top: 1px solid var(--border-hairline, #e2e6ee);
+}
+
+.mira-accordion-chevron {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline, #e2e6ee);
+  background: var(--bg-surface, #ffffff);
+  white-space: nowrap;
+}
+
+.mira-accordion[open] .mira-accordion-chevron {
+  background: var(--sapphire-tint, #edf2fa);
+  color: var(--sapphire, #1b3b6f);
+  border-color: var(--sapphire, #1b3b6f);
+}
+
+.mira-url-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mira-url-input-row .form-control {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mira-disabled-hint {
+  margin-top: 8px;
+  padding: 7px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #f59e0b66;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.template-domain-panel.ethical {
+  margin-top: 12px;
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+
+.exec-stage-card {
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.exec-stage-card:not(.is-locked):hover {
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
 }

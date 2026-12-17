@@ -5,6 +5,7 @@
 
 export const CYCLE_SCHEDULE_STORAGE_KEY = "mira_cycle_schedule_v1";
 export const WORKFLOW_SUBMISSIONS_STORAGE_KEY = "mira_workflow_submissions_v1";
+export const CYCLE_ARCHIVES_STORAGE_KEY = "mira_cycle_archives_v1";
 export const WORKFLOW_SUBMISSIONS_SERVER_AUTH_KEY = "mira_workflow_submissions_server_auth_v1";
 export const CUSTOM_RUBRICS_STORAGE_KEY = "mira_custom_rubrics_v1";
 export const REVIEWER_DECREES_STORAGE_KEY = "mira_reviewer_decrees_v1";
@@ -147,7 +148,8 @@ export const DEFAULT_CYCLE_SCHEDULE = {
   academic_year: "2026/2027",
   period_start: "2026-09-01",
   period_end: "2027-06-15",
-  mode: "calendar", // "calendar" | "override"
+  mode: "calendar", // "auto" | "calendar" | "override"
+  cycle_status: "auto", // "auto" | "idle" | "submission_open" | "in_progress" | "closed"
   override_phase: "submission",
   output_block_effective_year: 2026,
   updated_at: "2026-09-01T00:00:00Z",
@@ -273,6 +275,10 @@ export function normalizeCycleSchedule(raw = {}) {
   }
   const rawMode = String(src.mode || "").trim().toLowerCase();
   const mode = rawMode === "override" ? "override" : rawMode === "calendar" ? "calendar" : "auto";
+  const rawCycleStatus = String(src.cycle_status || "").trim().toLowerCase();
+  const cycleStatus = ["auto", "idle", "submission_open", "in_progress", "closed"].includes(rawCycleStatus)
+    ? rawCycleStatus
+    : "auto";
   const validKeys = new Set(CYCLE_PHASE_META.map((m) => m.key));
   const overridePhase = validKeys.has(src.override_phase) ? src.override_phase : "submission";
   const rawEff = src.output_block_effective_year;
@@ -290,6 +296,7 @@ export function normalizeCycleSchedule(raw = {}) {
     period_start: String(src.period_start || phases.submission?.start || DEFAULT_CYCLE_SCHEDULE.period_start).trim(),
     period_end: String(src.period_end || phases.final_report_t2?.end || DEFAULT_CYCLE_SCHEDULE.period_end).trim(),
     mode,
+    cycle_status: cycleStatus,
     override_phase: overridePhase,
     output_block_effective_year: effectiveYear,
     updated_at: String(src.updated_at || DEFAULT_CYCLE_SCHEDULE.updated_at).trim(),
@@ -328,14 +335,49 @@ export function resolveActiveScheduleGates(schedule, nowDate = new Date()) {
   let activePhaseKey = "upcoming";
   let activePhaseLabel = "Belum Dibuka";
   let submissionWindowOpen = false;
+  let cycleActive = true;
+  let resolvedCycleStatus = "in_progress";
 
-  if (norm.mode === "override") {
+  if (norm.cycle_status === "idle" || norm.cycle_status === "closed") {
+    cycleActive = false;
+    resolvedCycleStatus = norm.cycle_status;
+    submissionWindowOpen = false;
+    activePhaseIndex = -1;
+    activePhaseKey = norm.cycle_status === "idle" ? "upcoming" : "closed";
+    activePhaseLabel = norm.cycle_status === "idle" ? "Belum Dibuka" : "Siklus Ditutup";
+  } else if (norm.cycle_status === "submission_open") {
+    cycleActive = true;
+    resolvedCycleStatus = "submission_open";
+    submissionWindowOpen = true;
+    activePhaseIndex = 0;
+    activePhaseKey = "submission";
+    activePhaseLabel = norm.phases.submission?.label || "Penerimaan Usulan";
+  } else if (norm.cycle_status === "in_progress") {
+    cycleActive = true;
+    resolvedCycleStatus = "in_progress";
+    submissionWindowOpen = false;
+    let matchedIdx = -1;
+    for (let i = 1; i < CYCLE_PHASE_META.length; i += 1) {
+      const k = CYCLE_PHASE_META[i].key;
+      const win = norm.phases[k];
+      if (win?.start && win?.end && todayIso >= win.start && todayIso <= win.end) {
+        matchedIdx = i;
+      }
+    }
+    const chosenIdx = matchedIdx >= 1 ? matchedIdx : Math.max(1, idxOf(norm.override_phase || "execution"));
+    const meta = CYCLE_PHASE_META[chosenIdx] || CYCLE_PHASE_META[1];
+    activePhaseIndex = chosenIdx;
+    activePhaseKey = meta.key;
+    activePhaseLabel = norm.phases[meta.key]?.label || meta.label;
+  } else if (norm.mode === "override") {
     const idx = Math.max(0, idxOf(norm.override_phase));
     const meta = CYCLE_PHASE_META[idx];
     activePhaseIndex = idx;
     activePhaseKey = meta.key;
     activePhaseLabel = norm.phases[meta.key]?.label || meta.label;
     submissionWindowOpen = activePhaseKey === "submission";
+    cycleActive = true;
+    resolvedCycleStatus = submissionWindowOpen ? "submission_open" : "in_progress";
   } else {
     let matchedIdx = -1;
     for (let i = 0; i < CYCLE_PHASE_META.length; i += 1) {
@@ -354,6 +396,8 @@ export function resolveActiveScheduleGates(schedule, nowDate = new Date()) {
       const subWin = norm.phases.submission;
       const subInRange = Boolean(subWin?.start && subWin?.end && todayIso >= subWin.start && todayIso <= subWin.end);
       submissionWindowOpen = activePhaseKey === "submission" || subInRange;
+      cycleActive = true;
+      resolvedCycleStatus = submissionWindowOpen ? "submission_open" : "in_progress";
     } else {
       const firstStart = norm.phases[CYCLE_PHASE_META[0].key]?.start || "";
       const lastMeta = CYCLE_PHASE_META[CYCLE_PHASE_META.length - 1];
@@ -363,10 +407,14 @@ export function resolveActiveScheduleGates(schedule, nowDate = new Date()) {
         activePhaseIndex = -1;
         activePhaseKey = "upcoming";
         activePhaseLabel = "Menunggu Pembukaan Siklus";
+        cycleActive = false;
+        resolvedCycleStatus = "idle";
       } else if (lastEnd && todayIso > lastEnd) {
         activePhaseIndex = CYCLE_PHASE_META.length - 1;
         activePhaseKey = lastMeta.key;
         activePhaseLabel = norm.phases[lastMeta.key]?.label || lastMeta.label;
+        cycleActive = false;
+        resolvedCycleStatus = "closed";
       } else {
         let lastPassed = 0;
         for (let i = 0; i < CYCLE_PHASE_META.length; i += 1) {
@@ -380,6 +428,8 @@ export function resolveActiveScheduleGates(schedule, nowDate = new Date()) {
         activePhaseIndex = lastPassed;
         activePhaseKey = meta.key;
         activePhaseLabel = norm.phases[meta.key]?.label || meta.label;
+        cycleActive = true;
+        resolvedCycleStatus = "in_progress";
       }
     }
   }
@@ -403,23 +453,38 @@ export function resolveActiveScheduleGates(schedule, nowDate = new Date()) {
     };
   }
 
-  const modeLabel = norm.mode === "override" ? "Override Admin" : "Kalender Otomatis";
+  const modeLabel =
+    norm.cycle_status === "idle"
+      ? "Belum Dibuka"
+      : norm.cycle_status === "closed"
+        ? "Siklus Ditutup"
+        : norm.cycle_status === "submission_open"
+          ? "Pendaftaran Dibuka"
+          : norm.cycle_status === "in_progress"
+            ? "Siklus Berjalan"
+            : norm.mode === "override"
+              ? "Override Admin"
+              : "Kalender Otomatis";
   const scheduleSummary = `${modeLabel} (TA ${norm.academic_year}) — Tahap Aktif: ${activePhaseLabel}`;
 
   return {
     todayIso,
     mode: norm.mode,
+    period_id: norm.period_id,
     academic_year: norm.academic_year,
+    cycle_status: norm.cycle_status,
+    cycleStatus: resolvedCycleStatus,
+    cycleActive,
     activePhaseKey,
     activePhaseIndex,
     activePhaseLabel,
     scheduleSummary,
     submissionWindowOpen,
-    executionUnlocked: activePhaseIndex >= idxOf("contract_t1"),
-    progressReportUnlocked: activePhaseIndex >= idxOf("progress_report"),
-    monevUnlocked: activePhaseIndex >= idxOf("monev"),
-    semhasUnlocked: activePhaseIndex >= idxOf("semhas"),
-    finalReportUnlocked: activePhaseIndex >= idxOf("final_report_t2"),
+    executionUnlocked: cycleActive && activePhaseIndex >= idxOf("contract_t1"),
+    progressReportUnlocked: cycleActive && activePhaseIndex >= idxOf("progress_report"),
+    monevUnlocked: cycleActive && activePhaseIndex >= idxOf("monev"),
+    semhasUnlocked: cycleActive && activePhaseIndex >= idxOf("semhas"),
+    finalReportUnlocked: cycleActive && activePhaseIndex >= idxOf("final_report_t2"),
     phaseDates,
   };
 }
@@ -1171,6 +1236,7 @@ export function applyValidatorDecisionToSubmission(
   const t1Amount = isFunded ? Math.round(approvedBudget * 0.7) : 0;
   const t2Amount = isFunded ? Math.max(0, approvedBudget - t1Amount) : 0;
   const reason = String(decisionData.reason || decisionData.decision_note || decisionData.note || "").trim();
+  const contractNumber = String(decisionData.contract_number ?? sub.contract_number ?? "").trim();
   const rabAdjustments = Array.isArray(decisionData.rab_adjustments || decisionData.rab_items)
     ? decisionData.rab_adjustments || decisionData.rab_items
     : [];
@@ -1183,6 +1249,7 @@ export function applyValidatorDecisionToSubmission(
     approved_budget_idr: approvedBudget,
     t1_amount_idr: t1Amount,
     t2_amount_idr: t2Amount,
+    contract_number: contractNumber,
     decision_reason: reason,
     decision_notes: reason,
     rab_adjustments: rabAdjustments,
@@ -1192,6 +1259,7 @@ export function applyValidatorDecisionToSubmission(
       approved_budget_idr: approvedBudget,
       t1_amount_idr: t1Amount,
       t2_amount_idr: t2Amount,
+      contract_number: contractNumber,
       reason,
       rab_adjustments: rabAdjustments,
       decided_at: nowIso,
@@ -1635,8 +1703,14 @@ export async function syncWorkflowToLocalServer(endpoint, payload = {}) {
     if (parsedSess?.role) {
       headers["X-Mira-Role"] = String(parsedSess.role);
     }
+    if (parsedSess?.key) {
+      headers["X-Mira-Viewer-Key"] = String(parsedSess.key);
+    }
   } catch {
     // Ignore storage read failure
+  }
+  if (!headers["X-Mira-Viewer-Key"] && payload?.viewer_key) {
+    headers["X-Mira-Viewer-Key"] = String(payload.viewer_key);
   }
   try {
     const res = await globalThis.fetch(url, {
@@ -1876,24 +1950,205 @@ export function loadOutputLinkSubmissions(catalog = null, storage = globalThis.l
   const merged = new Map();
   for (const item of [...catList, ...localList]) {
     if (!item || typeof item !== "object") continue;
-    const lk = String(item.link_key || "").trim();
+    const lk = String(item.link_key || item.record_id || item.id || "").trim();
     if (!lk) continue;
+    const normalizedItem = {
+      ...item,
+      link_key: lk,
+      url: String(item.url || item.article_url || "").trim(),
+      article_url: String(item.article_url || item.url || "").trim(),
+      pub_status: String(item.pub_status || item.status || "Submitted").trim(),
+      status: String(item.status || item.pub_status || "Submitted").trim(),
+    };
     const prev = merged.get(lk);
     if (!prev) {
-      merged.set(lk, { ...item });
+      merged.set(lk, normalizedItem);
     } else {
       const prevVerified = String(prev.verification_status || "").toLowerCase() === "verified";
-      const curVerified = String(item.verification_status || "").toLowerCase() === "verified";
+      const curVerified = String(normalizedItem.verification_status || "").toLowerCase() === "verified";
       const prevMs = parseIsoMs(prev.updated_at || prev.verified_at || prev.created_at);
-      const curMs = parseIsoMs(item.updated_at || item.verified_at || item.created_at);
-      if (curVerified && !prevVerified) merged.set(lk, { ...prev, ...item });
-      else if (!curVerified && prevVerified) merged.set(lk, { ...item, ...prev });
-      else merged.set(lk, curMs >= prevMs ? { ...prev, ...item } : prev);
+      const curMs = parseIsoMs(normalizedItem.updated_at || normalizedItem.verified_at || normalizedItem.created_at);
+      if (curVerified && !prevVerified) merged.set(lk, { ...prev, ...normalizedItem });
+      else if (!curVerified && prevVerified) merged.set(lk, { ...normalizedItem, ...prev });
+      else merged.set(lk, curMs >= prevMs ? { ...prev, ...normalizedItem } : prev);
     }
   }
   return Array.from(merged.values()).sort(
     (a, b) => parseIsoMs(b.updated_at || b.created_at) - parseIsoMs(a.updated_at || a.created_at)
   );
+}
+
+export function loadCycleArchives(catalog = null, storage = globalThis.localStorage) {
+  const catList = Array.isArray(catalog?.cycle_archives) ? catalog.cycle_archives : [];
+  const localRaw = readJsonStorage(CYCLE_ARCHIVES_STORAGE_KEY, [], storage);
+  const localList = Array.isArray(localRaw) ? localRaw : [];
+  const byId = new Map();
+  for (const b of [...catList, ...localList]) {
+    if (!b || typeof b !== "object") continue;
+    const bid = String(b.archive_id || `${b.period_id || ""}:${b.archived_at || ""}`).trim();
+    if (!bid) continue;
+    byId.set(bid, b);
+  }
+  return Array.from(byId.values()).sort(
+    (a, b) => parseIsoMs(b.archived_at) - parseIsoMs(a.archived_at)
+  );
+}
+
+export function saveCycleArchives(list, storage = globalThis.localStorage) {
+  const clean = (Array.isArray(list) ? list : [])
+    .filter((b) => b && typeof b === "object")
+    .map((b) => stripPii(b));
+  writeJsonStorage(CYCLE_ARCHIVES_STORAGE_KEY, clean, storage);
+  return clean;
+}
+
+const _TITLE_PREFIX_WORDS = new Set([
+  "prof", "dr", "ir", "drs", "dra", "hj", "h", "phd", "se", "st", "skom", "ssn", "sds",
+  "spd", "sh", "ssos", "spsi", "ssi", "sak", "sikom", "sm", "sstat", "sip", "sap",
+  "mm", "mkom", "mt", "mak", "msa", "msn", "mds", "mpd", "msi", "mh", "msc", "mba",
+  "ma", "mpsi", "map", "mikom", "ak", "ca", "cpa", "cra", "cpma", "bkp", "apt",
+  "ss", "mhkes", "skm", "mkes", "drg", "sp", "eng", "meng", "beng", "bsc", "bba",
+  "msak", "ms", "mtrkom", "makt", "mhum", "msos", "mp", "si", "kom",
+]);
+
+export function normalizePersonNameClient(raw = "") {
+  const s = String(raw || "").replace(/\.\./g, ".").trim();
+  if (!s) return "";
+  const tokens = s.split(/[\s,;/()]+/);
+  const kept = [];
+  for (const tok of tokens) {
+    const cleanTok = tok.replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+    if (!cleanTok) continue;
+    if (tok.toLowerCase().replace(/\.+$/, "") === "h" && tok.includes(".")) continue;
+    if (_TITLE_PREFIX_WORDS.has(cleanTok)) continue;
+    if (tok.includes(".") && cleanTok.length <= 5 && (cleanTok.startsWith("s") || cleanTok.startsWith("m"))) continue;
+    kept.push(cleanTok);
+  }
+  return kept.join("");
+}
+
+// Memory-only cache of lecturer identities fetched from authenticated local server endpoint.
+// NEVER persisted to localStorage or written to repository files.
+let _lecturerIdentitiesCache = {
+  loaded: false,
+  scope: "",
+  byKey: {},
+  byName: {},
+  ketuaLp2m: null,
+};
+
+export function clearLecturerIdentitiesCache() {
+  _lecturerIdentitiesCache = {
+    loaded: false,
+    scope: "",
+    byKey: {},
+    byName: {},
+    ketuaLp2m: null,
+  };
+}
+
+export function getLecturerIdentitiesCache() {
+  return _lecturerIdentitiesCache;
+}
+
+export function setLecturerIdentitiesCache(payload = {}) {
+  const byKey = {};
+  const byName = {};
+  const srcId = payload?.identities && typeof payload.identities === "object" ? payload.identities : {};
+  for (const [k, rec] of Object.entries(srcId)) {
+    if (!rec || typeof rec !== "object") continue;
+    byKey[k] = rec;
+    if (rec.key) byKey[String(rec.key)] = rec;
+    if (rec.slug) byKey[String(rec.slug)] = rec;
+    for (const nm of [rec.name, rec.display_name]) {
+      if (nm) {
+        byName[String(nm).toLowerCase()] = rec;
+        const nn = normalizePersonNameClient(nm);
+        if (nn) byName[nn] = rec;
+      }
+    }
+  }
+  const srcByName = payload?.by_name && typeof payload.by_name === "object" ? payload.by_name : {};
+  for (const [nk, rec] of Object.entries(srcByName)) {
+    if (rec && typeof rec === "object" && !byName[nk]) {
+      byName[nk] = rec;
+    }
+  }
+  _lecturerIdentitiesCache = {
+    loaded: true,
+    scope: String(payload?.scope || ""),
+    byKey,
+    byName,
+    ketuaLp2m: payload?.ketua_lp2m && typeof payload.ketua_lp2m === "object" ? payload.ketua_lp2m : null,
+  };
+  return _lecturerIdentitiesCache;
+}
+
+export async function fetchLecturerIdentitiesFromLocalServer({ role = "", viewerKey = "", userHash = "" } = {}) {
+  if (typeof globalThis.fetch !== "function") return null;
+  const cleanRole = String(role || "").trim().toLowerCase();
+  if (!cleanRole || (cleanRole !== "admin_lp2m" && cleanRole !== "lecturer")) return null;
+  const params = new URLSearchParams();
+  params.set("role", cleanRole);
+  if (viewerKey) params.set("viewer_key", String(viewerKey));
+  if (userHash) params.set("user_hash", String(userHash));
+  try {
+    const resp = await globalThis.fetch(`/api/local/lecturer-identities?${params.toString()}`, {
+      cache: "no-store",
+      headers: {
+        "X-Mira-Role": cleanRole,
+        ...(viewerKey ? { "X-Mira-Viewer-Key": String(viewerKey) } : {}),
+        ...(userHash ? { "X-Mira-User-Hash": String(userHash) } : {}),
+      },
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json().catch(() => null);
+    if (!data || data.ok === false) return null;
+    return setLecturerIdentitiesCache(data);
+  } catch {
+    return null;
+  }
+}
+
+export function lookupLecturerIdentity(keyOrName) {
+  if (!keyOrName) return null;
+  const raw = typeof keyOrName === "object"
+    ? String(keyOrName.key || keyOrName.lecturer_key || keyOrName.slug || keyOrName.name || keyOrName.display_name || "").trim()
+    : String(keyOrName).trim();
+  if (!raw) return null;
+  if (_lecturerIdentitiesCache.byKey[raw]) return _lecturerIdentitiesCache.byKey[raw];
+  const low = raw.toLowerCase();
+  if (_lecturerIdentitiesCache.byName[low]) return _lecturerIdentitiesCache.byName[low];
+  const nn = normalizePersonNameClient(raw);
+  if (nn && _lecturerIdentitiesCache.byName[nn]) return _lecturerIdentitiesCache.byName[nn];
+  if (typeof keyOrName === "object" && keyOrName.name) {
+    const nm = String(keyOrName.name).trim();
+    if (_lecturerIdentitiesCache.byName[nm.toLowerCase()]) return _lecturerIdentitiesCache.byName[nm.toLowerCase()];
+    const nn2 = normalizePersonNameClient(nm);
+    if (nn2 && _lecturerIdentitiesCache.byName[nn2]) return _lecturerIdentitiesCache.byName[nn2];
+  }
+  return null;
+}
+
+export function resolvePersonNidnOrNuptk(personObj, fallback = "") {
+  if (personObj && typeof personObj === "object") {
+    const direct = String(personObj.nidn || personObj.nuptk || "").trim();
+    if (direct) return direct;
+  }
+  const hit = lookupLecturerIdentity(personObj);
+  if (hit) {
+    const val = String(hit.nidn || hit.nuptk || "").trim();
+    if (val) return val;
+  }
+  return String(fallback || "").trim();
+}
+
+export function resolveKetuaLp2mNidn(overrideNidn = "") {
+  const ov = String(overrideNidn || "").trim();
+  if (ov) return ov;
+  const kObj = _lecturerIdentitiesCache.ketuaLp2m || lookupLecturerIdentity("Philip Faster Eka Adipraja");
+  const fromCache = String(kObj?.nidn || kObj?.nuptk || "").trim();
+  return fromCache || "....................";
 }
 
 export function saveOutputLinkSubmissions(list, storage = globalThis.localStorage) {
@@ -2009,35 +2264,64 @@ function matchLecturerIdentity(personObj, lecturer) {
   return Boolean(mySinta && ps && mySinta === ps);
 }
 
-function collectMatchingLinksForProject(proj, { isWorkflow = false, customLinks = [], outputLinkRecords = [] } = {}) {
+function normalizeOutputTitleForMatch(raw = "") {
+  return String(raw || "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function collectMatchingLinksForProject(proj, { isWorkflow = false, customLinks = [], outputLinkRecords = [] } = {}) {
   const subId = String(proj?.submission_id || (isWorkflow ? proj?.id : "") || "").trim();
   const dom = String(proj?.domain || "research").toLowerCase();
   const pidStr = String(proj?.id ?? "").trim();
+  const projNormTitle = normalizeOutputTitleForMatch(proj?.title || "");
   const byKey = new Map();
 
-  const ingest = (item) => {
+  const ingest = (item, forceMatch = false) => {
     if (!item || typeof item !== "object") return;
     if (String(item.verification_status || "").toLowerCase() === "rejected") return;
     const itemSubId = String(item.submission_id || "").trim();
     const itemDom = String(item.domain || "research").toLowerCase();
     const itemPid = String(item.project_id ?? "").trim();
-    const matches = isWorkflow
-      ? Boolean(subId && (itemSubId === subId || (itemDom === dom && itemPid === subId)))
-      : Boolean(dom === itemDom && pidStr && itemPid === pidStr && (!itemSubId || itemSubId === subId));
+    const itemNormTitle = normalizeOutputTitleForMatch(item.project_title || "");
+    const titleMatches = Boolean(projNormTitle && itemNormTitle && projNormTitle === itemNormTitle);
+    const matches = forceMatch
+      ? true
+      : isWorkflow
+        ? Boolean(
+            (subId && (itemSubId === subId || itemPid === subId)) ||
+            (pidStr && itemPid === pidStr && itemDom === dom) ||
+            titleMatches
+          )
+        : Boolean(
+            (dom === itemDom && pidStr && itemPid === pidStr && (!itemSubId || itemSubId === subId)) ||
+            titleMatches
+          );
     if (!matches) return;
-    const lk = String(item.link_key || `${itemDom}:${itemPid}:${item.output_key || item.title || byKey.size}`).trim();
+    const lk = String(item.link_key || item.record_id || item.id || `${itemDom}:${itemPid}:${item.output_key || item.title || byKey.size}`).trim();
+    const normalizedItem = {
+      ...item,
+      link_key: lk,
+      url: String(item.url || item.article_url || "").trim(),
+      article_url: String(item.article_url || item.url || "").trim(),
+      pub_status: String(item.pub_status || item.status || "Submitted").trim(),
+      status: String(item.status || item.pub_status || "Submitted").trim(),
+    };
     const prev = byKey.get(lk);
     if (!prev) {
-      byKey.set(lk, item);
+      byKey.set(lk, normalizedItem);
     } else {
       const prevVer = String(prev.verification_status || "").toLowerCase() === "verified";
-      const curVer = String(item.verification_status || "").toLowerCase() === "verified";
-      byKey.set(lk, curVer && !prevVer ? { ...prev, ...item } : prev);
+      const curVer = String(normalizedItem.verification_status || "").toLowerCase() === "verified";
+      byKey.set(lk, curVer && !prevVer ? { ...prev, ...normalizedItem } : prev);
     }
   };
 
   if (isWorkflow && Array.isArray(proj?.linked_outputs)) {
-    for (const lo of proj.linked_outputs) ingest(lo);
+    for (const lo of proj.linked_outputs) ingest(lo, true);
   }
   for (const r of Array.isArray(outputLinkRecords) ? outputLinkRecords : []) ingest(r);
   for (const cl of Array.isArray(customLinks) ? customLinks : []) ingest(cl);
@@ -2126,12 +2410,16 @@ export function evaluateLeaderOutputArrears(
   const allUnlinkedProjects = [];
   const seenSourceIds = new Set();
 
-  for (const s of subsList) {
+  const cycleArchives = loadCycleArchives(catalog);
+  const archivedSubs = cycleArchives.flatMap((b) => (Array.isArray(b?.submissions) ? b.submissions : []));
+
+  for (const s of [...subsList, ...archivedSubs]) {
     if (!s || typeof s !== "object") continue;
     const wf = String(s.workflow_state || "").trim().toLowerCase();
     if (!EXECUTION_ACTIVE_STATES.has(wf)) continue;
     if (!matchLecturerIdentity(s.leader, lecturer)) continue;
     const sid = String(s.submission_id || "").trim();
+    if (sid && seenSourceIds.has(`MIRA-PROP-${sid}`)) continue;
     if (sid) seenSourceIds.add(`MIRA-PROP-${sid}`);
 
     const outInfo = resolveProjectOutputStatus(s, {

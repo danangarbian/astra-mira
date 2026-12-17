@@ -17,7 +17,19 @@ import {
 } from "./admin-panel.js";
 import { AstraAuthAdapter } from "./auth-adapter.js";
 import { renderExternalGrantsPage } from "./external-grants.js";
-import { loadCustomOutputLinks, renderOutputLinkerPage } from "./output-linker.js";
+import {
+  checkJournalInLyra,
+  fetchLyraReferenceCache,
+  getCachedLyraMemory,
+  renderLyraGateResultHtml,
+} from "./lyra-gate.js";
+import {
+  addCustomOutputLink,
+  loadCustomOutputLinks,
+  MANUAL_OUTPUT_STATUSES,
+  MANUAL_OUTPUT_TYPES,
+  renderOutputLinkerPage,
+} from "./output-linker.js";
 import { renderPasswordManagerPage } from "./password-manager.js";
 import {
   bindCoLecturerInvitationHandlers,
@@ -56,7 +68,12 @@ import {
   EXECUTION_ACTIVE_STATES,
   applyExecutionProgressToSubmission,
   clearAllUatBrowserData,
+  clearLecturerIdentitiesCache,
+  collectMatchingLinksForProject,
+  fetchLecturerIdentitiesFromLocalServer,
+  getLecturerIdentitiesCache,
   isNewerUatResetTimestamp,
+  loadCycleArchives,
   loadCycleSchedule,
   loadOutputLinkSubmissions,
   loadWorkflowSubmissions,
@@ -67,11 +84,13 @@ import {
   resolveActiveScheduleGates,
   resolveProjectOutputStatus,
   saveCustomRubrics,
+  saveCycleArchives,
   saveCycleSchedule,
   saveOutputLinkSubmissions,
   saveReviewerDecrees,
   saveWorkflowSubmissions,
   syncWorkflowToLocalServer,
+  upsertOutputLinkSubmission,
   upsertWorkflowSubmission,
 } from "./workflow-store.js";
 
@@ -129,6 +148,7 @@ const appState = {
   localWorkflowSynced: false,
   lanMode: false,
   rawLecturer: null,
+  blindWorkflowSubmissions: null,
   lastHydratedDigest: "",
   scrollToRapor: false,
   _hydrateSeq: 0,
@@ -400,9 +420,9 @@ async function hydrateWorkflowFromLocalServer(forceRefresh = false) {
       wfUrl = "/api/local/workflow-state?role=admin";
     } else if (myKey) {
       explicitBlindRole =
-        curHash.startsWith("#/penilaian") || curHash.startsWith("#/reviewer")
+        curHash.startsWith("#/reviewer")
           ? "reviewer"
-          : curHash.startsWith("#/validasi-review") || curHash.startsWith("#/validator")
+          : curHash.startsWith("#/validator")
             ? "validator"
             : "lecturer";
       wfUrl = `/api/local/workflow-state?role=${encodeURIComponent(explicitBlindRole)}&viewer_key=${encodeURIComponent(myKey)}`;
@@ -443,6 +463,7 @@ async function hydrateWorkflowFromLocalServer(forceRefresh = false) {
 
     const digest = JSON.stringify({
       s: Array.isArray(data.submissions) ? data.submissions : null,
+      ca: Array.isArray(data.cycle_archives) ? data.cycle_archives : null,
       ol: Array.isArray(data.output_link_submissions) ? data.output_link_submissions : null,
       sc: data.schedule || null,
       r: "uat_role_overrides" in data ? data.uat_role_overrides : undefined,
@@ -459,35 +480,16 @@ async function hydrateWorkflowFromLocalServer(forceRefresh = false) {
       }
       markWorkflowSubmissionsServerAuthoritative(true);
       if (explicitBlindRole === "reviewer" || explicitBlindRole === "validator") {
-        // Saat mode blind reviewer/validator, server menyamarkan leader/co_lecturers seluruh usulan.
-        // Pertahankan identitas kepemilikan lokal yang sudah ada agar tab Dosen Pengusul tidak kehilangan data.
-        const existingLocal = loadWorkflowSubmissions(appState.catalog);
-        const existingById = new Map(
-          (Array.isArray(existingLocal) ? existingLocal : [])
-            .filter((x) => x && x.submission_id)
-            .map((x) => [x.submission_id, x])
-        );
-        const mergedSubmissions = data.submissions.map((srvSub) => {
-          const prev = srvSub?.submission_id ? existingById.get(srvSub.submission_id) : null;
-          if (!prev || (!prev.leader && !(prev.co_lecturers || []).length)) return srvSub;
-          return {
-            ...srvSub,
-            leader: prev.leader,
-            co_lecturers: Array.isArray(prev.co_lecturers) ? prev.co_lecturers : srvSub.co_lecturers,
-            students: Array.isArray(prev.students) && prev.students.length > 0 ? prev.students : srvSub.students,
-            faculty: prev.faculty || srvSub.faculty || "",
-            prodi: prev.prodi || srvSub.prodi || "",
-            commitment_pdf_url: prev.commitment_pdf_url || srvSub.commitment_pdf_url || "",
-            commitment_pdf_name: prev.commitment_pdf_name || srvSub.commitment_pdf_name || "",
-            partner_name: prev.partner_name || srvSub.partner_name || "",
-            partner_statement_url: prev.partner_statement_url || srvSub.partner_statement_url || "",
-            partner_statement_name: prev.partner_statement_name || srvSub.partner_statement_name || "",
-          };
-        });
-        saveWorkflowSubmissions(mergedSubmissions);
+        // Bug #4: Saat berada di #/reviewer atau #/validator, simpan payload blind hanya di memori
+        // untuk tampilan Reviewer/Validator; JANGAN timpa leader/co_lecturers atau cache pengusul lokal.
+        appState.blindWorkflowSubmissions = data.submissions;
       } else {
+        appState.blindWorkflowSubmissions = null;
         saveWorkflowSubmissions(data.submissions);
       }
+    }
+    if (Array.isArray(data.cycle_archives) && !mutationOccurredDuringFetch && explicitBlindRole !== "guest") {
+      saveCycleArchives(data.cycle_archives);
     }
     if (Array.isArray(data.output_link_submissions) && !mutationOccurredDuringFetch) {
       saveOutputLinkSubmissions(data.output_link_submissions);
@@ -511,6 +513,15 @@ async function hydrateWorkflowFromLocalServer(forceRefresh = false) {
       } else if (data.uat_role_overrides === null) {
         clearBrowserRoleOverrides();
       }
+    }
+
+    if ((isAdm || myKey) && (forceRefresh || !getLecturerIdentitiesCache().loaded)) {
+      const sess = authAdapter.getSession?.() || {};
+      await fetchLecturerIdentitiesFromLocalServer({
+        role: isAdm ? "admin_lp2m" : "lecturer",
+        viewerKey: myKey,
+        userHash: String(sess?.user_hash || appState.lecturer?.profile?.user_hash || "").trim(),
+      });
     }
 
     let rolesChanged = false;
@@ -797,6 +808,8 @@ export function renderDashboardPage(container, overrideCtx = null) {
 
   const researchTemplates = filterTemplatesByDomain(catalog.templates || [], "research");
   const pkmTemplates = filterTemplatesByDomain(catalog.templates || [], "pkm");
+  const ethicalTemplates = filterTemplatesByDomain(catalog.templates || [], "ethical_clearance");
+  const totalTemplateCount = (catalog.templates || []).length || (researchTemplates.length + pkmTemplates.length + ethicalTemplates.length);
   const quotaProposals = combineQuotaProposals(catalog, p.user_hash);
   const callQuotas = (catalog.grant_calls || []).map((gc) => {
     const usage = computeCallQuotaUsage(catalog, quotaProposals, gc);
@@ -883,6 +896,110 @@ export function renderDashboardPage(container, overrideCtx = null) {
   const coInviteCardHtml = renderCoLecturerInvitationsCardHtml(allSubs, lecturer);
   const activePhaseRange = gates.phaseDates?.[gates.activePhaseKey]?.rangeLabel || "-";
   const submissionRange = gates.phaseDates?.submission?.rangeLabel || "1 Sep – 15 Okt 2026";
+
+  // Compute Next Action card for Non-Admin Beranda
+  const myPendingCoInvitesCount = allSubs.filter((s) =>
+    !isLecturerLeaderOfSubmission(s, lecturer) &&
+    (s.co_lecturers || []).some(
+      (m) => isLecturerMemberOfSubmission(m, lecturer) && String(m.approval_status || "pending").toLowerCase() === "pending"
+    )
+  ).length;
+  const pendingRevCnt = canReview
+    ? buildPendingReviewerPackages(catalog, lecturer, loadReviewResultsMap()).pendingPackages.length
+    : 0;
+  const pendingValCnt = canValidate
+    ? allSubs.filter((s) => ["blind_review", "review_completed"].includes(String(s.workflow_state || "").toLowerCase())).length
+    : 0;
+  const returnedRevSub = myLeaderSubs.find((s) => {
+    const wf = String(s.workflow_state || "").toLowerCase();
+    return wf === "returned_for_revision" || (wf === "draft" && Boolean(s.returned_by_admin));
+  });
+  const activeExecSub = myLeaderSubs.find((s) => EXECUTION_ACTIVE_STATES.has(String(s.workflow_state || "").toLowerCase()));
+
+  let nextActionInfo = {
+    tone: "info",
+    badge: "Santai / Terpantau",
+    title: "Tidak ada tugas mendesak saat ini",
+    desc: unlinkedActCount > 0
+      ? `Anda memiliki ${unlinkedActCount} kegiatan di database LP2M yang dapat ditautkan luarannya kapan saja.`
+      : "Seluruh proses usulan dan pelaporan hibah Anda terpantau rapi.",
+    ctaLabel: "Lihat Tautan Luaran",
+    ctaMenu: "linker",
+    ctaSubId: "",
+  };
+  if (myPendingCoInvitesCount > 0) {
+    nextActionInfo = {
+      tone: "warn",
+      badge: "Perlu Persetujuan Tim",
+      title: `${myPendingCoInvitesCount} undangan Anggota Tim menunggu persetujuan Anda`,
+      desc: "Setujui atau tinjau undangan tim pengusul di bawah ini agar usulan dapat diproses Desk Evaluation LP2M.",
+      ctaLabel: "Tinjau di Usulan",
+      ctaMenu: "proposal",
+      ctaSubId: "",
+    };
+  } else if (returnedRevSub) {
+    nextActionInfo = {
+      tone: "warn",
+      badge: "Perlu Perbaikan",
+      title: `Usulan "${returnedRevSub.title || returnedRevSub.submission_id}" dikembalikan untuk perbaikan`,
+      desc: returnedRevSub.return_reason || returnedRevSub.revision_notes || "Lengkapi catatan Admin LP2M dan kirim ulang melalui Wizard Usulan.",
+      ctaLabel: "Perbaiki Usulan Sekarang",
+      ctaMenu: "proposal",
+      ctaSubId: returnedRevSub.submission_id,
+    };
+  } else if (pendingRevCnt > 0) {
+    nextActionInfo = {
+      tone: "primary",
+      badge: "Tugas Reviewer",
+      title: `${pendingRevCnt} paket penilaian Reviewer menunggu borang Anda`,
+      desc: "Laksanakan penilaian objektif (double-blind) pada menu Penilaian Reviewer.",
+      ctaLabel: `Buka Penilaian (${pendingRevCnt})`,
+      ctaMenu: "reviewer",
+      ctaSubId: "",
+    };
+  } else if (pendingValCnt > 0) {
+    nextActionInfo = {
+      tone: "primary",
+      badge: "Tugas Validator WR I",
+      title: `${pendingValCnt} usulan menunggu validasi RAB & pendanaan WR I`,
+      desc: "Tetapkan pagu RAB disetujui dan keputusan pendanaan pada menu Validasi WR I.",
+      ctaLabel: `Buka Validasi (${pendingValCnt})`,
+      ctaMenu: "validator",
+      ctaSubId: "",
+    };
+  } else if (activeExecSub && gates.cycleActive) {
+    const aWf = String(activeExecSub.workflow_state || "").toLowerCase();
+    const nextHint =
+      !activeExecSub.logbook_url
+        ? "Unggah Tautan Logbook Pelaksanaan (Tahap 3)"
+        : !activeExecSub.progress_report_url
+          ? "Unggah Laporan Kemajuan & Materi Monev (Tahap 4)"
+          : !activeExecSub.final_report_url
+            ? "Unggah Laporan Akhir, SPJ & Materi Semhas (Tahap 5)"
+            : aWf !== "output_verified" && aWf !== "closed"
+              ? "Tautkan Luaran Wajib Hibah langsung di Tahap 6"
+              : "Pantau pencairan Termin II (30%)";
+    nextActionInfo = {
+      tone: "success",
+      badge: "Hibah Aktif Berjalan",
+      title: `${nextHint} — ${activeExecSub.title || activeExecSub.submission_id}`,
+      desc: "Klik tombol di samping untuk langsung masuk ke kartu Pelaksanaan, Monev & Laporan.",
+      ctaLabel: "Lanjutkan Pelaksanaan",
+      ctaMenu: "execution",
+      ctaSubId: activeExecSub.submission_id,
+    };
+  } else if (gates.submissionWindowOpen && !isLeaderArrearsBlocked) {
+    nextActionInfo = {
+      tone: "success",
+      badge: "Pendaftaran Dibuka",
+      title: `Jendela Usulan Hibah TA ${gates.academic_year} sedang DIBUKA`,
+      desc: `Batas pengajuan: ${submissionRange}. Mulai susun usulan Penelitian atau PkM Anda melalui Wizard 4 Langkah.`,
+      ctaLabel: "Ajukan Usulan Hibah",
+      ctaMenu: "proposal",
+      ctaSubId: "",
+    };
+  }
+
   const profileMetaLine = [
     p.prodi || "-",
     p.fakultas || "-",
@@ -949,6 +1066,26 @@ export function renderDashboardPage(container, overrideCtx = null) {
         </div>
       </div>
     </div>
+
+    ${
+      !isAdmin
+        ? `<div class="card mira-next-action-card is-${escHtml(nextActionInfo.tone)}" id="dash-next-action-card">
+             <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+               <div style="flex:1;min-width:240px;">
+                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+                   <span class="badge ${nextActionInfo.tone === "warn" ? "badge-gold" : nextActionInfo.tone === "success" ? "badge-green" : "badge-blue"}">${escHtml(nextActionInfo.badge)}</span>
+                   <span style="font-size:12px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.04em;">Aksi / Langkah Berikutnya</span>
+                 </div>
+                 <h3 style="margin:0 0 4px;font-size:1rem;color:var(--bima-navy);">${escHtml(nextActionInfo.title)}</h3>
+                 <p style="margin:0;font-size:0.86rem;color:var(--ink-secondary);">${escHtml(nextActionInfo.desc)}</p>
+               </div>
+               <button type="button" class="btn btn-primary btn-sm" id="btn-dash-next-action" data-next-menu="${escHtml(nextActionInfo.ctaMenu)}" data-next-sub="${escHtml(nextActionInfo.ctaSubId)}">
+                 ${escHtml(nextActionInfo.ctaLabel)} &rarr;
+               </button>
+             </div>
+           </div>`
+        : ""
+    }
 
     <div class="alert ${gates.submissionWindowOpen ? "alert-success" : "alert-info"}" role="status" id="dash-schedule-banner" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
       <div>
@@ -1047,51 +1184,56 @@ export function renderDashboardPage(container, overrideCtx = null) {
       <div class="kpi-card warn"><div class="kpi-label">Belum Tertaut Luaran</div><div class="kpi-value">${escHtml(formatNum(unlinkedActCount))}</div><div class="kpi-sub">Perlu tautan publikasi/HKI</div></div>
     </div>
 
-    <div class="card" id="dash-history-lp2m-card">
-      <div class="card-header">
+    <details class="card mira-accordion" id="dash-history-lp2m-card">
+      <summary class="mira-accordion-summary">
         <div>
           <h3 class="card-title">${svgIcon("clipboard")} Riwayat Penelitian &amp; PkM Anda di Database LP2M (${sortedHistoryProjects.length})</h3>
-          <p class="card-subtitle">Status pemenuhan luaran wajib untuk setiap kegiatan Penelitian &amp; PkM seluruh tahun.</p>
+          <p class="card-subtitle">Status pemenuhan luaran wajib untuk setiap kegiatan Penelitian &amp; PkM seluruh tahun (klik untuk buka/tutup).</p>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" data-dash-goto-linker="1">${svgIcon("link")} Tautkan Luaran</button>
+        <span class="mira-accordion-chevron badge badge-slate">${sortedHistoryProjects.length} Kegiatan</span>
+      </summary>
+      <div class="mira-accordion-body">
+        <div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
+          <button type="button" class="btn btn-primary btn-sm" data-dash-goto-linker="1">${svgIcon("link")} Tautkan Luaran</button>
+        </div>
+        ${
+          sortedHistoryProjects.length === 0
+            ? `<div class="empty-state-box"><p>Belum ada riwayat Penelitian atau PkM tercatat di database LP2M untuk akun ini.</p></div>`
+            : `<div class="table-wrap" style="max-height:340px;overflow-y:auto;">
+                 <table class="mira-table">
+                   <thead><tr><th>Tahun</th><th>Bidang</th><th>Judul Kegiatan</th><th>Skema</th><th>Peran</th><th>Status Luaran</th><th>Aksi</th></tr></thead>
+                   <tbody>
+                     ${sortedHistoryProjects
+                       .slice(0, 40)
+                       .map((it) => {
+                         const outSt = resolveProjectOutputStatus(it, {
+                           isWorkflow: false,
+                           customLinks,
+                           outputLinkRecords,
+                         });
+                         const badgeHtml =
+                           outSt.status === "verified"
+                             ? `<span class="badge badge-green">Luaran Tertaut (${outSt.count})</span>`
+                             : outSt.status === "pending_verification"
+                               ? `<span class="badge badge-blue">Menunggu Verifikasi Luaran</span>`
+                               : `<span class="badge badge-red">Belum Ada Luaran</span>`;
+                         return `<tr>
+                           <td>${escHtml(it.implementation_year || it.proposal_year || "-")}</td>
+                           <td><span class="badge ${it._domLabel === "Penelitian" ? "badge-blue" : "badge-gold"}">${escHtml(it._domLabel)}</span></td>
+                           <td><b>${escHtml(it.title || "-")}</b><div style="font-size:12px;color:var(--text-muted);">${escHtml(it.source_id || "")}</div></td>
+                           <td>${escHtml(it.scheme_name || "-")}</td>
+                           <td>${escHtml(it.my_role === "leader" ? "Ketua" : "Anggota")}</td>
+                           <td>${badgeHtml}</td>
+                           <td>${outSt.status !== "verified" ? `<button type="button" class="btn btn-outline btn-sm" data-dash-goto-linker="1">${svgIcon("link")} Tautkan Luaran</button>` : `<span style="font-size:12px;color:var(--text-muted);">Terpenuhi</span>`}</td>
+                         </tr>`;
+                       })
+                       .join("")}
+                   </tbody>
+                 </table>
+               </div>`
+        }
       </div>
-      ${
-        sortedHistoryProjects.length === 0
-          ? `<div class="empty-state-box"><p>Belum ada riwayat Penelitian atau PkM tercatat di database LP2M untuk akun ini.</p></div>`
-          : `<div class="table-wrap" style="max-height:340px;overflow-y:auto;">
-               <table class="mira-table">
-                 <thead><tr><th>Tahun</th><th>Bidang</th><th>Judul Kegiatan</th><th>Skema</th><th>Peran</th><th>Status Luaran</th><th>Aksi</th></tr></thead>
-                 <tbody>
-                   ${sortedHistoryProjects
-                     .slice(0, 40)
-                     .map((it) => {
-                       const outSt = resolveProjectOutputStatus(it, {
-                         isWorkflow: false,
-                         customLinks,
-                         outputLinkRecords,
-                       });
-                       const badgeHtml =
-                         outSt.status === "verified"
-                           ? `<span class="badge badge-green">Luaran Tertaut (${outSt.count})</span>`
-                           : outSt.status === "pending_verification"
-                             ? `<span class="badge badge-blue">Menunggu Verifikasi Luaran</span>`
-                             : `<span class="badge badge-red">Belum Ada Luaran</span>`;
-                       return `<tr>
-                         <td>${escHtml(it.implementation_year || it.proposal_year || "-")}</td>
-                         <td><span class="badge ${it._domLabel === "Penelitian" ? "badge-blue" : "badge-gold"}">${escHtml(it._domLabel)}</span></td>
-                         <td><b>${escHtml(it.title || "-")}</b><div style="font-size:12px;color:var(--text-muted);">${escHtml(it.source_id || "")}</div></td>
-                         <td>${escHtml(it.scheme_name || "-")}</td>
-                         <td>${escHtml(it.my_role === "leader" ? "Ketua" : "Anggota")}</td>
-                         <td>${badgeHtml}</td>
-                         <td>${outSt.status !== "verified" ? `<button type="button" class="btn btn-outline btn-sm" data-dash-goto-linker="1">${svgIcon("link")} Tautkan Luaran</button>` : `<span style="font-size:12px;color:var(--text-muted);">Terpenuhi</span>`}</td>
-                       </tr>`;
-                     })
-                     .join("")}
-                 </tbody>
-               </table>
-             </div>`
-      }
-    </div>
+    </details>
 
     <div class="card">
       <div class="card-header">
@@ -1163,31 +1305,45 @@ export function renderDashboardPage(container, overrideCtx = null) {
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-header">
+    <details class="card mira-accordion" id="dash-templates-accordion">
+      <summary class="mira-accordion-summary">
         <div>
-          <h3 class="card-title">${svgIcon("folder")} Template Resmi Dokumen Hibah (.docx &mdash; ${(catalog.templates || []).length} Berkas)</h3>
-          <p class="card-subtitle">Terpisah rapi antara bidang Penelitian (${researchTemplates.length} dokumen) dan Pengabdian kepada Masyarakat / PkM (${pkmTemplates.length} dokumen).</p>
+          <h3 class="card-title">${svgIcon("folder")} Template Resmi Dokumen Hibah (.docx &mdash; ${escHtml(totalTemplateCount)} Berkas)</h3>
+          <p class="card-subtitle">Terpisah rapi: Penelitian (${researchTemplates.length} dokumen), PkM (${pkmTemplates.length} dokumen), dan Contoh Ethical Clearance (${ethicalTemplates.length} dokumen).</p>
         </div>
-      </div>
-      <div class="grid-2">
-        <section class="template-domain-panel research" aria-label="Template Hibah Penelitian">
-          <div class="template-domain-header">
-            <h4>Template Hibah Penelitian (${researchTemplates.length} Dokumen)</h4>
-            <span class="badge badge-blue">Penelitian</span>
-          </div>
-          ${renderTemplateDomainTable(researchTemplates)}
-        </section>
+        <span class="mira-accordion-chevron badge badge-blue">${escHtml(totalTemplateCount)} Berkas</span>
+      </summary>
+      <div class="mira-accordion-body">
+        <div class="grid-2" style="margin-bottom:${ethicalTemplates.length > 0 ? "14px" : "0"};">
+          <section class="template-domain-panel research" aria-label="Template Hibah Penelitian">
+            <div class="template-domain-header">
+              <h4>Template Hibah Penelitian (${researchTemplates.length} Dokumen)</h4>
+              <span class="badge badge-blue">Penelitian</span>
+            </div>
+            ${renderTemplateDomainTable(researchTemplates)}
+          </section>
 
-        <section class="template-domain-panel pkm" aria-label="Template Hibah Pengabdian kepada Masyarakat">
-          <div class="template-domain-header">
-            <h4>Template Hibah PkM (${pkmTemplates.length} Dokumen)</h4>
-            <span class="badge badge-gold">PkM</span>
-          </div>
-          ${renderTemplateDomainTable(pkmTemplates)}
-        </section>
+          <section class="template-domain-panel pkm" aria-label="Template Hibah Pengabdian kepada Masyarakat">
+            <div class="template-domain-header">
+              <h4>Template Hibah PkM (${pkmTemplates.length} Dokumen)</h4>
+              <span class="badge badge-gold">PkM</span>
+            </div>
+            ${renderTemplateDomainTable(pkmTemplates)}
+          </section>
+        </div>
+        ${
+          ethicalTemplates.length > 0
+            ? `<section class="template-domain-panel ethical" aria-label="Contoh Template Ethical Clearance">
+                 <div class="template-domain-header">
+                   <h4>Contoh Template Ethical Clearance (${ethicalTemplates.length} Dokumen &mdash; Draf Awal)</h4>
+                   <span class="badge badge-slate">Ethical Clearance</span>
+                 </div>
+                 ${renderTemplateDomainTable(ethicalTemplates)}
+               </section>`
+            : ""
+        }
       </div>
-    </div>
+    </details>
   `;
 
   const imgEl = container.querySelector("#dash-avatar-img");
@@ -1196,6 +1352,17 @@ export function renderDashboardPage(container, overrideCtx = null) {
       if (imgEl.src !== fallbackUri) imgEl.src = fallbackUri;
     });
   }
+
+  container.querySelector("#btn-dash-next-action")?.addEventListener("click", (e) => {
+    const targetMenu = e.currentTarget.getAttribute("data-next-menu");
+    const targetSubId = e.currentTarget.getAttribute("data-next-sub");
+    if (targetSubId && targetMenu === "execution") {
+      appState.selectedExecKey = `wf:${targetSubId}`;
+    } else if (targetSubId && targetMenu === "proposal") {
+      appState.selectedRaporSubId = targetSubId;
+    }
+    if (targetMenu) onNavigateFn(targetMenu);
+  });
 
   bindCoLecturerInvitationHandlers(
     container,
@@ -1300,19 +1467,65 @@ function renderAnonymizedStageReviewsHtml(reviews = [], stage = "monev") {
   `;
 }
 
+function buildMergedDisbursementHistory(lecturer, catalog) {
+  const archivedRows = [];
+  const archives = loadCycleArchives(catalog);
+  for (const batch of archives) {
+    const subs = Array.isArray(batch?.submissions) ? batch.submissions : [];
+    for (const sub of subs) {
+      if (!sub || typeof sub !== "object") continue;
+      const isLeader = isLecturerLeaderOfSubmission(sub, lecturer);
+      const isMember = (sub.co_lecturers || []).some(
+        (m) =>
+          isLecturerMemberOfSubmission(m, lecturer) &&
+          String(m.approval_status || "approved").toLowerCase() === "approved"
+      );
+      if (!isLeader && !isMember) continue;
+      const periodTag = batch.academic_year || sub.academic_year || "-";
+      const approvedBudget = Number(sub.approved_budget_idr || 0);
+      const t1Amt = Number(sub.t1_amount_idr || Math.round(approvedBudget * 0.7));
+      const t2Amt = Number(sub.t2_amount_idr || Math.max(0, approvedBudget - t1Amt));
+      if (String(sub.t1_status || "").toLowerCase() === "disbursed") {
+        archivedRows.push({
+          project_title: sub.title || "-",
+          project_source_id: `${sub.submission_id || "-"} · Arsip TA ${periodTag}`,
+          stage_label: "Termin I (70%)",
+          amount: t1Amt,
+          disbursed_on: sub.t1_transfer_date || "-",
+          status: "Sudah Dicairkan",
+        });
+      }
+      if (String(sub.t2_status || "").toLowerCase() === "disbursed") {
+        archivedRows.push({
+          project_title: sub.title || "-",
+          project_source_id: `${sub.submission_id || "-"} · Arsip TA ${periodTag}`,
+          stage_label: "Termin II (30%)",
+          amount: t2Amt,
+          disbursed_on: sub.t2_transfer_date || "-",
+          status: "Sudah Dicairkan",
+        });
+      }
+    }
+  }
+  return [...archivedRows, ...(lecturer?.disbursements || [])];
+}
+
 export function renderExecutionPage(container, overrideCtx = null) {
   const catalog = overrideCtx?.catalog || appState.catalog;
   const lecturer = overrideCtx?.lecturer || appState.lecturer;
   const onToastFn = overrideCtx?.onToast || showToast;
   const onNavigateFn = overrideCtx?.onNavigate || navigateToMenu;
+  const confirmFn = overrideCtx?.openConfirmModal || openConfirmModal;
 
   const userHash = lecturer.profile.user_hash;
   const savedExec = loadExecutionReports(userHash);
   const customLinks = loadCustomOutputLinks(userHash);
-  const gates = resolveActiveScheduleGates(loadCycleSchedule(catalog));
+  const outputLinkRecords = loadOutputLinkSubmissions(catalog);
+  const schedule = loadCycleSchedule(catalog);
+  const gates = resolveActiveScheduleGates(schedule);
+  const cycleActive = Boolean(gates.cycleActive);
 
   const allSubs = loadWorkflowSubmissions(catalog);
-  const myKey = String(lecturer.profile?.key || "").trim();
   const fundedWorkflowProjects = allSubs
     .filter((s) => {
       const wf = String(s.workflow_state || "").toLowerCase();
@@ -1333,22 +1546,13 @@ export function renderExecutionPage(container, overrideCtx = null) {
       _year: s.implementation_year || s.proposal_year || 2026,
     }));
 
-  const historicalProjects = [
-    ...(lecturer.researches || []).map((r) => ({ ...r, _isWorkflow: false, _key: `${r.domain}:${r.id}`, _dom: "Penelitian", _year: r.implementation_year || r.proposal_year || 0 })),
-    ...(lecturer.pkms || []).map((p) => ({ ...p, _isWorkflow: false, _key: `${p.domain}:${p.id}`, _dom: "PkM", _year: p.implementation_year || p.proposal_year || 0 })),
-  ].sort((a, b) => Number(b._year || 0) - Number(a._year || 0));
-
-  const allProjects = [...fundedWorkflowProjects, ...historicalProjects];
-  const disbursements = lecturer.disbursements || [];
+  // Bug #5 fix: never auto-select historical DB projects as editable cycle stages when no cycle is running
+  const allProjects = cycleActive ? fundedWorkflowProjects : [];
+  const disbursements = buildMergedDisbursementHistory(lecturer, catalog);
   const selectedKey = appState.selectedExecKey && allProjects.some((p) => p._key === appState.selectedExecKey)
     ? appState.selectedExecKey
     : allProjects[0]?._key || "";
   const currentProj = allProjects.find((p) => p._key === selectedKey) || null;
-
-  const activeExecDomain = currentProj?.domain || appState.selectedExecDomain || "research";
-  const execTemplates = filterTemplatesByDomain(catalog.templates || [], activeExecDomain).filter(
-    (t) => t.stage === "monev_progress" || t.stage === "final_report"
-  );
 
   const histEntry = (!currentProj?._isWorkflow && selectedKey && savedExec[selectedKey]) || {
     logbook_url: "",
@@ -1457,13 +1661,31 @@ export function renderExecutionPage(container, overrideCtx = null) {
   const stage7Unlocked = Boolean(outputVerified || t2Disbursed);
 
   const linkedOutputsForProj = currentProj
-    ? currentProj._isWorkflow
-      ? customLinks.filter((cl) => String(cl.project_title || "").toLowerCase() === String(currentProj.title || "").toLowerCase())
-      : [
-          ...(currentProj.linked_publications || []),
-          ...customLinks.filter((cl) => cl.domain === currentProj.domain && Number(cl.project_id) === Number(currentProj.id)),
-        ]
+    ? collectMatchingLinksForProject(currentProj, {
+        isWorkflow: Boolean(currentProj._isWorkflow),
+        customLinks,
+        outputLinkRecords,
+      })
     : [];
+  const execCatalogItems = [
+    ...(lecturer.publications || []).map((pub) => ({
+      ...pub,
+      _catKey: `pub:${pub.id || pub.title}`,
+      _catLabel: `[Publikasi ${pub.year || "-"}] ${pub.title || "-"} (${pub.journal_name || pub.output_type || "-"})`,
+      _outputType: pub.output_type || "Artikel Jurnal",
+      _venue: pub.journal_name || "",
+      _status: pub.status || "Published",
+    })),
+    ...(lecturer.hki_list || []).map((hk) => ({
+      ...hk,
+      _catKey: `hki:${hk.id || hk.title}`,
+      _catLabel: `[HKI ${hk.year || "-"}] ${hk.title || "-"} (${hk.hki_type || "HKI"})`,
+      _outputType: hk.hki_type || "HKI / Paten",
+      _venue: hk.registration_number || "DJKI",
+      _status: hk.status || "Granted",
+    })),
+  ];
+  const inlineOutputMode = appState.execOutputMode === "manual" ? "manual" : "catalog";
 
   container.innerHTML = `
     <div class="card">
@@ -1487,25 +1709,6 @@ export function renderExecutionPage(container, overrideCtx = null) {
         subtitle: "Tersinkronisasi langsung dengan progres berkas pelaksanaan, hasil Monev/Semhas, luaran, dan pencairan Termin.",
         compact: true,
       })}
-
-      <div style="padding:10px 12px;border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--bg-muted);margin-bottom:14px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-          <span style="font-size:12.5px;font-weight:700;color:var(--bima-navy);">
-            ${activeExecDomain === "pkm" ? "Template Monev & Laporan Akhir (Domain: PkM)" : "Template Monev & Laporan Akhir (Domain: Penelitian)"}
-          </span>
-          ${
-            !currentProj
-              ? `<div style="display:flex;gap:6px;">
-                  <button type="button" class="btn btn-sm ${activeExecDomain === "research" ? "btn-primary" : "btn-outline"}" data-exec-dom="research">Penelitian</button>
-                  <button type="button" class="btn btn-sm ${activeExecDomain === "pkm" ? "btn-primary" : "btn-outline"}" data-exec-dom="pkm">PkM</button>
-                </div>`
-              : ""
-          }
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          ${execTemplates.map((t) => `<a class="btn btn-outline btn-sm" href="${escHtml(t.download_url)}" download>${svgIcon("download")} ${escHtml(t.filename)}</a>`).join("")}
-        </div>
-      </div>
 
       ${
         currentProj
@@ -1568,7 +1771,10 @@ export function renderExecutionPage(container, overrideCtx = null) {
                               : ""
                           }<div class="form-group" style="margin-top:10px;margin-bottom:8px;">
                             <label class="form-label" for="exec-logbook-url">Tautan Logbook Pelaksanaan (Google Drive https://) *</label>
-                            <input type="url" class="form-control" id="exec-logbook-url" value="${escHtml(entry.logbook_url)}" placeholder="https://drive.google.com/..." ${logbookLocked ? "disabled readonly" : ""} />
+                            <div class="mira-url-input-row">
+                              <input type="url" class="form-control" id="exec-logbook-url" value="${escHtml(entry.logbook_url)}" placeholder="https://drive.google.com/..." ${logbookLocked ? "disabled readonly" : ""} />
+                              <button type="button" class="btn btn-outline btn-sm no-print" data-test-url-btn="exec-logbook-url">${svgIcon("external-link")} Uji Tautan</button>
+                            </div>
                           </div>
                           ${
                             logbookLocked
@@ -1609,11 +1815,17 @@ export function renderExecutionPage(container, overrideCtx = null) {
                          }<div class="grid-2" style="margin-top:10px;">
                            <div class="form-group">
                              <label class="form-label" for="exec-progress-url">Tautan Laporan Kemajuan — Dokumen Monev Utama (PDF https://) *</label>
-                             <input type="url" class="form-control" id="exec-progress-url" value="${escHtml(entry.progress_url)}" placeholder="https://drive.google.com/..." ${progressLocked ? "disabled readonly" : ""} />
+                             <div class="mira-url-input-row">
+                               <input type="url" class="form-control" id="exec-progress-url" value="${escHtml(entry.progress_url)}" placeholder="https://drive.google.com/..." ${progressLocked ? "disabled readonly" : ""} />
+                               <button type="button" class="btn btn-outline btn-sm no-print" data-test-url-btn="exec-progress-url">${svgIcon("external-link")} Uji</button>
+                             </div>
                            </div>
                            <div class="form-group">
                              <label class="form-label" for="exec-monev-url">Tautan Materi Paparan Monev (Opsional https://)</label>
-                             <input type="url" class="form-control" id="exec-monev-url" value="${escHtml(entry.monev_url)}" placeholder="https://drive.google.com/..." ${progressLocked ? "disabled readonly" : ""} />
+                             <div class="mira-url-input-row">
+                               <input type="url" class="form-control" id="exec-monev-url" value="${escHtml(entry.monev_url)}" placeholder="https://drive.google.com/..." ${progressLocked ? "disabled readonly" : ""} />
+                               <button type="button" class="btn btn-outline btn-sm no-print" data-test-url-btn="exec-monev-url">${svgIcon("external-link")} Uji</button>
+                             </div>
                            </div>
                          </div>
                          ${
@@ -1658,15 +1870,24 @@ export function renderExecutionPage(container, overrideCtx = null) {
                          }<div class="grid-3" style="margin-top:10px;">
                            <div class="form-group">
                              <label class="form-label" for="exec-final-url">Tautan Laporan Akhir — Dokumen Semhas Utama (PDF https://) *</label>
-                             <input type="url" class="form-control" id="exec-final-url" value="${escHtml(entry.final_url)}" placeholder="https://drive.google.com/..." ${finalLocked ? "disabled readonly" : ""} />
+                             <div class="mira-url-input-row">
+                               <input type="url" class="form-control" id="exec-final-url" value="${escHtml(entry.final_url)}" placeholder="https://drive.google.com/..." ${finalLocked ? "disabled readonly" : ""} />
+                               <button type="button" class="btn btn-outline btn-sm no-print" data-test-url-btn="exec-final-url">${svgIcon("external-link")} Uji</button>
+                             </div>
                            </div>
                            <div class="form-group">
                              <label class="form-label" for="exec-spj-url">Tautan SPJ Keuangan 100% (https://)</label>
-                             <input type="url" class="form-control" id="exec-spj-url" value="${escHtml(entry.spj_url)}" placeholder="https://drive.google.com/..." ${finalLocked ? "disabled readonly" : ""} />
+                             <div class="mira-url-input-row">
+                               <input type="url" class="form-control" id="exec-spj-url" value="${escHtml(entry.spj_url)}" placeholder="https://drive.google.com/..." ${finalLocked ? "disabled readonly" : ""} />
+                               <button type="button" class="btn btn-outline btn-sm no-print" data-test-url-btn="exec-spj-url">${svgIcon("external-link")} Uji</button>
+                             </div>
                            </div>
                            <div class="form-group">
                              <label class="form-label" for="exec-semhas-url">Tautan Materi Paparan Semhas (Opsional https://)</label>
-                             <input type="url" class="form-control" id="exec-semhas-url" value="${escHtml(entry.semhas_url)}" placeholder="https://drive.google.com/..." ${finalLocked ? "disabled readonly" : ""} />
+                             <div class="mira-url-input-row">
+                               <input type="url" class="form-control" id="exec-semhas-url" value="${escHtml(entry.semhas_url)}" placeholder="https://drive.google.com/..." ${finalLocked ? "disabled readonly" : ""} />
+                               <button type="button" class="btn btn-outline btn-sm no-print" data-test-url-btn="exec-semhas-url">${svgIcon("external-link")} Uji</button>
+                             </div>
                            </div>
                          </div>
                          ${
@@ -1696,7 +1917,7 @@ export function renderExecutionPage(container, overrideCtx = null) {
             </div>
             ${
               stage6Unlocked
-                ? `<div class="mira-meta-grid" style="margin-top:10px;margin-bottom:0;">
+                ? `<div class="mira-meta-grid" style="margin-top:10px;margin-bottom:10px;">
                      <div class="mira-meta-cell">
                        <div class="mira-meta-label">Status Luaran &amp; Verifikasi LP2M</div>
                        <div class="mira-meta-val">
@@ -1705,7 +1926,7 @@ export function renderExecutionPage(container, overrideCtx = null) {
                              ? `<span class="badge badge-green">Terverifikasi LP2M</span>`
                              : linkedOutputsForProj.length > 0
                                ? `<span class="badge badge-green">Tertaut (${linkedOutputsForProj.length} luaran)</span>`
-                               : `<span class="badge badge-gold">Menunggu Verifikasi Luaran</span>`
+                               : `<span class="badge badge-gold">Menunggu Penautan / Verifikasi Luaran</span>`
                          }
                        </div>
                      </div>
@@ -1714,10 +1935,133 @@ export function renderExecutionPage(container, overrideCtx = null) {
                        <div class="mira-meta-val">${escHtml(currentProj.scheme_target_output || currentProj.target_output_type || "-")}</div>
                      </div>
                      <div class="mira-meta-cell">
-                       <div class="mira-meta-label">Tindakan</div>
-                       <div class="mira-meta-val">${isMemberReadOnly ? `<span style="font-size:12px;color:var(--text-muted);">Dikelola Ketua Pengusul (Read-Only)</span>` : `<button type="button" class="btn btn-outline btn-sm no-print" id="btn-exec-goto-linker">${svgIcon("link")} Tautkan &amp; Verifikasi Luaran</button>`}</div>
+                       <div class="mira-meta-label">Tautan Lanjutan</div>
+                       <div class="mira-meta-val">${isMemberReadOnly ? `<span style="font-size:12px;color:var(--text-muted);">Dikelola Ketua Pengusul (Read-Only)</span>` : `<button type="button" class="btn btn-outline btn-sm no-print" id="btn-exec-goto-linker">${svgIcon("link")} Buka Tab Tautan Luaran</button>`}</div>
                      </div>
-                   </div>`
+                   </div>
+
+                   <div id="exec-linked-outputs-list" style="margin-top:10px;">
+                     <div style="font-size:12.5px;font-weight:700;color:var(--bima-navy);margin-bottom:6px;">
+                       Daftar Luaran / Publikasi Tertaut (${linkedOutputsForProj.length})
+                     </div>
+                     ${
+                       linkedOutputsForProj.length === 0
+                         ? `<div class="alert alert-info" style="margin-bottom:10px;font-size:12.5px;">Belum ada luaran tertaut untuk kegiatan ini. Tautkan dari daftar publikasi Anda atau isi formulir luaran manual di bawah ini.</div>`
+                         : `<div class="table-wrap" style="margin-bottom:10px;">
+                              <table class="mira-table">
+                                <thead><tr><th>Judul Luaran</th><th>Jenis &amp; Venue</th><th>Tahun</th><th>DOI / Tautan</th><th>Verifikasi Admin</th></tr></thead>
+                                <tbody>
+                                  ${linkedOutputsForProj
+                                    .map((lo) => {
+                                      const loTitle = lo.output_title || lo.title || "-";
+                                      const loType = lo.output_type || lo.type || "-";
+                                      const loVenue = lo.venue || lo.journal_name || lo.issn_isbn || lo.issn_isbn_hki || "";
+                                      const loYear = lo.year || lo.publication_year || "-";
+                                      const loStatus = lo.pub_status || lo.status || "Tertaut";
+                                      const rawUrl = lo.article_url || lo.url || (lo.doi ? `https://doi.org/${String(lo.doi).replace(/^https?:\/\/doi\.org\//i, "")}` : "");
+                                      const safeLink = safeHref(rawUrl);
+                                      const verStatus = String(lo.verification_status || lo.lp2m_status || "").toLowerCase();
+                                      const verBadge =
+                                        verStatus === "verified" || outputVerified
+                                          ? `<span class="badge badge-green">Terverifikasi LP2M</span>`
+                                          : verStatus === "rejected"
+                                            ? `<span class="badge badge-red">Ditolak</span>`
+                                            : `<span class="badge badge-gold">Menunggu Verifikasi</span>`;
+                                      return `<tr>
+                                        <td><b>${escHtml(loTitle)}</b><div style="font-size:11.5px;color:var(--text-muted);">${escHtml(loStatus)}</div></td>
+                                        <td>${escHtml(loType)}${loVenue ? `<div style="font-size:11.5px;color:var(--text-muted);">${escHtml(loVenue)}</div>` : ""}</td>
+                                        <td>${escHtml(loYear)}</td>
+                                        <td>${safeLink ? `<a href="${escHtml(safeLink)}" target="_blank" rel="noopener noreferrer">${escHtml(lo.doi || "Buka Tautan")}</a>` : lo.doi ? escHtml(lo.doi) : "-"}</td>
+                                        <td>${verBadge}</td>
+                                      </tr>`;
+                                    })
+                                    .join("")}
+                                </tbody>
+                              </table>
+                            </div>`
+                     }
+                   </div>
+
+                   ${
+                     !isMemberReadOnly
+                       ? `<div class="exec-inline-output-box no-print" id="exec-inline-output-form" style="margin-top:10px;padding:12px;border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--bg-muted);">
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+                              <strong style="font-size:13px;color:var(--bima-navy);">Tambahkan / Tautkan Luaran Wajib Langsung</strong>
+                              <div style="display:flex;gap:6px;">
+                                <button type="button" class="btn btn-sm ${inlineOutputMode === "catalog" ? "btn-primary" : "btn-outline"}" data-exec-out-mode="catalog">Pilih dari Profil/Katalog (${execCatalogItems.length})</button>
+                                <button type="button" class="btn btn-sm ${inlineOutputMode === "manual" ? "btn-primary" : "btn-outline"}" data-exec-out-mode="manual">Input Luaran Manual + Cek LYRA</button>
+                              </div>
+                            </div>
+                            ${
+                              inlineOutputMode === "catalog"
+                                ? `${
+                                    execCatalogItems.length === 0
+                                      ? `<div style="font-size:12.5px;color:var(--text-muted);">Belum ada publikasi/HKI tersinkron di profil Anda. Gunakan mode <b>Input Luaran Manual + Cek LYRA</b> di sebelah kanan.</div>`
+                                      : `<div class="grid-2" style="align-items:end;">
+                                           <div class="form-group" style="margin-bottom:0;">
+                                             <label class="form-label" for="exec-inline-pub-select">Pilih Publikasi / HKI Milik Dosen</label>
+                                             <select class="form-select" id="exec-inline-pub-select">
+                                               ${execCatalogItems
+                                                 .map((it) => `<option value="${escHtml(it._catKey)}">${escHtml(it._catLabel)}</option>`)
+                                                 .join("")}
+                                             </select>
+                                           </div>
+                                           <div>
+                                             <button type="button" class="btn btn-primary btn-sm" id="btn-exec-inline-link-pub">${svgIcon("link")} Tautkan Luaran Terpilih</button>
+                                           </div>
+                                         </div>`
+                                  }`
+                                : `<div class="grid-2">
+                                     <div class="form-group">
+                                       <label class="form-label" for="exec-inline-out-title">Judul Luaran *</label>
+                                       <input type="text" class="form-control" id="exec-inline-out-title" placeholder="Judul artikel / prosiding / buku / HKI" />
+                                     </div>
+                                     <div class="form-group">
+                                       <label class="form-label" for="exec-inline-out-venue">Nama Jurnal / Penerbit / Penyelenggara *</label>
+                                       <input type="text" class="form-control" id="exec-inline-out-venue" placeholder="Contoh: Jurnal Teknologi Informasi / IEEE" />
+                                     </div>
+                                   </div>
+                                   <div class="grid-3">
+                                     <div class="form-group">
+                                       <label class="form-label" for="exec-inline-out-type">Jenis Luaran</label>
+                                       <select class="form-select" id="exec-inline-out-type">
+                                         ${MANUAL_OUTPUT_TYPES.map((t) => `<option value="${escHtml(t)}">${escHtml(t)}</option>`).join("")}
+                                       </select>
+                                     </div>
+                                     <div class="form-group">
+                                       <label class="form-label" for="exec-inline-out-status">Status Publikasi</label>
+                                       <select class="form-select" id="exec-inline-out-status">
+                                         ${MANUAL_OUTPUT_STATUSES.map((s) => `<option value="${escHtml(s)}">${escHtml(s)}</option>`).join("")}
+                                       </select>
+                                     </div>
+                                     <div class="form-group">
+                                       <label class="form-label" for="exec-inline-out-year">Tahun</label>
+                                       <input type="number" class="form-control" id="exec-inline-out-year" value="${escHtml(new Date().getFullYear())}" min="2020" max="2035" />
+                                     </div>
+                                   </div>
+                                   <div class="grid-3">
+                                     <div class="form-group">
+                                       <label class="form-label" for="exec-inline-out-issn">ISSN / ISBN / No. HKI</label>
+                                       <input type="text" class="form-control" id="exec-inline-out-issn" placeholder="Contoh: 2549-1234" />
+                                     </div>
+                                     <div class="form-group">
+                                       <label class="form-label" for="exec-inline-out-doi">DOI (Opsional)</label>
+                                       <input type="text" class="form-control" id="exec-inline-out-doi" placeholder="10.xxxx/..." />
+                                     </div>
+                                     <div class="form-group">
+                                       <label class="form-label" for="exec-inline-out-url">URL Artikel / Bukti (https://)</label>
+                                       <input type="url" class="form-control" id="exec-inline-out-url" placeholder="https://..." />
+                                     </div>
+                                   </div>
+                                   <div id="exec-inline-lyra-result" style="margin-bottom:8px;"></div>
+                                   <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                     <button type="button" class="btn btn-outline btn-sm" id="btn-exec-inline-lyra">${svgIcon("shield")} Cek Anti-Discontinued LYRA</button>
+                                     <button type="button" class="btn btn-primary btn-sm" id="btn-exec-inline-save-manual">${svgIcon("save")} Simpan &amp; Tautkan Luaran</button>
+                                   </div>`
+                            }
+                          </div>`
+                       : ""
+                   }`
                 : `<div class="alert alert-info" style="margin-top:10px;margin-bottom:0;">${svgIcon("lock")} <b>Terkunci:</b> Tahap Luaran dibuka setelah Laporan Akhir diunggah dan dinilai oleh Reviewer Semhas.</div>`
             }
           </section>
@@ -1763,16 +2107,25 @@ export function renderExecutionPage(container, overrideCtx = null) {
               </div>`
             : ""
         }`
-          : `<div class="empty-state-box">
-               <p>Belum ada kegiatan Penelitian atau PkM tercatat atas nama Anda pada fase pelaksanaan.</p>
-               <button type="button" class="btn btn-primary btn-sm" id="btn-exec-goto-proposal">${svgIcon("plus")} Ajukan Usulan Hibah Baru</button>
+          : `<div class="empty-state-box" id="exec-empty-state">
+               <p>${
+                 !cycleActive
+                   ? "Belum ada siklus pelaksanaan hibah yang berjalan saat ini. Riwayat pencairan termin dana hibah dari siklus sebelumnya tetap dapat Anda pantau di bawah ini (mode baca saja)."
+                   : "Anda belum memiliki hibah didanai pada siklus berjalan saat ini. Riwayat pencairan termin dari periode sebelumnya tetap tersedia di bawah ini."
+               }</p>
+               ${
+                 gates.submissionWindowOpen
+                   ? `<button type="button" class="btn btn-primary btn-sm" id="btn-exec-goto-proposal">${svgIcon("plus")} Ajukan Usulan Hibah Baru</button>`
+                   : ""
+               }
              </div>`
       }
     </div>
 
-    <div class="card">
+    <div class="card" id="exec-disbursement-history-card">
       <div class="card-header">
         <h3 class="card-title">Riwayat Pencairan Termin Dana Hibah (${disbursements.length})</h3>
+        <span class="badge badge-slate">Hanya Baca</span>
       </div>
       ${
         disbursements.length === 0
@@ -1820,8 +2173,171 @@ export function renderExecutionPage(container, overrideCtx = null) {
     renderExecutionPage(container, overrideCtx);
   });
 
+  container.querySelectorAll("[data-test-url-btn]").forEach((uBtn) => {
+    uBtn.addEventListener("click", () => {
+      const targetId = uBtn.getAttribute("data-test-url-btn");
+      const inp = targetId ? container.querySelector(`#${targetId}`) : null;
+      const rawVal = inp?.value?.trim() || "";
+      const validHref = safeHref(rawVal);
+      if (!validHref) {
+        onToastFn("Isi tautan URL yang valid (diawali https:// atau http://) sebelum menguji.", true);
+        return;
+      }
+      if (typeof globalThis.open === "function") {
+        globalThis.open(validHref, "_blank", "noopener,noreferrer");
+      }
+      onToastFn(`Tautan valid dan dibuka: ${validHref}`);
+    });
+  });
+
+  container.querySelectorAll("[data-exec-out-mode]").forEach((mBtn) => {
+    mBtn.addEventListener("click", () => {
+      appState.execOutputMode = mBtn.getAttribute("data-exec-out-mode") === "manual" ? "manual" : "catalog";
+      renderExecutionPage(container, overrideCtx);
+    });
+  });
+
+  const persistInlineOutput = async (outputItem, method = "manual") => {
+    if (!currentProj || isMemberReadOnly) return;
+    appState._lastLocalMutationMs = Date.now();
+    const linkEntry = addCustomOutputLink(userHash, currentProj, outputItem, method);
+    const serverRec = {
+      link_key: linkEntry.id,
+      record_id: linkEntry.id,
+      submission_id: currentProj._isWorkflow ? currentProj.submission_id : "",
+      project_id: currentProj._isWorkflow ? currentProj.submission_id : currentProj.id,
+      project_title: currentProj.title || "",
+      domain: currentProj.domain || "research",
+      leader_name: currentProj.leader?.name || lecturer.profile?.name || "",
+      leader_key: currentProj.leader?.key || lecturer.profile?.key || "",
+      output_title: outputItem.title || "",
+      output_type: outputItem.output_type || "Artikel Jurnal",
+      venue: outputItem.venue || outputItem.journal_name || "",
+      year: outputItem.year || new Date().getFullYear(),
+      pub_status: outputItem.status || "Published",
+      status: outputItem.status || "Published",
+      doi: outputItem.doi || "",
+      issn_isbn: outputItem.issn_isbn_hki || "",
+      issn_isbn_hki: outputItem.issn_isbn_hki || "",
+      url: outputItem.url || "",
+      article_url: outputItem.url || "",
+      verification_status: "pending_verification",
+      method,
+      saved_at: new Date().toISOString(),
+    };
+    upsertOutputLinkSubmission(serverRec, catalog);
+    if (currentProj._isWorkflow) {
+      const prevLinked = Array.isArray(currentProj.linked_outputs) ? currentProj.linked_outputs : [];
+      upsertWorkflowSubmission(
+        {
+          ...currentProj,
+          linked_outputs: [
+            serverRec,
+            ...prevLinked.filter((o) => String(o?.link_key || o?.record_id || "") !== serverRec.link_key),
+          ],
+        },
+        catalog
+      );
+    }
+    try {
+      const syncRes = await syncWorkflowToLocalServer("/api/local/save-output-link", {
+        record: serverRec,
+        link: serverRec,
+      });
+      if (syncRes?.status && syncRes.status >= 400) {
+        onToastFn(syncRes.error || "Luaran tersimpan lokal, namun sinkronisasi ke server gagal.", true);
+      } else {
+        onToastFn("Luaran wajib berhasil ditautkan dan disinkronkan ke LP2M.");
+      }
+    } catch {
+      onToastFn("Luaran berhasil ditautkan secara lokal (mode offline).");
+    }
+    renderExecutionPage(container, overrideCtx);
+  };
+
+  container.querySelector("#btn-exec-inline-link-pub")?.addEventListener("click", async () => {
+    const selVal = container.querySelector("#exec-inline-pub-select")?.value || "";
+    const picked = execCatalogItems.find((it) => it._catKey === selVal);
+    if (!picked) {
+      onToastFn("Pilih salah satu publikasi atau HKI terlebih dahulu.", true);
+      return;
+    }
+    await persistInlineOutput(
+      {
+        title: picked.title || "-",
+        output_type: picked._outputType || "Artikel Jurnal",
+        venue: picked._venue || "",
+        year: picked.year || new Date().getFullYear(),
+        status: picked._status || "Published",
+        doi: picked.doi || "",
+        issn_isbn_hki: picked.issn || picked.isbn || picked.registration_number || "",
+        url: picked.url || "",
+      },
+      "catalog"
+    );
+  });
+
+  container.querySelector("#btn-exec-inline-lyra")?.addEventListener("click", async () => {
+    const venue = container.querySelector("#exec-inline-out-venue")?.value?.trim() || "";
+    const issn = container.querySelector("#exec-inline-out-issn")?.value?.trim() || "";
+    const box = container.querySelector("#exec-inline-lyra-result");
+    if (!venue && !issn) {
+      onToastFn("Isi Nama Jurnal atau ISSN terlebih dahulu untuk memeriksa LYRA.", true);
+      return;
+    }
+    if (!getCachedLyraMemory()) {
+      await fetchLyraReferenceCache();
+    }
+    const res = checkJournalInLyra({ issn, title: venue }, getCachedLyraMemory());
+    if (box) {
+      box.innerHTML = renderLyraGateResultHtml(res);
+    }
+  });
+
+  container.querySelector("#btn-exec-inline-save-manual")?.addEventListener("click", async () => {
+    const title = container.querySelector("#exec-inline-out-title")?.value?.trim() || "";
+    const venue = container.querySelector("#exec-inline-out-venue")?.value?.trim() || "";
+    const outputType = container.querySelector("#exec-inline-out-type")?.value || "Artikel Jurnal";
+    const pubStatus = container.querySelector("#exec-inline-out-status")?.value || "Published";
+    const year = Number(container.querySelector("#exec-inline-out-year")?.value || new Date().getFullYear());
+    const issn = container.querySelector("#exec-inline-out-issn")?.value?.trim() || "";
+    const doi = container.querySelector("#exec-inline-out-doi")?.value?.trim() || "";
+    const rawUrl = container.querySelector("#exec-inline-out-url")?.value?.trim() || "";
+    if (!title || !venue) {
+      onToastFn("Judul luaran dan nama jurnal/penerbit wajib diisi.", true);
+      return;
+    }
+    if (rawUrl && !safeHref(rawUrl)) {
+      onToastFn("URL luaran harus diawali https:// atau http://.", true);
+      return;
+    }
+    if (/jurnal|prosiding/i.test(outputType)) {
+      if (!getCachedLyraMemory()) await fetchLyraReferenceCache();
+      const lyraRes = checkJournalInLyra({ issn, title: venue }, getCachedLyraMemory());
+      if (lyraRes?.blocked) {
+        const box = container.querySelector("#exec-inline-lyra-result");
+        if (box) box.innerHTML = renderLyraGateResultHtml(lyraRes);
+        onToastFn("Jurnal terindikasi Discontinued/Predator di LYRA. Gunakan jurnal terindeks valid.", true);
+        return;
+      }
+    }
+    await persistInlineOutput(
+      {
+        title,
+        output_type: outputType,
+        venue,
+        year,
+        status: pubStatus,
+        doi,
+        issn_isbn_hki: issn,
+        url: rawUrl,
+      },
+      "manual"
+    );
+  });
+
   container.querySelectorAll("[data-save-exec-stage]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
+    btn.addEventListener("click", () => {
       if (!currentProj || isMemberReadOnly) return;
       const stageNum = Number(btn.getAttribute("data-save-exec-stage"));
       const logbookUrl = container.querySelector("#exec-logbook-url")?.value?.trim() ?? entry.logbook_url;
@@ -1871,60 +2387,69 @@ export function renderExecutionPage(container, overrideCtx = null) {
         }
       }
 
-      if (currentProj._isWorkflow) {
-        btn.disabled = true;
-        try {
-          appState._lastLocalMutationMs = Date.now();
-          const progressData = {
-            submission_id: currentProj.submission_id,
-            saved_stage: stageNum,
-            logbook_url: logbookUrl,
-            progress_report_url: progressUrl,
-            monev_material_url: monevUrl,
-            semhas_material_url: semhasUrl,
-            final_report_url: finalUrl,
-            spj_url: spjUrl,
-          };
-          applyExecutionProgressToSubmission(currentProj.submission_id, progressData, catalog);
-          const syncRes = await syncWorkflowToLocalServer("/api/local/save-execution-progress", progressData);
-          if (syncRes?.status && syncRes.status >= 400) {
-            throw new Error(syncRes.error || `Gagal menyinkronkan progres Tahap ${stageNum} ke server (HTTP ${syncRes.status}).`);
+      confirmFn({
+        title: `Simpan & Kunci Tahap ${stageNum}?`,
+        message: `Setelah disimpan, tautan dokumen pada Tahap ${stageNum} akan terkunci otomatis. Pastikan URL Google Drive / dokumen sudah benar dan dapat diakses oleh LP2M/Reviewer.`,
+        confirmLabel: "Ya, Simpan & Kunci",
+        cancelLabel: "Periksa Kembali",
+        triggerEl: btn,
+        onConfirm: async () => {
+          if (currentProj._isWorkflow) {
+            btn.disabled = true;
+            try {
+              appState._lastLocalMutationMs = Date.now();
+              const progressData = {
+                submission_id: currentProj.submission_id,
+                saved_stage: stageNum,
+                logbook_url: logbookUrl,
+                progress_report_url: progressUrl,
+                monev_material_url: monevUrl,
+                semhas_material_url: semhasUrl,
+                final_report_url: finalUrl,
+                spj_url: spjUrl,
+              };
+              applyExecutionProgressToSubmission(currentProj.submission_id, progressData, catalog);
+              const syncRes = await syncWorkflowToLocalServer("/api/local/save-execution-progress", progressData);
+              if (syncRes?.status && syncRes.status >= 400) {
+                throw new Error(syncRes.error || `Gagal menyinkronkan progres Tahap ${stageNum} ke server (HTTP ${syncRes.status}).`);
+              }
+              if (syncRes?.synced && syncRes?.submission) {
+                upsertWorkflowSubmission(syncRes.submission, catalog);
+              }
+              onToastFn(`Progres Tahap ${stageNum} berhasil disimpan, dikunci, dan disinkronkan dengan Timeline.`);
+              renderExecutionPage(container, overrideCtx);
+            } catch (err) {
+              btn.disabled = false;
+              onToastFn(err.message || "Gagal menyimpan progres pelaksanaan.", true);
+            }
+          } else {
+            savedExec[selectedKey] = {
+              logbook_url: logbookUrl,
+              progress_url: progressUrl,
+              monev_url: monevUrl,
+              semhas_url: semhasUrl,
+              final_url: finalUrl,
+              spj_url: spjUrl,
+              notes: histEntry.notes || "",
+              updated_at: new Date().toISOString(),
+            };
+            saveExecutionReports(userHash, savedExec);
+            onToastFn(`Tautan pelaksanaan Tahap ${stageNum} berhasil disimpan.`);
+            renderExecutionPage(container, overrideCtx);
           }
-          if (syncRes?.synced && syncRes?.submission) {
-            upsertWorkflowSubmission(syncRes.submission, catalog);
-          }
-          onToastFn(`Progres Tahap ${stageNum} berhasil disimpan dan disinkronkan dengan Timeline.`);
-          renderExecutionPage(container, overrideCtx);
-        } catch (err) {
-          btn.disabled = false;
-          onToastFn(err.message || "Gagal menyimpan progres pelaksanaan.", true);
-        }
-      } else {
-        savedExec[selectedKey] = {
-          logbook_url: logbookUrl,
-          progress_url: progressUrl,
-          monev_url: monevUrl,
-          semhas_url: semhasUrl,
-          final_url: finalUrl,
-          spj_url: spjUrl,
-          notes: histEntry.notes || "",
-          updated_at: new Date().toISOString(),
-        };
-        saveExecutionReports(userHash, savedExec);
-        onToastFn(`Tautan pelaksanaan Tahap ${stageNum} berhasil disimpan.`);
-        renderExecutionPage(container, overrideCtx);
-      }
+        },
+      });
     });
   });
 
   container.querySelector("#btn-exec-dl-sk")?.addEventListener("click", () => {
-    if (currentProj?._isWorkflow) openPrintableSkWindow(currentProj, onToastFn);
+    if (currentProj?._isWorkflow) openPrintableSkWindow(currentProj, onToastFn, "", { schedule });
   });
   container.querySelector("#btn-exec-dl-st")?.addEventListener("click", () => {
-    if (currentProj?._isWorkflow) openPrintableStPenelitianWindow(currentProj, onToastFn);
+    if (currentProj?._isWorkflow) openPrintableStPenelitianWindow(currentProj, onToastFn, "", { schedule });
   });
   container.querySelector("#btn-exec-dl-contract")?.addEventListener("click", () => {
-    if (currentProj?._isWorkflow) openPrintableContractWindow(currentProj, onToastFn);
+    if (currentProj?._isWorkflow) openPrintableContractWindow(currentProj, onToastFn, "", { schedule });
   });
 
   container.querySelector("#btn-print-exec")?.addEventListener("click", () => globalThis.print());
@@ -2136,14 +2661,14 @@ export function buildSidebarMenus({ isAdmin = false, canReview = false, canValid
   ];
 }
 
-function syncFromLocalServerAndRefresh(targetMenu) {
+function syncFromLocalServerAndRefresh(targetMenu, forceRefresh = false) {
   if (!appState.localWorkflowSynced) return;
-  hydrateWorkflowFromLocalServer().then((res) => {
+  hydrateWorkflowFromLocalServer(forceRefresh).then((res) => {
     if (!res || !authAdapter.isAuthenticated() || !appState.lecturer) return;
     if (targetMenu && appState.activeMenu !== targetMenu) return;
     if (res.rolesChanged || res.uatResetApplied) {
       renderApp();
-    } else if (res.changed) {
+    } else if (res.changed || forceRefresh) {
       renderActiveContent();
     }
   });
@@ -2156,13 +2681,26 @@ function navigateToMenu(menuId) {
   } else if (!authAdapter.isAdmin() && nextMenu === "admin") {
     nextMenu = "dashboard";
   }
+  const prevMenu = appState.activeMenu;
+  const wasBlindRoute = prevMenu === "reviewer" || prevMenu === "validator";
+  const isBlindRoute = nextMenu === "reviewer" || nextMenu === "validator";
   appState.activeMenu = nextMenu;
   const targetHash = MENU_TO_HASH[nextMenu];
   if (targetHash && globalThis.location && globalThis.location.hash !== targetHash) {
     globalThis.location.hash = targetHash;
   }
   renderActiveContent();
-  syncFromLocalServerAndRefresh(nextMenu);
+  if (typeof document !== "undefined") {
+    const titleEl = document.getElementById("mira-topbar-title");
+    if (titleEl && typeof titleEl.scrollIntoView === "function") {
+      try {
+        titleEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      } catch {
+        // ignore in headless DOM
+      }
+    }
+  }
+  syncFromLocalServerAndRefresh(nextMenu, wasBlindRoute !== isBlindRoute);
 }
 
 function renderActiveContent() {
@@ -2190,6 +2728,10 @@ function renderActiveContent() {
     else btn.removeAttribute("aria-current");
   });
 
+  const lockInfo = getSubmissionLockInfo(appState.catalog, appState.lecturer, isAdmin);
+  const acadYear = lockInfo.gates?.academic_year || "2026/2027";
+  const isBlindNonAdmin = !isAdmin && (appState.activeMenu === "reviewer" || appState.activeMenu === "validator");
+
   const titles = isAdmin
     ? {
         admin: "Panel Admin LP2M — Penugasan, Jadwal 1 Periode, Borang & Sinkronisasi",
@@ -2203,7 +2745,7 @@ function renderActiveContent() {
         password: "Akun & Keamanan Admin LP2M",
       }
     : {
-        dashboard: "Beranda Dosen & Gelombang Hibah TA 2026/2027",
+        dashboard: `Beranda Dosen & Gelombang Hibah TA ${acadYear}`,
         admin: "Panel Admin LP2M",
         kelola_reviewer: "Kelola Reviewer & SK",
         proposal: "Usulan Hibah Penelitian & PkM",
@@ -2218,12 +2760,13 @@ function renderActiveContent() {
     titleEl.textContent = titles[appState.activeMenu] || "Portal Hibah MIRA";
   }
 
-  const lockInfo = getSubmissionLockInfo(appState.catalog, appState.lecturer, isAdmin);
-
   const ctx = {
     authAdapter,
     catalog: appState.catalog,
-    allSubs: loadWorkflowSubmissions(appState.catalog),
+    allSubs:
+      isBlindNonAdmin && Array.isArray(appState.blindWorkflowSubmissions)
+        ? appState.blindWorkflowSubmissions
+        : loadWorkflowSubmissions(appState.catalog),
     lecturer: appState.lecturer,
     state: appState,
     gates: lockInfo.gates,
@@ -2500,9 +3043,11 @@ function renderApp() {
 
   root.querySelector("#btn-mira-logout")?.addEventListener("click", () => {
     authAdapter.logout();
+    clearLecturerIdentitiesCache();
     appState.activeMenu = "dashboard";
     appState.rawLecturer = null;
     appState.lecturer = null;
+    appState.blindWorkflowSubmissions = null;
     appState.proposalDraft = null;
     appState.reviewState = null;
     appState.validatorState = null;
@@ -2557,9 +3102,22 @@ if (typeof window !== "undefined") {
       window.location.hash = "#/dashboard";
     }
     if (target && target !== appState.activeMenu) {
+      const prevMenu = appState.activeMenu;
+      const wasBlindRoute = prevMenu === "reviewer" || prevMenu === "validator";
+      const isBlindRoute = target === "reviewer" || target === "validator";
       appState.activeMenu = target;
       renderActiveContent();
-      syncFromLocalServerAndRefresh(target);
+      if (typeof document !== "undefined") {
+        const titleEl = document.getElementById("mira-topbar-title");
+        if (titleEl && typeof titleEl.scrollIntoView === "function") {
+          try {
+            titleEl.scrollIntoView({ behavior: "smooth", block: "start" });
+          } catch {
+            // ignore in headless DOM
+          }
+        }
+      }
+      syncFromLocalServerAndRefresh(target, wasBlindRoute !== isBlindRoute);
     }
   });
 }

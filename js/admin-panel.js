@@ -43,15 +43,19 @@ import {
   loadOutputLinkSubmissions,
   loadReviewerDecrees,
   loadWorkflowSubmissions,
+  lookupLecturerIdentity,
   markOutputLinksVerifiedInStore,
   markWorkflowSubmissionsServerAuthoritative,
   parseScheduleTargetYear,
   recordUatResetApplied,
   resetInMemoryUatState,
   resolveActiveScheduleGates,
+  resolveKetuaLp2mNidn,
+  resolvePersonNidnOrNuptk,
   resolveProjectOutputStatus,
   returnProposalToDraft,
   saveCustomRubrics,
+  saveCycleArchives,
   saveCycleSchedule,
   saveReviewerDecrees,
   saveWorkflowSubmissions,
@@ -275,7 +279,22 @@ export function filterAdminLecturers(lecturersDirectory = [], draft = null, quer
 }
 
 async function fetchLocalApiJson(path, opts = {}) {
-  const resp = await fetch(path, { cache: "no-store", ...opts });
+  const mergedHeaders = { ...(opts.headers || {}) };
+  if (!mergedHeaders["X-Mira-Role"]) {
+    try {
+      const rawSess = globalThis.sessionStorage?.getItem("mira_astra_session_v1");
+      const parsedSess = rawSess ? JSON.parse(rawSess) : null;
+      if (parsedSess?.role) {
+        mergedHeaders["X-Mira-Role"] = String(parsedSess.role);
+      }
+      if (parsedSess?.key && !mergedHeaders["X-Mira-Viewer-Key"]) {
+        mergedHeaders["X-Mira-Viewer-Key"] = String(parsedSess.key);
+      }
+    } catch {
+      // Ignore storage read failure
+    }
+  }
+  const resp = await fetch(path, { cache: "no-store", ...opts, headers: mergedHeaders });
   const text = await resp.text();
   let data = {};
   try {
@@ -493,14 +512,18 @@ export function renderAdminPage(container, ctx) {
   const borangWeightSum = activeBorangList.reduce((acc, c) => acc + Number(c.weight_percent || 0), 0);
 
   const pSub = schedDraft.phases?.submission || { start: "", end: "" };
+  const pDesk = schedDraft.phases?.desk_eval || { start: "", end: "" };
   const pRev = schedDraft.phases?.review || schedDraft.phases?.blind_review || schedDraft.phases?.validation || { start: "", end: "" };
+  const pCon = schedDraft.phases?.contract_t1 || schedDraft.phases?.validation || { start: "", end: "" };
+  const pProg = schedDraft.phases?.progress_report || { start: "", end: "" };
   const pMon = schedDraft.phases?.monev || schedDraft.phases?.progress_report || { start: "", end: "" };
-  const pSem = schedDraft.phases?.final_report_t2 || schedDraft.phases?.semhas || schedDraft.phases?.final_report || { start: "", end: "" };
+  const pSem = schedDraft.phases?.semhas || { start: "", end: "" };
+  const pFin = schedDraft.phases?.final_report_t2 || schedDraft.phases?.semhas || schedDraft.phases?.final_report || { start: "", end: "" };
   const periodMilestones = [
     { key: "usulan", label: "1. Usulan", start: pSub.start || "", end: pSub.end || "" },
-    { key: "review_validasi", label: "2. Review & Validasi", start: pRev.start || "", end: pRev.end || "" },
-    { key: "monev", label: "3. Monev", start: pMon.start || "", end: pMon.end || "" },
-    { key: "semhas_laporan", label: "4. Semhas & Laporan", start: pSem.start || "", end: pSem.end || "" },
+    { key: "review_validasi", label: "2. Review & Validasi", start: pDesk.start || pRev.start || "", end: pCon.end || pRev.end || "" },
+    { key: "monev", label: "3. Monev", start: pProg.start || pMon.start || "", end: pMon.end || "" },
+    { key: "semhas_laporan", label: "4. Semhas & Laporan", start: pSem.start || "", end: pFin.end || pSem.end || "" },
   ];
 
   container.innerHTML = `
@@ -668,14 +691,17 @@ export function renderAdminPage(container, ctx) {
     <div class="card">
       <div class="card-header">
         <div>
-          <h3 class="card-title">${svgIcon("clipboard")} 2. Pengaturan Jadwal 1 Periode Siklus Hibah (${escHtml(schedDraft.academic_year || "TA 2026/2027")})</h3>
-          <p class="card-subtitle">Atur jadwal 1 periode aktif beserta 4 tanggal milestone utama (Usulan, Review &amp; Validasi, Monev, Semhas &amp; Laporan) atau aktifkan simulasi tahap uji coba.</p>
+          <h3 class="card-title">${svgIcon("clipboard")} 2. Pengaturan Jadwal 1 Periode Siklus Hibah (TA ${escHtml(schedDraft.academic_year || "2026/2027")})</h3>
+          <p class="card-subtitle">Atur status siklus eksplisit, jadwal 1 periode aktif beserta 4 tanggal milestone utama, atau tutup siklus selesai untuk masuk ke periode berikutnya.</p>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-adm-save-schedule">${svgIcon("save")} Simpan Jadwal 1 Periode</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-gold btn-sm" id="btn-adm-close-reset-cycle" title="Arsipkan seluruh proyek siklus berjalan ke riwayat permanen dan kosongkan antrean untuk siklus baru.">${svgIcon("archive")} Tutup Siklus &amp; Reset untuk Siklus Berikutnya</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-adm-save-schedule">${svgIcon("save")} Simpan Jadwal 1 Periode</button>
+        </div>
       </div>
 
       <div class="alert alert-info" role="status" id="adm-sched-status-preview">
-        <b>Status Jadwal Aktif Saat Ini:</b> Periode <code>${escHtml(schedDraft.period_id || "003")}</code> &bull; ${escHtml(schedGates.scheduleSummary)} &bull; Jendela Usulan: <b>${schedGates.submissionWindowOpen ? "DIBUKA" : "DITUTUP"}</b>
+        <b>Status Jadwal Aktif Saat Ini:</b> Periode <code>${escHtml(schedDraft.period_id || "003")}</code> &bull; ${escHtml(schedGates.scheduleSummary)} &bull; Jendela Usulan: <b>${schedGates.submissionWindowOpen ? "DIBUKA" : "DITUTUP"}</b> &bull; Status Siklus: <b>${escHtml(schedGates.cycleStatus)}</b>
       </div>
 
       ${
@@ -691,7 +717,7 @@ export function renderAdminPage(container, ctx) {
         </div>
         <div class="form-group" style="margin-bottom:0;">
           <label class="form-label" for="adm-period-label">Label Periode / TA</label>
-          <input type="text" class="form-control" id="adm-period-label" value="${escHtml(schedDraft.academic_year || "TA 2026/2027")}" placeholder="TA 2026/2027" />
+          <input type="text" class="form-control" id="adm-period-label" value="${escHtml(schedDraft.academic_year || "2026/2027")}" placeholder="2026/2027" />
         </div>
         <div class="form-group" style="margin-bottom:0;">
           <label class="form-label" for="adm-period-start">Tanggal Mulai Periode</label>
@@ -699,11 +725,21 @@ export function renderAdminPage(container, ctx) {
         </div>
         <div class="form-group" style="margin-bottom:0;">
           <label class="form-label" for="adm-period-end">Tanggal Selesai Periode</label>
-          <input type="date" class="form-control" id="adm-period-end" value="${escHtml(schedDraft.period_end || pSem.end || "")}" />
+          <input type="date" class="form-control" id="adm-period-end" value="${escHtml(schedDraft.period_end || pFin.end || pSem.end || "")}" />
         </div>
       </div>
 
-      <div class="grid-3" style="margin-bottom:14px;">
+      <div class="grid-4" style="margin-bottom:14px;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="adm-cycle-status">Status Siklus Hibah</label>
+          <select class="form-select" id="adm-cycle-status">
+            <option value="auto" ${schedDraft.cycle_status === "auto" || !schedDraft.cycle_status ? "selected" : ""}>Otomatis (Kalender / Simulasi)</option>
+            <option value="idle" ${schedDraft.cycle_status === "idle" ? "selected" : ""}>Belum Dibuka (Idle)</option>
+            <option value="submission_open" ${schedDraft.cycle_status === "submission_open" ? "selected" : ""}>Pendaftaran Dibuka</option>
+            <option value="in_progress" ${schedDraft.cycle_status === "in_progress" ? "selected" : ""}>Siklus Berjalan (Pendaftaran Tutup)</option>
+            <option value="closed" ${schedDraft.cycle_status === "closed" ? "selected" : ""}>Siklus Ditutup (Selesai)</option>
+          </select>
+        </div>
         <div class="form-group" style="margin-bottom:0;">
           <label class="form-label" for="adm-sched-mode">Mode Penentuan Tahap Aktif</label>
           <select class="form-select" id="adm-sched-mode">
@@ -1217,15 +1253,79 @@ export function renderAdminPage(container, ctx) {
   });
 
   // Schedule (1 Periode) & Simulation controls
+  const splitIsoRangeSequential = (startIso, endIso, count) => {
+    if (!startIso || !endIso || startIso > endIso || count <= 1) {
+      return Array.from({ length: count }, () => ({ start: startIso || endIso, end: endIso || startIso }));
+    }
+    const startMs = Date.parse(`${startIso}T00:00:00Z`);
+    const endMs = Date.parse(`${endIso}T00:00:00Z`);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) {
+      return Array.from({ length: count }, () => ({ start: startIso, end: endIso }));
+    }
+    const totalDays = Math.round((endMs - startMs) / 86400000) + 1;
+    const fmt = (ms) => new Date(ms).toISOString().slice(0, 10);
+    if (totalDays < count) {
+      return Array.from({ length: count }, (_, idx) => {
+        const dMs = startMs + Math.min(totalDays - 1, idx) * 86400000;
+        const dStr = fmt(dMs);
+        return { start: dStr, end: dStr };
+      });
+    }
+    const ranges = [];
+    let cursor = 0;
+    for (let i = 0; i < count; i += 1) {
+      const remSlots = count - i;
+      const remDays = totalDays - cursor;
+      const span = Math.max(1, Math.floor(remDays / remSlots));
+      const sMs = startMs + cursor * 86400000;
+      const eOff = i === count - 1 ? totalDays - 1 : cursor + span - 1;
+      const eMs = startMs + eOff * 86400000;
+      ranges.push({ start: fmt(sMs), end: fmt(eMs) });
+      cursor = eOff + 1;
+    }
+    return ranges;
+  };
+
   const syncMilestoneToPhases = (msKey, field, value) => {
-    const mapPhases = {
+    const msGroups = {
       usulan: ["submission"],
-      review_validasi: ["desk_eval", "review", "blind_review", "validation", "contract_t1", "contract"],
+      review_validasi: ["desk_eval", "review", "validation", "contract_t1"],
       monev: ["progress_report", "monev"],
-      semhas_laporan: ["semhas", "final_report_t2", "final_report", "output"],
+      semhas_laporan: ["semhas", "final_report_t2"],
     };
-    for (const pKey of mapPhases[msKey] || []) {
-      if (schedDraft.phases?.[pKey]) schedDraft.phases[pKey][field] = value;
+    const keys = msGroups[msKey] || [];
+    if (keys.length === 0 || !schedDraft.phases) return;
+    const firstKey = keys[0];
+    const lastKey = keys[keys.length - 1];
+    const msStart = field === "start" ? value : (schedDraft.phases[firstKey]?.start || value);
+    const msEnd = field === "end" ? value : (schedDraft.phases[lastKey]?.end || value);
+    if (msStart && msEnd && msStart <= msEnd) {
+      const slices = splitIsoRangeSequential(msStart, msEnd, keys.length);
+      keys.forEach((pKey, idx) => {
+        if (schedDraft.phases[pKey]) {
+          schedDraft.phases[pKey].start = slices[idx].start;
+          schedDraft.phases[pKey].end = slices[idx].end;
+        }
+      });
+      if (msKey === "review_validasi" && schedDraft.phases.execution) {
+        const cEnd = slices[slices.length - 1].end;
+        const mStart = schedDraft.phases.progress_report?.start || schedDraft.phases.monev?.start || "";
+        if (cEnd && mStart && cEnd < mStart) {
+          const nextMs = Date.parse(`${cEnd}T00:00:00Z`) + 86400000;
+          const prevMonevMs = Date.parse(`${mStart}T00:00:00Z`) - 86400000;
+          schedDraft.phases.execution.start = new Date(nextMs).toISOString().slice(0, 10);
+          schedDraft.phases.execution.end = new Date(Math.max(nextMs, prevMonevMs)).toISOString().slice(0, 10);
+        }
+      }
+      if (msKey === "usulan" && field === "start") {
+        schedDraft.period_start = msStart;
+      }
+      if (msKey === "semhas_laporan" && field === "end") {
+        schedDraft.period_end = msEnd;
+      }
+    } else {
+      const targetKey = field === "start" ? firstKey : lastKey;
+      if (schedDraft.phases[targetKey]) schedDraft.phases[targetKey][field] = value;
     }
   };
 
@@ -1240,6 +1340,10 @@ export function renderAdminPage(container, ctx) {
   });
   container.querySelector("#adm-period-end")?.addEventListener("change", (e) => {
     schedDraft.period_end = e.target.value;
+  });
+  container.querySelector("#adm-cycle-status")?.addEventListener("change", (e) => {
+    schedDraft.cycle_status = e.target.value;
+    rerender();
   });
 
   container.querySelector("#adm-sched-mode")?.addEventListener("change", (e) => {
@@ -1273,6 +1377,62 @@ export function renderAdminPage(container, ctx) {
     });
   });
 
+  container.querySelector("#btn-adm-close-reset-cycle")?.addEventListener("click", (e) => {
+    const doCloseCycle = async () => {
+      let srvData = null;
+      if (localActive) {
+        const res = await syncWorkflowToLocalServer("/api/local/close-and-reset-cycle", {
+          next_cycle_status: "closed",
+        });
+        if (!res.synced) {
+          const errMsg = res.error || "Gagal menutup dan mereset siklus hibah.";
+          state.admScheduleFeedback = { ok: false, message: errMsg };
+          onToast(errMsg, true);
+          rerender();
+          return;
+        }
+        srvData = res;
+      }
+      const nextSched = saveCycleSchedule(
+        srvData?.schedule || {
+          ...schedDraft,
+          mode: "auto",
+          cycle_status: "closed",
+        }
+      );
+      state.admScheduleDraft = nextSched;
+      if (Array.isArray(srvData?.cycle_archives)) {
+        saveCycleArchives(srvData.cycle_archives);
+      }
+      saveWorkflowSubmissions([]);
+      if (catalog && Array.isArray(catalog.workflow_submissions)) {
+        catalog.workflow_submissions = [];
+      }
+      if (typeof ctx.onNotificationsChanged === "function") {
+        ctx.onNotificationsChanged();
+      }
+      const archCount = srvData?.archived_count ?? 0;
+      state.admScheduleFeedback = {
+        ok: true,
+        message: `Siklus periode ${nextSched.period_id} (${nextSched.academic_year}) berhasil ditutup & ${archCount} proyek diarsipkan ke riwayat permanen. Antrean aktif kini kosong dan siap dibuka untuk siklus berikutnya.`,
+      };
+      onToast("Siklus hibah ditutup & diarsipkan; sistem siap untuk periode berikutnya.");
+      rerender();
+    };
+    if (typeof openConfirmModal === "function") {
+      openConfirmModal({
+        title: "Konfirmasi Tutup Siklus & Reset untuk Siklus Berikutnya",
+        message: "Arsipkan seluruh proyek siklus berjalan ke riwayat permanen (menjaga riwayat pencairan termin & deteksi tunggakan luaran), kosongkan antrean usulan aktif, dan setel status siklus ke Ditutup agar siap dibuka kembali untuk periode baru?",
+        confirmLabel: "Ya, Tutup & Arsipkan Siklus",
+        confirmVariant: "primary",
+        triggerEl: e.currentTarget,
+        onConfirm: doCloseCycle,
+      });
+    } else {
+      doCloseCycle();
+    }
+  });
+
   container.querySelector("#btn-adm-save-schedule")?.addEventListener("click", async () => {
     if (schedDraft.period_start && schedDraft.period_end && schedDraft.period_start > schedDraft.period_end) {
       const msg = "Tanggal Mulai Periode tidak boleh lebih besar dari Tanggal Selesai Periode.";
@@ -1281,7 +1441,14 @@ export function renderAdminPage(container, ctx) {
       rerender();
       return;
     }
-    for (const ms of periodMilestones) {
+    const msRows = [
+      { key: "usulan", label: "1. Usulan", start: container.querySelector("#adm-ms-start-usulan")?.value || pSub.start || "", end: container.querySelector("#adm-ms-end-usulan")?.value || pSub.end || "" },
+      { key: "review_validasi", label: "2. Review & Validasi", start: container.querySelector("#adm-ms-start-review_validasi")?.value || pDesk.start || "", end: container.querySelector("#adm-ms-end-review_validasi")?.value || pCon.end || "" },
+      { key: "monev", label: "3. Monev", start: container.querySelector("#adm-ms-start-monev")?.value || pProg.start || "", end: container.querySelector("#adm-ms-end-monev")?.value || pMon.end || "" },
+      { key: "semhas_laporan", label: "4. Semhas & Laporan", start: container.querySelector("#adm-ms-start-semhas_laporan")?.value || pSem.start || "", end: container.querySelector("#adm-ms-end-semhas_laporan")?.value || pFin.end || "" },
+    ];
+    for (let i = 0; i < msRows.length; i += 1) {
+      const ms = msRows[i];
       if (ms.start && ms.end && ms.start > ms.end) {
         const msg = `Tanggal mulai pada "${ms.label}" tidak boleh lebih besar dari tanggal selesai.`;
         state.admScheduleFeedback = { ok: false, message: msg };
@@ -1289,9 +1456,19 @@ export function renderAdminPage(container, ctx) {
         rerender();
         return;
       }
+      if (i > 0 && msRows[i - 1].end && ms.start && ms.start <= msRows[i - 1].end) {
+        const msg = `Rentang tanggal "${ms.label}" tumpang tindih dengan "${msRows[i - 1].label}" (mulai harus setelah ${msRows[i - 1].end}).`;
+        state.admScheduleFeedback = { ok: false, message: msg };
+        onToast(msg, true);
+        rerender();
+        return;
+      }
+      syncMilestoneToPhases(ms.key, "start", ms.start);
+      syncMilestoneToPhases(ms.key, "end", ms.end);
     }
     const chosenMode = container.querySelector("#adm-sched-mode")?.value === "override" ? "override" : "auto";
     schedDraft.mode = chosenMode;
+    schedDraft.cycle_status = container.querySelector("#adm-cycle-status")?.value || schedDraft.cycle_status || "auto";
     const rawBlockYear = container.querySelector("#adm-output-block-year")?.value;
     if (rawBlockYear !== undefined && String(rawBlockYear).trim() !== "") {
       const parsedBy = Number(rawBlockYear);
@@ -3457,36 +3634,145 @@ function deliverPrintableHtmlWindowOrDownload(html, fallbackFilename, blockedMsg
   return false;
 }
 
-export function openPrintableStPenelitianWindow(sub, onToast, signerNidn = "") {
+const A4_PORTRAIT_PRINT_CSS = `
+  @page { size: A4 portrait; margin: 15mm 18mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Times New Roman", Times, serif;
+    color: #111827;
+    max-width: 210mm;
+    margin: 0 auto;
+    padding: 12mm 14mm;
+    line-height: 1.45;
+    font-size: 11.5pt;
+    background: #ffffff;
+  }
+  .kop { text-align: center; border-bottom: 3px double #111827; padding-bottom: 8px; margin-bottom: 14px; }
+  .kop h1 { font-size: 13.5pt; margin: 0; letter-spacing: 0.3px; }
+  .kop p { font-size: 10pt; margin: 2px 0; }
+  .title-block, .center { text-align: center; margin: 12px 0 16px; }
+  .title-block h2 { font-size: 13pt; margin: 0; text-decoration: underline; }
+  .title-block div { font-size: 11.5pt; margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; page-break-inside: avoid; break-inside: avoid; }
+  tr, td, th { page-break-inside: avoid; break-inside: avoid; }
+  table.meta { margin: 10px 0; }
+  table.meta td { padding: 3px 6px; vertical-align: top; font-size: 11.5pt; }
+  table.lamp { margin-top: 10px; }
+  table.lamp th, table.lamp td { border: 1px solid #334155; padding: 6px 8px; text-align: left; font-size: 10.5pt; }
+  table.lamp th { background: #f1f5f9; }
+  .ttd { width: 300px; margin-left: auto; margin-top: 22px; font-size: 11.5pt; page-break-inside: avoid; break-inside: avoid; }
+  .ttd-grid { display: flex; justify-content: space-between; gap: 24px; margin-top: 26px; font-size: 11.5pt; page-break-inside: avoid; break-inside: avoid; }
+  .ttd-box { width: 46%; page-break-inside: avoid; break-inside: avoid; }
+  .page-break { page-break-before: always; break-before: page; margin-top: 20px; }
+  @media print {
+    body { max-width: none; margin: 0; padding: 0; }
+    .no-print { display: none !important; }
+  }
+`;
+
+function resolveOfficialLetterMeta(sub = {}, overrideSched = null) {
+  const sched = overrideSched || loadCycleSchedule();
+  const periodId = String(sub?.period_id || sched?.period_id || "003").trim();
+  const academicYear = String(sub?.academic_year || sched?.academic_year || "2026/2027").trim();
+  return { periodId, academicYear };
+}
+
+function resolveLeaderIdentityForLetter(sub = {}) {
+  const leaderObj = sub?.leader && typeof sub.leader === "object" ? sub.leader : {};
+  const idRec = lookupLecturerIdentity(leaderObj) || lookupLecturerIdentity(leaderObj.name || sub?.leader_name || "");
+  const name = String(idRec?.display_name || leaderObj.name || sub?.leader_name || "-").trim() || "-";
+  const nidn = String(resolvePersonNidnOrNuptk(leaderObj) || idRec?.nidn || idRec?.nuptk || "").trim() || "-";
+  const prodi = String(idRec?.prodi || leaderObj.prodi || sub?.prodi || "-").trim() || "-";
+  return { name, nidn, prodi };
+}
+
+function formatCoLecturersWithId(sub = {}) {
+  const list = Array.isArray(sub?.co_lecturers) ? sub.co_lecturers : [];
+  if (list.length === 0) return "-";
+  const formatted = list
+    .map((m) => {
+      if (!m || typeof m !== "object") return "";
+      const idRec = lookupLecturerIdentity(m) || lookupLecturerIdentity(m.name || "");
+      const nm = String(idRec?.display_name || m.name || m.key || "").trim();
+      if (!nm) return "";
+      const idVal = String(resolvePersonNidnOrNuptk(m) || idRec?.nidn || idRec?.nuptk || "").trim();
+      const idTag = idRec?.nidn || m.nidn ? "NIDN" : idRec?.nuptk || m.nuptk ? "NUPTK" : "NIDN";
+      return idVal ? `${nm} (${idTag}: ${idVal})` : nm;
+    })
+    .filter(Boolean);
+  return formatted.length > 0 ? formatted.join("; ") : "-";
+}
+
+function formatStudentMembersWithNim(sub = {}) {
+  const list = Array.isArray(sub?.students) && sub.students.length > 0
+    ? sub.students
+    : Array.isArray(sub?.student_members)
+      ? sub.student_members
+      : [];
+  if (list.length === 0) return "-";
+  const formatted = list
+    .map((st) => {
+      if (!st || typeof st !== "object") return "";
+      const nm = String(st.name || "-").trim();
+      const nim = String(st.nim || "").trim();
+      return nim ? `${nm} (NIM: ${nim})` : nm;
+    })
+    .filter(Boolean);
+  return formatted.length > 0 ? formatted.join("; ") : "-";
+}
+
+function archiveOfficialLetterIfLocal({
+  letterType,
+  safeId,
+  submissionId = "",
+  html,
+  academicYear = "",
+  onToast,
+  archiveAsAdmin = false,
+}) {
+  if (!archiveAsAdmin || typeof globalThis.fetch !== "function") return;
+  syncWorkflowToLocalServer("/api/local/archive-official-letter", {
+    letter_type: letterType,
+    safe_id: safeId,
+    submission_id: submissionId,
+    academic_year: academicYear,
+    html_content: html,
+  })
+    .then((res) => {
+      if (res?.synced && res?.archived && typeof onToast === "function") {
+        const gdNote = res.gdrive_queued
+          ? " • Sinkronisasi Google Drive diantrekan."
+          : res.auto_gdrive_sync
+            ? " • Sinkronisasi Google Drive aktif."
+            : "";
+        onToast(`Arsip surat resmi tersimpan: ${res.archive_path}${gdNote}`);
+      }
+    })
+    .catch(() => {
+      // Ignore archive errors in static/offline mode
+    });
+}
+
+export function openPrintableStPenelitianWindow(sub, onToast, signerNidn = "", opts = {}) {
   const isPkm = String(sub.domain || "").toLowerCase() === "pkm";
   const jenisStr = isPkm ? "Pengabdian kepada Masyarakat" : "Penelitian";
-  const membersStr = (sub.co_lecturers || []).map((m) => m.name || m.key).filter(Boolean).join(", ") || "-";
-  const studentsStr = (sub.students || []).map((st) => `${st.name || "-"} (${st.nim || "-"})`).filter(Boolean).join(", ") || "-";
+  const leaderInfo = resolveLeaderIdentityForLetter(sub);
+  const membersStr = formatCoLecturersWithId(sub);
+  const studentsStr = formatStudentMembersWithNim(sub);
+  const { periodId, academicYear } = resolveOfficialLetterMeta(sub, opts?.schedule);
   const stNo = sub.st_number || "....../C.3/LP2M/ITB-ASIA/V/2026";
   const stDate = sub.st_date || new Date().toISOString().slice(0, 10);
-  const nidnText = String(signerNidn || "").trim() || "....................";
+  const nidnText = resolveKetuaLp2mNidn(signerNidn);
   const html = `<!doctype html>
 <html lang="id">
 <head>
 <meta charset="utf-8" />
 <title>Surat Tugas ${escHtml(jenisStr)} — ${escHtml(sub.submission_id)}</title>
-<style>
-  body { font-family: "Times New Roman", Times, serif; color: #111827; margin: 32px 42px; line-height: 1.5; font-size: 13pt; }
-  .kop { text-align: center; border-bottom: 3px double #111827; padding-bottom: 10px; margin-bottom: 16px; }
-  .kop h1 { font-size: 14pt; margin: 0; letter-spacing: 0.4px; }
-  .kop p { font-size: 10.5pt; margin: 2px 0; }
-  .title-block { text-align: center; margin: 14px 0 18px; }
-  .title-block h2 { font-size: 13.5pt; margin: 0; text-decoration: underline; }
-  .title-block div { font-size: 12pt; margin-top: 2px; }
-  table.meta { width: 100%; border-collapse: collapse; margin: 12px 0; }
-  table.meta td { padding: 4px 6px; vertical-align: top; font-size: 12pt; }
-  .ttd { width: 320px; margin-left: auto; margin-top: 28px; font-size: 12pt; }
-  @media print { .no-print { display: none; } }
-</style>
+<style>${A4_PORTRAIT_PRINT_CSS}</style>
 </head>
 <body>
-  <div class="no-print" style="margin-bottom:16px;font-family:sans-serif;">
-    <button type="button" onclick="window.print()" style="padding:8px 14px;font-weight:700;cursor:pointer;">Cetak / Simpan PDF Surat Tugas</button>
+  <div class="no-print" style="margin-bottom:14px;font-family:sans-serif;">
+    <button type="button" onclick="window.print()" style="padding:8px 14px;font-weight:700;cursor:pointer;">Cetak / Simpan PDF Surat Tugas (A4 Portrait)</button>
   </div>
   <div class="kop">
     <h1>LEMBAGA PENELITIAN DAN PENGABDIAN KEPADA MASYARAKAT (LP2M)</h1>
@@ -3496,6 +3782,7 @@ export function openPrintableStPenelitianWindow(sub, onToast, signerNidn = "") {
   <div class="title-block">
     <h2>SURAT TUGAS ${isPkm ? "PENGABDIAN KEPADA MASYARAKAT" : "PENELITIAN"}</h2>
     <div>Nomor: <b>${escHtml(stNo)}</b></div>
+    <div style="font-size:10.5pt;color:#334155;">ID Periode: ${escHtml(periodId)} &bull; TA ${escHtml(academicYear)}</div>
   </div>
   <p>Yang bertanda tangan di bawah ini:</p>
   <table class="meta">
@@ -3505,13 +3792,13 @@ export function openPrintableStPenelitianWindow(sub, onToast, signerNidn = "") {
   </table>
   <p>Menugaskan kepada Tim Pelaksana Hibah Internal MIRA ITB Asia Malang:</p>
   <table class="meta">
-    <tr><td width="210">Ketua Peneliti / Pelaksana</td><td width="16">:</td><td><b>${escHtml(sub.leader?.name || "-")}</b> (${escHtml(sub.leader?.prodi || "-")})</td></tr>
+    <tr><td width="210">Ketua Peneliti / Pelaksana</td><td width="16">:</td><td><b>${escHtml(leaderInfo.name)}</b> (NIDN: ${escHtml(leaderInfo.nidn)}, Prodi: ${escHtml(leaderInfo.prodi)})</td></tr>
     <tr><td>Anggota Peneliti / Pelaksana</td><td>:</td><td>${escHtml(membersStr)}</td></tr>
     <tr><td>Judul ${escHtml(jenisStr)}</td><td>:</td><td><b>${escHtml(sub.title || "-")}</b></td></tr>
     <tr><td>Skema &amp; Jenis Hibah</td><td>:</td><td>${escHtml(sub.scheme_name || sub.grant_call_code || "-")} (Internal)</td></tr>
     <tr><td>Sumber Dana</td><td>:</td><td>Internal PT (ITB Asia Malang)</td></tr>
     <tr><td>Anggaran Dana Disetujui</td><td>:</td><td><b>${escHtml(formatIdr(sub.approved_budget_idr || 0))}</b></td></tr>
-    <tr><td>Periode Pelaksanaan</td><td>:</td><td>1 Tahun (${escHtml(sub.implementation_year || 2026)})</td></tr>
+    <tr><td>Periode Pelaksanaan</td><td>:</td><td>1 Tahun (TA ${escHtml(academicYear)} &bull; ${escHtml(sub.implementation_year || 2026)})</td></tr>
     <tr><td>Mahasiswa Pembantu</td><td>:</td><td>${escHtml(studentsStr)}</td></tr>
   </table>
   <p>Demikian Surat Tugas ini dibuat untuk dilaksanakan dengan penuh tanggung jawab sesuai ketentuan LP2M ITB Asia Malang.</p>
@@ -3531,46 +3818,73 @@ export function openPrintableStPenelitianWindow(sub, onToast, signerNidn = "") {
     "Jendela cetak diblokir peramban; izinkan pop-up untuk mencetak Surat Tugas.",
     onToast
   );
+  archiveOfficialLetterIfLocal({
+    letterType: "st_hibah",
+    safeId: sub.submission_id || "MIRA",
+    submissionId: sub.submission_id || "",
+    html,
+    academicYear,
+    onToast,
+    archiveAsAdmin: Boolean(opts?.archiveAsAdmin),
+  });
 }
 
-export function openPrintableSkWindow(sub, onToast) {
+export function openPrintableSkWindow(sub, onToast, signerNidn = "", opts = {}) {
+  const isPkm = String(sub.domain || "").toLowerCase() === "pkm";
+  const jenisStr = isPkm ? "Pengabdian kepada Masyarakat" : "Penelitian";
+  const leaderInfo = resolveLeaderIdentityForLetter(sub);
+  const membersStr = formatCoLecturersWithId(sub);
+  const studentsStr = formatStudentMembersWithNim(sub);
+  const { periodId, academicYear } = resolveOfficialLetterMeta(sub, opts?.schedule);
+  const nidnText = resolveKetuaLp2mNidn(signerNidn);
+  const skNo = sub.sk_number || "Belum diterbitkan";
+  const skDate = sub.sk_date || new Date().toISOString().slice(0, 10);
   const t1Amt = Number(sub.t1_amount_idr || Math.round(Number(sub.approved_budget_idr || 0) * 0.7));
   const t2Amt = Number(sub.t2_amount_idr || Math.max(0, Number(sub.approved_budget_idr || 0) - t1Amt));
   const html = `<!doctype html>
 <html lang="id">
 <head>
 <meta charset="utf-8" />
-<title>SK & Ringkasan Kontrak Hibah — ${escHtml(sub.submission_id)}</title>
-<style>
-  body { font-family: "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif; color: #0f172a; margin: 28px; line-height: 1.5; }
-  h1, h2 { color: #1b3b6f; margin: 0 0 8px; }
-  .box { border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; }
-  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-  th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; font-size: 13px; }
-  th { background: #edf2fa; color: #1b3b6f; }
-  @media print { .no-print { display: none; } }
-</style>
+<title>SK Penetapan Hibah — ${escHtml(sub.submission_id)}</title>
+<style>${A4_PORTRAIT_PRINT_CSS}</style>
 </head>
 <body>
-  <div class="no-print" style="margin-bottom:14px;">
-    <button type="button" onclick="window.print()" style="padding:8px 14px;font-weight:700;cursor:pointer;">Cetak / Simpan PDF</button>
+  <div class="no-print" style="margin-bottom:14px;font-family:sans-serif;">
+    <button type="button" onclick="window.print()" style="padding:8px 14px;font-weight:700;cursor:pointer;">Cetak / Simpan PDF SK Hibah (A4 Portrait)</button>
   </div>
-  <h1>RINGKASAN PENETAPAN SK, KONTRAK, SURAT TUGAS &amp; PENCAIRAN HIBAH MIRA</h1>
-  <p>LP2M Institut Teknologi dan Bisnis Asia Malang &bull; Kode Usulan: <b>${escHtml(sub.submission_id)}</b></p>
-  <div class="box">
-    <table>
-      <tbody>
-        <tr><th width="220">Judul Kegiatan</th><td><b>${escHtml(sub.title || "-")}</b></td></tr>
-        <tr><th>Ketua Pengusul</th><td>${escHtml(sub.leader?.name || "-")} (${escHtml(sub.leader?.prodi || "-")})</td></tr>
-        <tr><th>Skema &amp; Bidang</th><td>${escHtml(sub.scheme_name || sub.grant_call_code || "-")} (${sub.domain === "pkm" ? "PkM" : "Penelitian"})</td></tr>
-        <tr><th>Nomor SK Hibah</th><td><b>${escHtml(sub.sk_number || "Belum diterbitkan")}</b> (${escHtml(sub.sk_date || "-")})</td></tr>
-        <tr><th>Nomor Kontrak Hibah</th><td><b>${escHtml(sub.contract_number || "Belum diterbitkan")}</b></td></tr>
-        <tr><th>Nomor Surat Tugas (ST)</th><td><b>${escHtml(sub.st_number || "Belum diterbitkan")}</b> (${escHtml(sub.st_date || "-")})</td></tr>
-        <tr><th>Pagu Disetujui WR I</th><td><b>${escHtml(formatIdr(sub.approved_budget_idr || 0))}</b> (Usulan awal: ${escHtml(formatIdr(sub.total_rab_idr || 0))})</td></tr>
-        <tr><th>Termin 1 (70%)</th><td>${escHtml(formatIdr(t1Amt))} &mdash; Status: <b>${sub.t1_status === "disbursed" ? "Sudah Cair" : "Menunggu"}</b> ${sub.t1_transfer_date ? `(${escHtml(sub.t1_transfer_date)})` : ""}</td></tr>
-        <tr><th>Termin 2 (30%)</th><td>${escHtml(formatIdr(t2Amt))} &mdash; Status: <b>${sub.t2_status === "disbursed" ? "Sudah Cair" : "Menunggu"}</b> ${sub.t2_transfer_date ? `(${escHtml(sub.t2_transfer_date)})` : ""}</td></tr>
-      </tbody>
-    </table>
+  <div class="kop">
+    <h1>LEMBAGA PENELITIAN DAN PENGABDIAN KEPADA MASYARAKAT (LP2M)</h1>
+    <h1>INSTITUT TEKNOLOGI DAN BISNIS ASIA MALANG</h1>
+    <p>Jl. Soekarno Hatta No. 1A Malang &bull; Laman: lp2m.asia.ac.id</p>
+  </div>
+  <div class="title-block">
+    <h2>SURAT KEPUTUSAN PENETAPAN HIBAH ${isPkm ? "PENGABDIAN KEPADA MASYARAKAT" : "PENELITIAN"} INTERNAL</h2>
+    <div>Nomor SK: <b>${escHtml(skNo)}</b></div>
+    <div style="font-size:10.5pt;color:#334155;">Kode Usulan: ${escHtml(sub.submission_id)} &bull; ID Periode: ${escHtml(periodId)} &bull; TA ${escHtml(academicYear)}</div>
+  </div>
+  <p>Ketua LP2M Institut Teknologi dan Bisnis Asia Malang menetapkan penerima pendanaan Hibah Internal MIRA sebagai berikut:</p>
+  <table class="lamp">
+    <tbody>
+      <tr><th width="210">Judul Kegiatan</th><td><b>${escHtml(sub.title || "-")}</b></td></tr>
+      <tr><th>Ketua Pengusul</th><td><b>${escHtml(leaderInfo.name)}</b> (NIDN: ${escHtml(leaderInfo.nidn)}, Prodi: ${escHtml(leaderInfo.prodi)})</td></tr>
+      <tr><th>Anggota Dosen</th><td>${escHtml(membersStr)}</td></tr>
+      <tr><th>Anggota Mahasiswa</th><td>${escHtml(studentsStr)}</td></tr>
+      <tr><th>Skema &amp; Bidang</th><td>${escHtml(sub.scheme_name || sub.grant_call_code || "-")} (${escHtml(jenisStr)})</td></tr>
+      <tr><th>Nomor SK Hibah</th><td><b>${escHtml(skNo)}</b> (${escHtml(sub.sk_date || "-")})</td></tr>
+      <tr><th>Nomor Kontrak Hibah</th><td><b>${escHtml(sub.contract_number || "Belum diterbitkan")}</b></td></tr>
+      <tr><th>Nomor Surat Tugas (ST)</th><td><b>${escHtml(sub.st_number || "Belum diterbitkan")}</b> (${escHtml(sub.st_date || "-")})</td></tr>
+      <tr><th>Pagu Disetujui WR I</th><td><b>${escHtml(formatIdr(sub.approved_budget_idr || 0))}</b> (Usulan awal: ${escHtml(formatIdr(sub.total_rab_idr || 0))})</td></tr>
+      <tr><th>Termin 1 (70%)</th><td>${escHtml(formatIdr(t1Amt))} &mdash; Status: <b>${sub.t1_status === "disbursed" ? "Sudah Cair" : "Menunggu"}</b> ${sub.t1_transfer_date ? `(${escHtml(sub.t1_transfer_date)})` : ""}</td></tr>
+      <tr><th>Termin 2 (30%)</th><td>${escHtml(formatIdr(t2Amt))} &mdash; Status: <b>${sub.t2_status === "disbursed" ? "Sudah Cair" : "Menunggu"}</b> ${sub.t2_transfer_date ? `(${escHtml(sub.t2_transfer_date)})` : ""}</td></tr>
+    </tbody>
+  </table>
+  <div class="ttd">
+    <div>Ditetapkan di: Malang</div>
+    <div>Pada tanggal: ${escHtml(skDate)}</div>
+    <div>Ketua LP2M ITB Asia Malang,</div>
+    <div style="height:64px;"></div>
+    <div><b><u>Philip Faster Eka Adipraja, S.Pd., M.Kom., Ph.D</u></b></div>
+    <div>NIDN. ${escHtml(nidnText)}</div>
   </div>
 </body>
 </html>`;
@@ -3581,9 +3895,18 @@ export function openPrintableSkWindow(sub, onToast) {
     "Jendela cetak diblokir peramban; izinkan pop-up untuk mencetak SK/Kontrak.",
     onToast
   );
+  archiveOfficialLetterIfLocal({
+    letterType: "sk_hibah",
+    safeId: sub.submission_id || "MIRA",
+    submissionId: sub.submission_id || "",
+    html,
+    academicYear,
+    onToast,
+    archiveAsAdmin: Boolean(opts?.archiveAsAdmin),
+  });
 }
 
-export function openPrintableContractWindow(sub, onToast, signerNidn = "") {
+export function openPrintableContractWindow(sub, onToast, signerNidn = "", opts = {}) {
   const isPkm = String(sub.domain || "").toLowerCase() === "pkm";
   const jenisStr = isPkm ? "Pengabdian kepada Masyarakat" : "Penelitian";
   const contractNo = sub.contract_number || "....../K.3/LP2M/ITB-ASIA/V/2026";
@@ -3591,30 +3914,21 @@ export function openPrintableContractWindow(sub, onToast, signerNidn = "") {
   const appBudget = Number(sub.approved_budget_idr || 0);
   const t1Amt = Number(sub.t1_amount_idr || Math.round(appBudget * 0.7));
   const t2Amt = Number(sub.t2_amount_idr || Math.max(0, appBudget - t1Amt));
-  const membersStr = (sub.co_lecturers || []).map((m) => m.name || m.key).filter(Boolean).join(", ") || "-";
-  const nidnText = String(signerNidn || "").trim() || "....................";
+  const leaderInfo = resolveLeaderIdentityForLetter(sub);
+  const membersStr = formatCoLecturersWithId(sub);
+  const studentsStr = formatStudentMembersWithNim(sub);
+  const { periodId, academicYear } = resolveOfficialLetterMeta(sub, opts?.schedule);
+  const nidnText = resolveKetuaLp2mNidn(signerNidn);
   const html = `<!doctype html>
 <html lang="id">
 <head>
 <meta charset="utf-8" />
 <title>Kontrak ${escHtml(jenisStr)} — ${escHtml(sub.submission_id)}</title>
-<style>
-  body { font-family: "Times New Roman", Times, serif; color: #111827; margin: 32px 42px; line-height: 1.5; font-size: 12.5pt; }
-  .kop { text-align: center; border-bottom: 3px double #111827; padding-bottom: 10px; margin-bottom: 16px; }
-  .kop h1 { font-size: 14pt; margin: 0; letter-spacing: 0.4px; }
-  .kop p { font-size: 10.5pt; margin: 2px 0; }
-  .title-block { text-align: center; margin: 14px 0 18px; }
-  .title-block h2 { font-size: 13pt; margin: 0; text-decoration: underline; }
-  table.meta { width: 100%; border-collapse: collapse; margin: 10px 0; }
-  table.meta td { padding: 4px 6px; vertical-align: top; font-size: 12pt; }
-  .ttd-grid { display: flex; justify-content: space-between; gap: 24px; margin-top: 32px; font-size: 12pt; }
-  .ttd-box { width: 46%; }
-  @media print { .no-print { display: none; } }
-</style>
+<style>${A4_PORTRAIT_PRINT_CSS}</style>
 </head>
 <body>
-  <div class="no-print" style="margin-bottom:16px;font-family:sans-serif;">
-    <button type="button" onclick="window.print()" style="padding:8px 14px;font-weight:700;cursor:pointer;">Cetak / Simpan PDF Kontrak ${escHtml(jenisStr)}</button>
+  <div class="no-print" style="margin-bottom:14px;font-family:sans-serif;">
+    <button type="button" onclick="window.print()" style="padding:8px 14px;font-weight:700;cursor:pointer;">Cetak / Simpan PDF Kontrak ${escHtml(jenisStr)} (A4 Portrait)</button>
   </div>
   <div class="kop">
     <h1>LEMBAGA PENELITIAN DAN PENGABDIAN KEPADA MASYARAKAT (LP2M)</h1>
@@ -3624,13 +3938,18 @@ export function openPrintableContractWindow(sub, onToast, signerNidn = "") {
   <div class="title-block">
     <h2>SURAT PERJANJIAN PELAKSANAAN HIBAH ${isPkm ? "PENGABDIAN KEPADA MASYARAKAT" : "PENELITIAN"} INTERNAL</h2>
     <div>Nomor Kontrak: <b>${escHtml(contractNo)}</b></div>
-    <div style="font-size:11pt;color:#334155;">Nomor SK Penetapan: ${escHtml(sub.sk_number || "-")} &bull; Tanggal: ${escHtml(contractDate)}</div>
+    <div style="font-size:10.5pt;color:#334155;">Nomor SK Penetapan: ${escHtml(sub.sk_number || "-")} &bull; ID Periode: ${escHtml(periodId)} &bull; TA ${escHtml(academicYear)} &bull; Tanggal: ${escHtml(contractDate)}</div>
   </div>
   <p>Pada hari ini tanggal <b>${escHtml(contractDate)}</b>, bertempat di LP2M Institut Teknologi dan Bisnis Asia Malang, dibuat perjanjian pelaksanaan hibah internal antara:</p>
   <table class="meta">
-    <tr><td width="180">PIHAK PERTAMA</td><td width="16">:</td><td><b>Philip Faster Eka Adipraja, S.Pd., M.Kom., Ph.D</b> (Ketua LP2M ITB Asia Malang, NIDN ${escHtml(nidnText)})</td></tr>
-    <tr><td>PIHAK KEDUA (Ketua)</td><td>:</td><td><b>${escHtml(sub.leader?.name || "-")}</b> (${escHtml(sub.leader?.prodi || "-")})</td></tr>
+    <tr><td width="190">PIHAK PERTAMA</td><td width="16">:</td><td><b>Philip Faster Eka Adipraja, S.Pd., M.Kom., Ph.D</b></td></tr>
+    <tr><td>Jabatan</td><td>:</td><td>Ketua LP2M ITB Asia Malang</td></tr>
+    <tr><td>NIDN</td><td>:</td><td>${escHtml(nidnText)}</td></tr>
+    <tr><td>PIHAK KEDUA (Ketua)</td><td>:</td><td><b>${escHtml(leaderInfo.name)}</b></td></tr>
+    <tr><td>NIDN</td><td>:</td><td>${escHtml(leaderInfo.nidn)}</td></tr>
+    <tr><td>Program Studi</td><td>:</td><td>${escHtml(leaderInfo.prodi)}</td></tr>
     <tr><td>Anggota Tim</td><td>:</td><td>${escHtml(membersStr)}</td></tr>
+    <tr><td>Anggota Mahasiswa</td><td>:</td><td>${escHtml(studentsStr)}</td></tr>
     <tr><td>Judul Kegiatan</td><td>:</td><td><b>${escHtml(sub.title || "-")}</b></td></tr>
     <tr><td>Skema &amp; Bidang</td><td>:</td><td>${escHtml(sub.scheme_name || sub.grant_call_code || "-")} (${escHtml(jenisStr)})</td></tr>
     <tr><td>Nilai Kontrak Disetujui</td><td>:</td><td><b>${escHtml(formatIdr(appBudget))}</b></td></tr>
@@ -3647,7 +3966,7 @@ export function openPrintableContractWindow(sub, onToast, signerNidn = "") {
     <div class="ttd-box">
       <div>PIHAK KEDUA,<br/>Ketua Pelaksana Hibah</div>
       <div style="height:64px;"></div>
-      <div><b><u>${escHtml(sub.leader?.name || "-")}</u></b><br/>${escHtml(sub.leader?.prodi || "-")}</div>
+      <div><b><u>${escHtml(leaderInfo.name)}</u></b><br/>NIDN. ${escHtml(leaderInfo.nidn)}</div>
     </div>
   </div>
 </body>
@@ -3659,6 +3978,15 @@ export function openPrintableContractWindow(sub, onToast, signerNidn = "") {
     "Jendela cetak diblokir peramban; izinkan pop-up untuk mencetak Kontrak Penelitian.",
     onToast
   );
+  archiveOfficialLetterIfLocal({
+    letterType: "kontrak_hibah",
+    safeId: sub.submission_id || "MIRA",
+    submissionId: sub.submission_id || "",
+    html,
+    academicYear,
+    onToast,
+    archiveAsAdmin: Boolean(opts?.archiveAsAdmin),
+  });
 }
 
 export function renderAdminValidationDisbursement(container, ctx) {
@@ -4025,7 +4353,12 @@ export function renderAdminValidationDisbursement(container, ctx) {
     btn.addEventListener("click", () => {
       const sid = btn.getAttribute("data-adm-print-sk");
       const target = decidedSubs.find((s) => s.submission_id === sid);
-      if (target) openPrintableSkWindow(target, onToast);
+      if (target) {
+        openPrintableSkWindow(target, onToast, state.admSignerNidn || "", {
+          archiveAsAdmin: true,
+          schedule: loadCycleSchedule(catalog),
+        });
+      }
     });
   });
 
@@ -4033,7 +4366,12 @@ export function renderAdminValidationDisbursement(container, ctx) {
     btn.addEventListener("click", () => {
       const sid = btn.getAttribute("data-adm-print-st");
       const target = decidedSubs.find((s) => s.submission_id === sid);
-      if (target) openPrintableStPenelitianWindow(target, onToast, state.admSignerNidn || "");
+      if (target) {
+        openPrintableStPenelitianWindow(target, onToast, state.admSignerNidn || "", {
+          archiveAsAdmin: true,
+          schedule: loadCycleSchedule(catalog),
+        });
+      }
     });
   });
 
@@ -4041,7 +4379,12 @@ export function renderAdminValidationDisbursement(container, ctx) {
     btn.addEventListener("click", () => {
       const sid = btn.getAttribute("data-adm-print-contract");
       const target = decidedSubs.find((s) => s.submission_id === sid);
-      if (target) openPrintableContractWindow(target, onToast, state.admSignerNidn || "");
+      if (target) {
+        openPrintableContractWindow(target, onToast, state.admSignerNidn || "", {
+          archiveAsAdmin: true,
+          schedule: loadCycleSchedule(catalog),
+        });
+      }
     });
   });
 
@@ -4156,32 +4499,34 @@ export function renderAdminValidationDisbursement(container, ctx) {
   });
 }
 
-function openPrintableReviewerSkWindow({ stageLabel, decree, reviewersList, focusAreas, signerNidn = "", onToast }) {
+export function openPrintableReviewerSkWindow({
+  stageLabel = "Penilaian",
+  stageKey = "proposal",
+  decree = {},
+  reviewersList = [],
+  focusAreas = {},
+  signerNidn = "",
+  periodId = "",
+  academicYear = "",
+  onToast,
+  archiveAsAdmin = false,
+} = {}) {
   const skNo = decree?.sk_number || "....../E.1/LP2M/ITB-ASIA/V/2026";
   const skDate = decree?.sk_date || new Date().toISOString().slice(0, 10);
-  const nidnText = String(signerNidn || "").trim() || "....................";
+  const sched = loadCycleSchedule();
+  const effPeriodId = String(periodId || sched?.period_id || "003").trim();
+  const effAcadYear = String(academicYear || sched?.academic_year || "2026/2027").trim();
+  const nidnText = resolveKetuaLp2mNidn(signerNidn);
   const html = `<!doctype html>
 <html lang="id">
 <head>
 <meta charset="utf-8" />
 <title>SK Reviewer ${escHtml(stageLabel)} — ${escHtml(skNo)}</title>
-<style>
-  body { font-family: "Times New Roman", Times, serif; color: #111827; margin: 32px 42px; line-height: 1.45; font-size: 12pt; }
-  .kop { text-align: center; border-bottom: 3px double #111827; padding-bottom: 8px; margin-bottom: 14px; }
-  .kop h1 { font-size: 13.5pt; margin: 0; }
-  .kop p { font-size: 10pt; margin: 2px 0; }
-  .center { text-align: center; }
-  .ttd { width: 320px; margin-left: auto; margin-top: 24px; }
-  table.lamp { width: 100%; border-collapse: collapse; margin-top: 12px; }
-  table.lamp th, table.lamp td { border: 1px solid #334155; padding: 6px 8px; text-align: left; font-size: 11pt; }
-  table.lamp th { background: #f1f5f9; }
-  .page-break { page-break-before: always; margin-top: 28px; }
-  @media print { .no-print { display: none; } }
-</style>
+<style>${A4_PORTRAIT_PRINT_CSS}</style>
 </head>
 <body>
   <div class="no-print" style="margin-bottom:14px;font-family:sans-serif;">
-    <button type="button" onclick="window.print()" style="padding:8px 14px;font-weight:700;cursor:pointer;">Cetak / Simpan PDF SK Reviewer (2 Halaman)</button>
+    <button type="button" onclick="window.print()" style="padding:8px 14px;font-weight:700;cursor:pointer;">Cetak / Simpan PDF SK Reviewer (2 Halaman A4 Portrait)</button>
   </div>
   <div class="kop">
     <h1>LEMBAGA PENELITIAN DAN PENGABDIAN KEPADA MASYARAKAT (LP2M)</h1>
@@ -4191,13 +4536,14 @@ function openPrintableReviewerSkWindow({ stageLabel, decree, reviewersList, focu
   <div class="center" style="margin-bottom:14px;">
     <b>KEPUTUSAN KETUA LP2M INSTITUT TEKNOLOGI DAN BISNIS ASIA MALANG</b><br/>
     <b>NOMOR: ${escHtml(skNo)}</b><br/>
+    <span style="font-size:10.5pt;color:#334155;">ID Periode: <b>${escHtml(effPeriodId)}</b> &bull; Periode TA: <b>${escHtml(effAcadYear)}</b></span><br/>
     <span>TENTANG</span><br/>
     <b>PENETAPAN TIM REVIEWER HIBAH INTERNAL TAHAP ${escHtml(stageLabel.toUpperCase())}</b>
   </div>
-  <p><b>Menimbang:</b> Bahwa untuk menjamin mutu pelaksanaan hibah internal penelitian dan pengabdian kepada masyarakat di lingkungan ITB Asia Malang pada tahap ${escHtml(stageLabel)}, perlu ditetapkan Tim Reviewer melalui Surat Keputusan Ketua LP2M.</p>
+  <p><b>Menimbang:</b> Bahwa untuk menjamin mutu pelaksanaan hibah internal penelitian dan pengabdian kepada masyarakat di lingkungan ITB Asia Malang pada Periode TA ${escHtml(effAcadYear)} (ID Periode ${escHtml(effPeriodId)}) tahap ${escHtml(stageLabel)}, perlu ditetapkan Tim Reviewer melalui Surat Keputusan Ketua LP2M.</p>
   <p><b>Mengingat:</b> Statuta ITB Asia Malang, Renstra Penelitian dan PkM ITB Asia Malang 2025–2040, serta Panduan Hibah Internal MIRA LP2M.</p>
   <div class="center" style="margin:10px 0;"><b>MEMUTUSKAN</b></div>
-  <p><b>Kesatu:</b> Menetapkan nama-nama dosen sebagaimana tercantum pada Lampiran Surat Keputusan ini sebagai Tim Reviewer Tahap ${escHtml(stageLabel)}.</p>
+  <p><b>Kesatu:</b> Menetapkan nama-nama dosen sebagaimana tercantum pada Lampiran Surat Keputusan ini sebagai Tim Reviewer Tahap ${escHtml(stageLabel)} Periode TA ${escHtml(effAcadYear)}.</p>
   <p><b>Kedua:</b> Tim Reviewer bertugas melaksanakan penilaian objektif secara daring/luring menggunakan borang resmi MIRA serta menyampaikan catatan konstruktif kepada LP2M.</p>
   <p><b>Ketiga:</b> Keputusan ini berlaku sejak tanggal ditetapkan.</p>
   <div class="ttd">
@@ -4213,23 +4559,27 @@ function openPrintableReviewerSkWindow({ stageLabel, decree, reviewersList, focu
     <div style="margin-bottom:10px;">
       <b>LAMPIRAN KEPUTUSAN KETUA LP2M ITB ASIA MALANG</b><br/>
       Nomor: <b>${escHtml(skNo)}</b> &bull; Tanggal: <b>${escHtml(skDate)}</b><br/>
-      Daftar Reviewer Tahap ${escHtml(stageLabel)}
+      ID Periode: <b>${escHtml(effPeriodId)}</b> &bull; Periode TA: <b>${escHtml(effAcadYear)}</b> &bull; Daftar Reviewer Tahap ${escHtml(stageLabel)}
     </div>
     <table class="lamp">
-      <thead><tr><th width="40">No</th><th>Nama Reviewer</th><th>Program Studi / Fakultas</th><th>Bidang Fokus</th></tr></thead>
+      <thead><tr><th width="36">No</th><th>Nama Reviewer</th><th width="130">NIDN / NUPTK</th><th>Program Studi / Fakultas</th><th>Bidang Fokus</th></tr></thead>
       <tbody>
         ${
           reviewersList.length === 0
-            ? `<tr><td colspan="4">Belum ada reviewer dipilih pada SK ini.</td></tr>`
+            ? `<tr><td colspan="5">Belum ada reviewer dipilih pada SK ini.</td></tr>`
             : reviewersList
-                .map(
-                  (r, i) => `<tr>
+                .map((r, i) => {
+                  const idRec = lookupLecturerIdentity(r);
+                  const revId = resolvePersonNidnOrNuptk(r) || idRec?.nidn || idRec?.nuptk || "-";
+                  const revProdi = idRec?.prodi || r.prodi || "-";
+                  return `<tr>
                     <td>${i + 1}</td>
-                    <td><b>${escHtml(r.name)}</b></td>
-                    <td>${escHtml(r.prodi || "-")} (${escHtml(r.fakultas || "-")})</td>
+                    <td><b>${escHtml(idRec?.display_name || r.name)}</b></td>
+                    <td>${escHtml(revId)}</td>
+                    <td>${escHtml(revProdi)} (${escHtml(r.fakultas || "-")})</td>
                     <td>${escHtml(focusAreas?.[r.key] || r.focus_area || resolveLecturerClusterClient(r))}</td>
-                  </tr>`
-                )
+                  </tr>`;
+                })
                 .join("")
         }
       </tbody>
@@ -4237,47 +4587,53 @@ function openPrintableReviewerSkWindow({ stageLabel, decree, reviewersList, focu
   </div>
 </body>
 </html>`;
-  if (typeof globalThis.open === "function") {
-    const win = globalThis.open("", "_blank");
-    if (win) {
-      win.document.write(html);
-      win.document.close();
-      return;
-    }
-  }
-  onToast?.("Jendela cetak diblokir peramban; izinkan pop-up untuk mencetak SK Reviewer.", true);
+  deliverPrintableHtmlWindowOrDownload(
+    html,
+    `SK_Reviewer_${stageKey}_${effPeriodId}.html`,
+    "Jendela cetak diblokir peramban; izinkan pop-up untuk mencetak SK Reviewer.",
+    onToast
+  );
+  archiveOfficialLetterIfLocal({
+    letterType: "sk_reviewer",
+    safeId: `${stageKey}_${effPeriodId}`,
+    html,
+    academicYear: effAcadYear,
+    onToast,
+    archiveAsAdmin,
+  });
 }
 
-function openPrintableReviewerStWindow({ stageLabel, decree, reviewersList, focusAreas, signerNidn = "", onToast }) {
+export function openPrintableReviewerStWindow({
+  stageLabel = "Penilaian",
+  stageKey = "proposal",
+  decree = {},
+  reviewersList = [],
+  focusAreas = {},
+  signerNidn = "",
+  periodId = "",
+  academicYear = "",
+  onToast,
+  archiveAsAdmin = false,
+} = {}) {
   const stNo = decree?.st_number || "....../C.2/LP2M/ITB-ASIA/IV/2026";
   const stDate = decree?.st_date || new Date().toISOString().slice(0, 10);
   const stTime = decree?.activity_time || decree?.st_time || "08.00 WIB - Selesai";
   const stMode = decree?.execution_mode || decree?.st_mode || "Online";
   const stLoc = decree?.scheme_note || decree?.st_location || "Zoom Meeting / Ruang LP2M ITB Asia Malang";
-  const nidnText = String(signerNidn || "").trim() || "....................";
+  const sched = loadCycleSchedule();
+  const effPeriodId = String(periodId || sched?.period_id || "003").trim();
+  const effAcadYear = String(academicYear || sched?.academic_year || "2026/2027").trim();
+  const nidnText = resolveKetuaLp2mNidn(signerNidn);
   const html = `<!doctype html>
 <html lang="id">
 <head>
 <meta charset="utf-8" />
 <title>Surat Tugas Reviewer ${escHtml(stageLabel)} — ${escHtml(stNo)}</title>
-<style>
-  body { font-family: "Times New Roman", Times, serif; color: #111827; margin: 32px 42px; line-height: 1.45; font-size: 12pt; }
-  .kop { text-align: center; border-bottom: 3px double #111827; padding-bottom: 8px; margin-bottom: 14px; }
-  .kop h1 { font-size: 13.5pt; margin: 0; }
-  .kop p { font-size: 10pt; margin: 2px 0; }
-  .center { text-align: center; }
-  table.meta { width: 100%; border-collapse: collapse; margin: 10px 0; }
-  table.meta td { padding: 4px 6px; vertical-align: top; }
-  table.lamp { width: 100%; border-collapse: collapse; margin-top: 10px; }
-  table.lamp th, table.lamp td { border: 1px solid #334155; padding: 6px 8px; text-align: left; font-size: 11pt; }
-  table.lamp th { background: #f1f5f9; }
-  .ttd { width: 320px; margin-left: auto; margin-top: 24px; }
-  @media print { .no-print { display: none; } }
-</style>
+<style>${A4_PORTRAIT_PRINT_CSS}</style>
 </head>
 <body>
   <div class="no-print" style="margin-bottom:14px;font-family:sans-serif;">
-    <button type="button" onclick="window.print()" style="padding:8px 14px;font-weight:700;cursor:pointer;">Cetak / Simpan PDF Surat Tugas Reviewer</button>
+    <button type="button" onclick="window.print()" style="padding:8px 14px;font-weight:700;cursor:pointer;">Cetak / Simpan PDF Surat Tugas Reviewer (A4 Portrait)</button>
   </div>
   <div class="kop">
     <h1>LEMBAGA PENELITIAN DAN PENGABDIAN KEPADA MASYARAKAT (LP2M)</h1>
@@ -4287,29 +4643,35 @@ function openPrintableReviewerStWindow({ stageLabel, decree, reviewersList, focu
   <div class="center" style="margin-bottom:14px;">
     <h2 style="margin:0;text-decoration:underline;font-size:13pt;">SURAT TUGAS REVIEWER</h2>
     <div>Nomor: <b>${escHtml(stNo)}</b></div>
+    <div style="font-size:10.5pt;color:#334155;">ID Periode: <b>${escHtml(effPeriodId)}</b> &bull; Periode TA: <b>${escHtml(effAcadYear)}</b></div>
   </div>
   <p>Ketua LP2M ITB Asia Malang menugaskan kepada dosen-dosen Reviewer di bawah ini untuk melaksanakan evaluasi/penilaian hibah internal pada:</p>
   <table class="meta">
-    <tr><td width="180">Proses Penilaian</td><td width="16">:</td><td><b>Tahap ${escHtml(stageLabel)}</b></td></tr>
+    <tr><td width="180">ID Periode / TA</td><td width="16">:</td><td><b>${escHtml(effPeriodId)}</b> / TA ${escHtml(effAcadYear)}</td></tr>
+    <tr><td>Proses Penilaian</td><td>:</td><td><b>Tahap ${escHtml(stageLabel)}</b></td></tr>
     <tr><td>Tanggal Pelaksanaan</td><td>:</td><td>${escHtml(stDate)}</td></tr>
     <tr><td>Waktu</td><td>:</td><td>${escHtml(stTime)}</td></tr>
     <tr><td>Mode / Tempat</td><td>:</td><td>${escHtml(stMode)} (${escHtml(stLoc)})</td></tr>
   </table>
   <table class="lamp">
-    <thead><tr><th width="40">No</th><th>Nama Reviewer</th><th>Program Studi</th><th>Bidang Fokus</th></tr></thead>
+    <thead><tr><th width="36">No</th><th>Nama Reviewer</th><th width="130">NIDN / NUPTK</th><th>Program Studi</th><th>Bidang Fokus</th></tr></thead>
     <tbody>
       ${
         reviewersList.length === 0
-          ? `<tr><td colspan="4">Belum ada reviewer dipilih.</td></tr>`
+          ? `<tr><td colspan="5">Belum ada reviewer dipilih.</td></tr>`
           : reviewersList
-              .map(
-                (r, i) => `<tr>
+              .map((r, i) => {
+                const idRec = lookupLecturerIdentity(r);
+                const revId = resolvePersonNidnOrNuptk(r) || idRec?.nidn || idRec?.nuptk || "-";
+                const revProdi = idRec?.prodi || r.prodi || "-";
+                return `<tr>
                   <td>${i + 1}</td>
-                  <td><b>${escHtml(r.name)}</b></td>
-                  <td>${escHtml(r.prodi || "-")}</td>
+                  <td><b>${escHtml(idRec?.display_name || r.name)}</b></td>
+                  <td>${escHtml(revId)}</td>
+                  <td>${escHtml(revProdi)}</td>
                   <td>${escHtml(focusAreas?.[r.key] || r.focus_area || resolveLecturerClusterClient(r))}</td>
-                </tr>`
-              )
+                </tr>`;
+              })
               .join("")
       }
     </tbody>
@@ -4324,15 +4686,20 @@ function openPrintableReviewerStWindow({ stageLabel, decree, reviewersList, focu
   </div>
 </body>
 </html>`;
-  if (typeof globalThis.open === "function") {
-    const win = globalThis.open("", "_blank");
-    if (win) {
-      win.document.write(html);
-      win.document.close();
-      return;
-    }
-  }
-  onToast?.("Jendela cetak diblokir peramban; izinkan pop-up untuk mencetak Surat Tugas Reviewer.", true);
+  deliverPrintableHtmlWindowOrDownload(
+    html,
+    `ST_Reviewer_${stageKey}_${effPeriodId}.html`,
+    "Jendela cetak diblokir peramban; izinkan pop-up untuk mencetak Surat Tugas Reviewer.",
+    onToast
+  );
+  archiveOfficialLetterIfLocal({
+    letterType: "st_reviewer",
+    safeId: `${stageKey}_${effPeriodId}`,
+    html,
+    academicYear: effAcadYear,
+    onToast,
+    archiveAsAdmin,
+  });
 }
 
 export function renderAdminReviewerManager(container, ctx) {
@@ -4718,24 +5085,34 @@ export function renderAdminReviewerManager(container, ctx) {
   };
 
   container.querySelector("#btn-rm-print-sk")?.addEventListener("click", () => {
+    const sched = loadCycleSchedule(catalog);
     openPrintableReviewerSkWindow({
       stageLabel: activeStageLabel,
+      stageKey: activeDecStage,
       decree: activeDecree,
       reviewersList: resolveSelectedDecreeReviewers(),
       focusAreas: decreesDraft.reviewer_focus,
       signerNidn: state.admSignerNidn || "",
+      periodId: sched.period_id || "003",
+      academicYear: sched.academic_year || "2026/2027",
       onToast,
+      archiveAsAdmin: true,
     });
   });
 
   container.querySelector("#btn-rm-print-st")?.addEventListener("click", () => {
+    const sched = loadCycleSchedule(catalog);
     openPrintableReviewerStWindow({
       stageLabel: activeStageLabel,
+      stageKey: activeDecStage,
       decree: activeDecree,
       reviewersList: resolveSelectedDecreeReviewers(),
       focusAreas: decreesDraft.reviewer_focus,
       signerNidn: state.admSignerNidn || "",
+      periodId: sched.period_id || "003",
+      academicYear: sched.academic_year || "2026/2027",
       onToast,
+      archiveAsAdmin: true,
     });
   });
 

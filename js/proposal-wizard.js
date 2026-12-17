@@ -2104,23 +2104,29 @@ export function renderProposalPage(container, ctx) {
   );
 
   const lockedBannerHtml = `
-    <div class="card">
-      <div class="card-header">
-        <div>
-          <h2 class="card-title">${svgIcon("lock")} Penerimaan Usulan Hibah Baru (${escHtml(lockInfo.reasonBadge)})</h2>
-          <p class="card-subtitle">${escHtml(gates.scheduleSummary)}</p>
-        </div>
-        <span class="badge badge-gold">${svgIcon("lock")} ${escHtml(lockInfo.reasonBadge)}</span>
+    ${renderTimelineWidgetHtml({
+      idPrefix: "wiz-tl",
+      workflowState: activeRaporSub?.workflow_state || reportData?.workflow_state || "submitted",
+      completedReviews: reportData?.reviews?.completed_count || 0,
+      revisionDueAt: activeRaporSub?.workflow_state === "returned_for_revision" ? (activeRaporSub?.revision_due_at || "") : "",
+      administrativeStatus: String(reportData?.desk_eval?.status_label || "").toLowerCase().includes("tolak") ? "rejected" : "",
+      scheduleDates: gates.phaseDates,
+      title: "Posisi Usulan Saat Ini (Siklus 7 Tahap)",
+      subtitle: `${gates.scheduleSummary} — Klik node tahap untuk melihat jadwal dan ketentuan siklus.`,
+      selectedStageIdx: state.wizTimelineIdx ?? null,
+      compact: true,
+    })}
+    <div class="alert alert-info" role="status" id="usulan-cycle-running-banner" style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div>
+        <b>Penerimaan Usulan Baru Ditutup (${escHtml(lockInfo.reasonBadge)}):</b> ${escHtml(lockInfo.reasonText)}
       </div>
-      <div class="alert alert-warn" role="status">
-        <b>Pengajuan Usulan Baru Sedang Terkunci:</b> ${escHtml(lockInfo.reasonText)}
-        <div style="margin-top:8px;">Anda tetap dapat memantau Rapor Hasil Seleksi, menanggapi undangan anggota tim pengusul, atau melanjutkan aktivitas pada menu aktif di bawah ini:</div>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="btn btn-primary btn-sm" data-goto-menu="execution">${svgIcon("clipboard")} Pelaksanaan, Monev &amp; Laporan</button>
-        <button type="button" class="btn btn-outline btn-sm" data-goto-menu="external">${svgIcon("globe")} Hibah Eksternal (BIMA / BRIN)</button>
-        <button type="button" class="btn btn-outline btn-sm" data-goto-menu="linker">${svgIcon("link")} Tautan Riset &harr; Publikasi</button>
-      </div>
+      <button type="button" class="btn btn-outline btn-sm" data-goto-menu="execution">${svgIcon("clipboard")} Buka Pelaksanaan</button>
+    </div>
+  `;
+
+  const idleStatusBarHtml = `
+    <div class="alert alert-info" role="status" id="usulan-idle-status-bar" style="margin-bottom:16px;">
+      <strong>${svgIcon("info")} Belum ada pembukaan hibah internal</strong> pada periode saat ini (TA ${escHtml(gates.academic_year || "2026/2027")}). Silakan pantau jadwal resmi pembukaan gelombang hibah di Beranda.
     </div>
   `;
 
@@ -2129,23 +2135,12 @@ export function renderProposalPage(container, ctx) {
       <div class="card-header">
         <div>
           <h2 class="card-title">${svgIcon("file-text")} Wizard Usulan Hibah Baru (Standar MIRA)</h2>
-          <p class="card-subtitle">Lengkapi 4 tahapan usulan, cek pagu RAB secara langsung, dan verifikasi mutu jurnal target melalui LYRA.</p>
+          <p class="card-subtitle">Lengkapi 4 tahapan usulan, cek pagu RAB secara langsung, dan verifikasi mutu jurnal target melalui LYRA. Unduh seluruh 11 berkas template resmi dari menu Beranda.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn btn-outline btn-sm" id="btn-new-draft">${svgIcon("plus")} Buat Draf Baru</button>
           <button type="button" class="btn btn-outline btn-sm" id="btn-save-draft">${svgIcon("save")} Simpan Draf</button>
           <button type="button" class="btn btn-outline btn-sm" id="btn-print-proposal">${svgIcon("printer")} Cetak / Simpan PDF Kompilasi Usulan</button>
-        </div>
-      </div>
-
-      <div style="padding:10px 12px;border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--bg-muted);margin-bottom:14px;">
-        <div style="font-size:12.5px;font-weight:700;color:var(--bima-navy);margin-bottom:6px;display:flex;align-items:center;gap:6px;">
-          ${svgIcon("folder")} ${activeDomain === "pkm" ? "Pintasan Template Resmi PkM (5 Dokumen)" : "Pintasan Template Resmi Penelitian (5 Dokumen)"}
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          ${domainTemplates
-            .map((t) => `<a class="btn btn-outline btn-sm" href="${escHtml(t.download_url)}" download>${svgIcon("download")} ${escHtml(t.filename)}</a>`)
-            .join("")}
         </div>
       </div>
 
@@ -2770,14 +2765,10 @@ export function renderProposalPage(container, ctx) {
               <input type="checkbox" id="wiz-req-ethical" ${draft.requires_ethical_clearance ? "checked" : ""} />
               <span>Usulan ini memerlukan <em>Ethical Clearance</em> / Kelaikan Etik</span>
             </label>
-            ${
-              ethicalTpl
-                ? `<a class="btn btn-outline btn-sm" href="${escHtml(ethicalTpl.download_url)}" download>${svgIcon("download")} Contoh Template Ethical Clearance (.docx) — CONTOH / DRAF AWAL</a>`
-                : `<a class="btn btn-outline btn-sm" href="downloads/CONTOH_TEMPLATE_ETHICAL_CLEARANCE_LP2M_ITB_ASIA.docx" download>${svgIcon("download")} Contoh Template Ethical Clearance (.docx) — CONTOH / DRAF AWAL</a>`
-            }
+            <span class="badge badge-slate">Template di Beranda (11 Berkas)</span>
           </div>
           <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">
-            Centang bila riset/PkM melibatkan subjek manusia, wawancara/survei responden, atau data sensitif mitra. Berkas template bertanda <b>CONTOH / DRAF AWAL — Menunggu Template Resmi LP2M</b>.
+            Centang bila riset/PkM melibatkan subjek manusia, wawancara/survei responden, atau data sensitif mitra. Unduh contoh template Ethical Clearance melalui panel <b>Template Resmi Dokumen Hibah</b> di Beranda.
           </div>
           <div class="form-group" style="margin-bottom:0;">
             <label class="form-label" for="wiz-ethical-file">Unggah File PDF Ethical Clearance (Hanya PDF .pdf) ${draft.requires_ethical_clearance ? "*" : "(Opsional)"}</label>
@@ -2811,14 +2802,16 @@ export function renderProposalPage(container, ctx) {
     </div>
   `;
 
-  container.innerHTML = `
-    ${coInviteCardHtml}
-    ${!editingReturned && isLeaderArrearsBlocked ? renderLeaderArrearsAlertHtml(outputArrears) : ""}
-    ${isSubmissionLocked && !editingReturned ? lockedBannerHtml : wizardCardHtml}
+  const isIdleCycle =
+    !isAdmin &&
+    !gates.submissionWindowOpen &&
+    !gates.cycleActive &&
+    mySubmittedList.length === 0 &&
+    !editingReturned;
 
-    ${
-      mySubmittedList.length > 0
-        ? `<div class="card">
+  const submittedListCardHtml =
+    mySubmittedList.length > 0
+      ? `<div class="card">
              <div class="card-header">
                <div>
                  <h3 class="card-title">${svgIcon("send")} Daftar Usulan Terkirim &amp; Dikembalikan Saya (${mySubmittedList.length})</h3>
@@ -2861,10 +2854,11 @@ export function renderProposalPage(container, ctx) {
                </table>
              </div>
            </div>`
-        : ""
-    }
+      : "";
 
-    <div class="card" id="rapor-hasil-seleksi-section" tabindex="-1">
+  const raporCardHtml = isIdleCycle
+    ? ""
+    : `<div class="card" id="rapor-hasil-seleksi-section" tabindex="-1">
       <div class="card-header">
         <div>
           <h3 class="card-title">${svgIcon("clipboard")} Rapor Hasil Seleksi &amp; Umpan Balik Usulan</h3>
@@ -2948,11 +2942,11 @@ export function renderProposalPage(container, ctx) {
             })()
           : `<div style="font-size:12.5px;color:var(--text-muted);">Belum ada usulan terkirim pada siklus berjalan untuk menampilkan Rapor Hasil Seleksi (identitas Reviewer tetap tersembunyi 100%).</div>`
       }
-    </div>
+    </div>`;
 
-    ${
-      !isSubmissionLocked && savedDrafts.length > 0
-        ? `<div class="card"><div class="card-header"><h3 class="card-title">${svgIcon("save")} Draf Usulan Tersimpan (${savedDrafts.length})</h3></div>
+  const draftsCardHtml =
+    !isIdleCycle && !isSubmissionLocked && savedDrafts.length > 0
+      ? `<div class="card"><div class="card-header"><h3 class="card-title">${svgIcon("save")} Draf Usulan Tersimpan (${savedDrafts.length})</h3></div>
            <div class="table-wrap"><table class="mira-table"><thead><tr><th>Judul</th><th>Skema</th><th>Status</th><th>Total RAB</th><th>Diperbarui</th><th>Aksi</th></tr></thead><tbody>
            ${savedDrafts
              .map((d) => {
@@ -2970,8 +2964,15 @@ export function renderProposalPage(container, ctx) {
              })
              .join("")}
            </tbody></table></div></div>`
-        : ""
-    }
+      : "";
+
+  container.innerHTML = `
+    ${coInviteCardHtml}
+    ${!editingReturned && isLeaderArrearsBlocked ? renderLeaderArrearsAlertHtml(outputArrears) : ""}
+    ${isIdleCycle ? idleStatusBarHtml : isSubmissionLocked && !editingReturned ? lockedBannerHtml : wizardCardHtml}
+    ${isIdleCycle ? "" : submittedListCardHtml}
+    ${raporCardHtml}
+    ${draftsCardHtml}
 
     <div class="card">
       <div class="card-header">

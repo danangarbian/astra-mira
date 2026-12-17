@@ -23,6 +23,7 @@ import {
   applyReviewToSubmission,
   applyValidatorDecisionToSubmission,
   loadCustomRubrics,
+  loadCycleSchedule,
   loadWorkflowSubmissions,
   syncWorkflowToLocalServer,
 } from "./workflow-store.js";
@@ -331,6 +332,7 @@ function resolveTaxonomyLabel(catalog = {}, taxonomyId = null) {
 }
 
 export function createSimulationReviewPackage(catalog = {}, grantCallId = 1, stage = "proposal") {
+  const acadYear = loadCycleSchedule(catalog)?.academic_year || "2026/2027";
   const gc =
     (catalog?.grant_calls || []).find((g) => Number(g.id) === Number(grantCallId)) ||
     (catalog?.grant_calls || [])[0] || {
@@ -339,7 +341,7 @@ export function createSimulationReviewPackage(catalog = {}, grantCallId = 1, sta
       domain: "research",
       scheme_name: "Penelitian Dosen Internal",
       max_budget_idr: 7000000,
-      title: "Hibah Internal Penelitian Dosen ITB Asia Malang TA 2026/2027",
+      title: `Hibah Internal Penelitian Dosen ITB Asia Malang TA ${acadYear}`,
     };
   const rawGcCode = String(gc.code || "").trim();
   const cleanGcCode = rawGcCode.toUpperCase().startsWith("NOVA-")
@@ -615,9 +617,9 @@ async function postLocalApi(path, body) {
   }
 }
 
-export function buildPendingReviewerPackages(catalog = {}, lecturer = {}, savedResultsMap = {}) {
+export function buildPendingReviewerPackages(catalog = {}, lecturer = {}, savedResultsMap = {}, overrideSubs = null) {
   const myKey = String(lecturer?.profile?.key || "").trim();
-  const wfSubs = loadWorkflowSubmissions(catalog);
+  const wfSubs = Array.isArray(overrideSubs) ? overrideSubs : loadWorkflowSubmissions(catalog);
   const fromWorkflow = [];
 
   for (const sub of wfSubs) {
@@ -710,7 +712,7 @@ export function renderReviewerPage(container, ctx) {
 
   const assignedBy = getRoleAssignedBy(lecturer);
   const savedResultsMap = loadReviewResultsMap();
-  const { wfSubs, pendingPackages } = buildPendingReviewerPackages(catalog, lecturer, savedResultsMap);
+  const { wfSubs, pendingPackages } = buildPendingReviewerPackages(catalog, lecturer, savedResultsMap, ctx.allSubs || null);
 
   const isSimMode = Boolean(state.reviewState?.isSimulationActive && state.reviewState?.pkg?.is_simulation);
   const allPackages = isSimMode ? [state.reviewState.pkg, ...pendingPackages] : [...pendingPackages];
@@ -854,6 +856,15 @@ export function renderReviewerPage(container, ctx) {
           <button type="button" class="btn btn-outline btn-sm" id="btn-sim-review">${svgIcon("beaker")} Muat Sampel Simulasi</button>
         </div>
       </div>
+
+      ${
+        state.revSuccessBanner
+          ? `<div class="alert alert-success" role="status" id="rev-submit-success-banner" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+               <span><b>${svgIcon("check-circle")} Berhasil Dikirim:</b> ${escHtml(state.revSuccessBanner)}</span>
+               <button type="button" class="btn btn-outline btn-sm" id="btn-rev-dismiss-banner">Tutup</button>
+             </div>`
+          : ""
+      }
 
       <div class="grid-3" style="margin-bottom:16px;">
         <div class="kpi-card">
@@ -1156,7 +1167,12 @@ export function renderReviewerPage(container, ctx) {
                  </div>`
           }
 
-          <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+          <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap;">
+            ${
+              !rs.conflict_declared_clear
+                ? `<span id="rev-submit-reason" class="mira-disabled-hint">Centang deklarasi Bebas Konflik Kepentingan (COI) di atas untuk mengaktifkan pengiriman penilaian.</span>`
+                : ""
+            }
             <button type="button" class="btn btn-primary" id="btn-submit-review" ${rs.conflict_declared_clear ? "" : "disabled"}>${svgIcon("send")} Simpan &amp; Kirim Penilaian</button>
           </div>
         </div>
@@ -1293,7 +1309,13 @@ export function renderReviewerPage(container, ctx) {
       }
 
       // Reset form completely & auto-load next pending assignment or return to clean 0 empty state
-      const { pendingPackages: remaining } = buildPendingReviewerPackages(catalog, lecturer, loadReviewResultsMap());
+      container.querySelector("#btn-rev-dismiss-banner")?.addEventListener("click", () => {
+        state.revSuccessBanner = "";
+        rerender();
+      });
+
+      const { pendingPackages: remaining } = buildPendingReviewerPackages(catalog, lecturer, loadReviewResultsMap(), ctx.allSubs || null);
+      state.revSuccessBanner = statusNotice;
       if (remaining.length > 0) {
         state.reviewState = {
           pkg: remaining[0],
@@ -2022,7 +2044,7 @@ export function renderValidatorPage(container, ctx) {
   }
 
   const assignedBy = getRoleAssignedBy(lecturer);
-  const wfSubs = loadWorkflowSubmissions(catalog);
+  const wfSubs = Array.isArray(ctx.allSubs) ? ctx.allSubs : loadWorkflowSubmissions(catalog);
   const fromWorkflow = wfSubs
     .filter((s) => VALIDATOR_ELIGIBLE_STATES.has(String(s.workflow_state || "").toLowerCase()))
     .map((s) => normalizeValidatorEntry({ ...s, _from_workflow: true }, catalog));
@@ -2119,9 +2141,27 @@ export function renderValidatorPage(container, ctx) {
       </div>
 
       ${
+        state.valSuccessBanner
+          ? `<div class="alert alert-success" role="status" id="val-submit-success-banner" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+               <span><b>${svgIcon("check-circle")} Keputusan WR I Tersimpan:</b> ${escHtml(state.valSuccessBanner)}</span>
+               <button type="button" class="btn btn-outline btn-sm" id="btn-val-dismiss-banner">Tutup</button>
+             </div>`
+          : ""
+      }
+
+      ${
         realMerged.length > 0 && pendingDecisionList.length === 0
           ? `<div class="alert alert-success" role="status" id="val-all-done-banner">
                <b>Semua Penugasan Validasi WR I Selesai:</b> Seluruh usulan pada antrean telah mendapatkan keputusan penetapan pendanaan.
+             </div>`
+          : ""
+      }
+
+      ${
+        state.revSuccessBanner
+          ? `<div class="alert alert-success" role="status" id="rev-submit-success-banner" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+               <span><b>${svgIcon("check-circle")} Berhasil Dikirim:</b> ${escHtml(state.revSuccessBanner)}</span>
+               <button type="button" class="btn btn-outline btn-sm" id="btn-rev-dismiss-banner">Tutup</button>
              </div>`
           : ""
       }
@@ -2132,10 +2172,10 @@ export function renderValidatorPage(container, ctx) {
           <div class="kpi-value tabular-nums" style="font-size:19px;">${active ? escHtml(formatIdr(totals.requested_total_idr)) : "Rp0"}</div>
           <div class="kpi-sub">${active ? `Plafon Skema (${escHtml(active.scheme_code || "-")}): ${escHtml(formatIdr(totals.max_budget_idr))}` : "Pilih usulan dari antrean"}</div>
         </div>
-        <div class="kpi-card ${totals.over_budget ? "warn" : "green"}">
+        <div class="kpi-card ${totals.over_budget ? "warn" : "green"}" id="val-kpi-approved-card">
           <div class="kpi-label">Total RAB Disetujui WR I</div>
-          <div class="kpi-value tabular-nums" style="font-size:19px;">${active ? escHtml(formatIdr(totals.approved_total_idr)) : "Rp0"}</div>
-          <div class="kpi-sub">${active ? (totals.over_budget ? "Melebihi plafon skema!" : `Selisih efisiensi: ${formatIdr(totals.efficiency_delta_idr)}`) : "Belum ada usulan dipilih"}</div>
+          <div class="kpi-value tabular-nums" id="val-kpi-approved" style="font-size:19px;">${active ? escHtml(formatIdr(totals.approved_total_idr)) : "Rp0"}</div>
+          <div class="kpi-sub" id="val-kpi-delta">${active ? (totals.over_budget ? "Melebihi plafon skema!" : `Selisih efisiensi: ${formatIdr(totals.efficiency_delta_idr)}`) : "Belum ada usulan dipilih"}</div>
         </div>
         <div class="kpi-card gold">
           <div class="kpi-label">Rata-rata Nilai Reviewer</div>
@@ -2332,16 +2372,20 @@ export function renderValidatorPage(container, ctx) {
               </div>
               <div style="font-size:12.5px;color:var(--text-secondary);">
                 Total Diajukan Pengusul: <b>${escHtml(formatIdr(totals.requested_total_idr))}</b><br/>
-                Selisih Penyesuaian: <b>${escHtml(formatIdr(totals.efficiency_delta_idr))}</b>
+                Selisih Penyesuaian: <b id="val-eff-delta">${escHtml(formatIdr(totals.efficiency_delta_idr))}</b><br/>
+                Termin 1 (70%): <b id="val-t1-preview">${escHtml(formatIdr(totals.termin_1_amount_idr || Math.round(Number(totals.approved_total_idr || 0) * 0.7)))}</b> &bull;
+                Termin 2 (30%): <b id="val-t2-preview">${escHtml(formatIdr(totals.termin_2_amount_idr || Math.max(0, Number(totals.approved_total_idr || 0) - Math.round(Number(totals.approved_total_idr || 0) * 0.7))))}</b>
               </div>
             </div>
           </div>
 
-          ${
-            totals.over_budget
-              ? `<div class="alert alert-danger" role="alert">Total RAB disetujui (${escHtml(formatIdr(totals.approved_total_idr))}) melebihi plafon maksimal skema (${escHtml(formatIdr(totals.max_budget_idr))}). Kurangi Total RAB sebelum menyetujui pendanaan.</div>`
-              : ""
-          }
+          <div id="val-overbudget-wrap">
+            ${
+              totals.over_budget
+                ? `<div class="alert alert-danger" role="alert">Total RAB disetujui (${escHtml(formatIdr(totals.approved_total_idr))}) melebihi plafon maksimal skema (${escHtml(formatIdr(totals.max_budget_idr))}). Kurangi Total RAB sebelum menyetujui pendanaan.</div>`
+                : ""
+            }
+          </div>
 
           <div class="grid-2" style="margin-bottom:12px;">
             <div class="form-group" style="margin-bottom:0;">
@@ -2360,7 +2404,16 @@ export function renderValidatorPage(container, ctx) {
               : ""
           }
 
-          <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:8px;">
+          <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;align-items:center;margin-bottom:8px;">
+            <span id="val-submit-reason" class="mira-disabled-hint">${
+              !activeMetrics.ready_for_decision
+                ? `Menunggu 2/2 Reviewer selesai menilai (${activeMetrics.completed_reviews_count}/2 saat ini).`
+                : totals.over_budget
+                  ? `Total RAB disetujui melebihi plafon maksimal skema (${formatIdr(totals.max_budget_idr)}).`
+                  : totals.approved_total_idr <= 0
+                    ? "Total RAB disetujui harus lebih dari Rp0 untuk menyetujui pendanaan."
+                    : ""
+            }</span>
             <button type="button" class="btn btn-danger btn-sm" id="btn-val-reject-funding" ${!activeMetrics.ready_for_decision || active.workflow_state === "rejected" ? "disabled" : ""}>${svgIcon("x")} Tolak Usulan</button>
             <button type="button" class="btn btn-primary btn-sm" id="btn-val-approve-funding" ${!activeMetrics.ready_for_decision || totals.over_budget || totals.approved_total_idr <= 0 ? "disabled" : ""}>${svgIcon("check-circle")} Setujui Didanai</button>
           </div>
@@ -2395,11 +2448,62 @@ export function renderValidatorPage(container, ctx) {
     });
   });
 
-  container.querySelector("#val-total-direct")?.addEventListener("change", (e) => {
+  const updateValidatorBudgetPreviewInPlace = (rawVal) => {
     if (!active) return;
-    active.approved_total_idr = Math.max(0, Math.round(Number(e.target.value || 0)));
+    active.approved_total_idr = Math.max(0, Math.round(Number(rawVal || 0)));
     persistEntry(active);
+    const curTot = computeValidatorTotals(active);
+    const effEl = container.querySelector("#val-eff-delta");
+    const t1El = container.querySelector("#val-t1-preview");
+    const t2El = container.querySelector("#val-t2-preview");
+    const kpiAppEl = container.querySelector("#val-kpi-approved");
+    const kpiDeltaEl = container.querySelector("#val-kpi-delta");
+    const kpiCardEl = container.querySelector("#val-kpi-approved-card");
+    const obWrap = container.querySelector("#val-overbudget-wrap");
+    const approveBtn = container.querySelector("#btn-val-approve-funding");
+    const reasonEl = container.querySelector("#val-submit-reason");
+    if (effEl) effEl.textContent = formatIdr(curTot.efficiency_delta_idr);
+    if (t1El) t1El.textContent = formatIdr(curTot.termin_1_amount_idr);
+    if (t2El) t2El.textContent = formatIdr(curTot.termin_2_amount_idr);
+    if (kpiAppEl) kpiAppEl.textContent = formatIdr(curTot.approved_total_idr);
+    if (kpiDeltaEl) {
+      kpiDeltaEl.textContent = curTot.over_budget
+        ? "Melebihi plafon skema!"
+        : `Selisih efisiensi: ${formatIdr(curTot.efficiency_delta_idr)}`;
+    }
+    if (kpiCardEl) {
+      kpiCardEl.classList.toggle("warn", Boolean(curTot.over_budget));
+      kpiCardEl.classList.toggle("green", !curTot.over_budget);
+    }
+    if (obWrap) {
+      obWrap.innerHTML = curTot.over_budget
+        ? `<div class="alert alert-danger" role="alert">Total RAB disetujui (${escHtml(formatIdr(curTot.approved_total_idr))}) melebihi plafon maksimal skema (${escHtml(formatIdr(curTot.max_budget_idr))}). Kurangi Total RAB sebelum menyetujui pendanaan.</div>`
+        : "";
+    }
+    const canApprove = Boolean(activeMetrics?.ready_for_decision && !curTot.over_budget && curTot.approved_total_idr > 0);
+    if (approveBtn) approveBtn.disabled = !canApprove;
+    if (reasonEl) {
+      reasonEl.textContent = !activeMetrics?.ready_for_decision
+        ? `Menunggu 2/2 Reviewer selesai menilai (${activeMetrics?.completed_reviews_count || 0}/2 saat ini).`
+        : curTot.over_budget
+          ? `Total RAB disetujui melebihi plafon maksimal skema (${formatIdr(curTot.max_budget_idr)}).`
+          : curTot.approved_total_idr <= 0
+            ? "Total RAB disetujui harus lebih dari Rp0 untuk menyetujui pendanaan."
+            : "";
+    }
+  };
+
+  container.querySelector("#btn-val-dismiss-banner")?.addEventListener("click", () => {
+    state.valSuccessBanner = "";
     rerender();
+  });
+
+  container.querySelector("#val-total-direct")?.addEventListener("input", (e) => {
+    updateValidatorBudgetPreviewInPlace(e.target.value);
+  });
+
+  container.querySelector("#val-total-direct")?.addEventListener("change", (e) => {
+    updateValidatorBudgetPreviewInPlace(e.target.value);
   });
 
   container.querySelector("#val-contract-number")?.addEventListener("input", (e) => {
@@ -2433,6 +2537,8 @@ export function renderValidatorPage(container, ctx) {
           {
             decision: nextState,
             approved_budget_idr: decision === "funded" ? curTot.approved_total_idr : 0,
+            contract_number: active.contract_number,
+            decision_note: active.decision_note,
             reason: active.decision_note,
             rab_adjustments: payload.budget_adjustments,
           },
@@ -2444,19 +2550,18 @@ export function renderValidatorPage(container, ctx) {
       await syncWorkflowToLocalServer("/api/local/save-validator-decision", payload);
 
       const decidedId = active.submission_id;
-      active.decision_note = "";
-      active.contract_number = "";
       const nextPending = Object.values(vs.entriesById).find(
         (it) => it.submission_id !== decidedId && ["blind_review", "review_completed"].includes(String(it.workflow_state || "").toLowerCase())
       );
       vs.selectedId = nextPending ? nextPending.submission_id : "";
       vs._clearedEmpty = !nextPending;
 
-      onToast(
+      const msgText =
         decision === "funded"
           ? `Usulan ditetapkan DIDANAI (${formatIdr(payload.approved_total_idr)}) — Timeline Dosen & Rekap Admin LP2M langsung diperbarui.`
-          : "Usulan ditetapkan DITOLAK oleh WR I — status langsung diperbarui."
-      );
+          : "Usulan ditetapkan DITOLAK oleh WR I — status langsung diperbarui.";
+      state.valSuccessBanner = msgText;
+      onToast(msgText);
       rerender();
     } catch (err) {
       onToast(err.message, true);
